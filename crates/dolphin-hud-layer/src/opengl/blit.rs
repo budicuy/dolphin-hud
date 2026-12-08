@@ -1,5 +1,5 @@
 use crate::runtime::LayerRuntime;
-use fpshud_screenshot::{PixelFormat, RawFrameCapture};
+use dolphin_hud_screenshot::{PixelFormat, RawFrameCapture};
 use glow::HasContext;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -733,8 +733,8 @@ pub(crate) unsafe fn on_swap_buffers(
     });
 }
 
-use fpshud_recorder::capture::{ColorTransfer, PixelBufferPool, RecorderPixelFormat};
-use fpshud_recorder::session::{FramePayload, SubmittedFrame};
+use dolphin_hud_recorder::capture::{ColorTransfer, PixelBufferPool, RecorderPixelFormat};
+use dolphin_hud_recorder::session::{FramePayload, SubmittedFrame};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static GL_RINGS_ACTIVE: AtomicBool = AtomicBool::new(false);

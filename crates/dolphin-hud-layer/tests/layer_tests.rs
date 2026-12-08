@@ -1,8 +1,8 @@
 
 #[test]
 fn test_runtime_toggle_recorder_nonblocking_and_rec_persists_when_hud_hidden() {
-    use fpshud::runtime::LayerRuntime;
-    use fpshud_input::InputAction;
+    use dolphin_hud::runtime::LayerRuntime;
+    use dolphin_hud_input::InputAction;
 
     let mut rt = LayerRuntime::new_for_test();
     rt.overlay_sync.latest.rgba = std::sync::Arc::from([1_u8, 2, 3, 4]);
@@ -21,7 +21,7 @@ fn test_runtime_toggle_recorder_nonblocking_and_rec_persists_when_hud_hidden() {
 
 #[test]
 fn test_vulkan_capture_ring_drain_in_flight_slots_without_stopping_session() {
-    use fpshud::vulkan::capture::{RecorderSlotState, wait_for_slot_states_free};
+    use dolphin_hud::vulkan::capture::{RecorderSlotState, wait_for_slot_states_free};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU8, Ordering};
     use std::time::{Duration, Instant};
@@ -43,8 +43,8 @@ fn test_vulkan_capture_ring_drain_in_flight_slots_without_stopping_session() {
 
 #[test]
 fn test_vulkan_format_mapping_includes_fp16_and_color_space() {
-    use fpshud::vulkan::capture::{map_vk_color_transfer, map_vk_format_to_recorder_format};
-    use fpshud_recorder::capture::{ColorTransfer, RecorderPixelFormat};
+    use dolphin_hud::vulkan::capture::{map_vk_color_transfer, map_vk_format_to_recorder_format};
+    use dolphin_hud_recorder::capture::{ColorTransfer, RecorderPixelFormat};
 
     assert_eq!(
         map_vk_format_to_recorder_format(97),
@@ -66,7 +66,7 @@ fn test_vulkan_format_mapping_includes_fp16_and_color_space() {
 
 #[test]
 fn test_gl_blit_filter_uses_nearest_when_msaa_samples_nonzero() {
-    use fpshud::opengl::blit::select_gl_blit_filter;
+    use dolphin_hud::opengl::blit::select_gl_blit_filter;
 
     assert_eq!(select_gl_blit_filter(4, true), glow::NEAREST);
     assert_eq!(select_gl_blit_filter(0, true), glow::LINEAR);
@@ -75,7 +75,7 @@ fn test_gl_blit_filter_uses_nearest_when_msaa_samples_nonzero() {
 
 #[test]
 fn test_gl_recorder_pbo_slot_budget_adapts_for_4k() {
-    use fpshud::opengl::blit::gl_pbo_ring_slot_count;
+    use dolphin_hud::opengl::blit::gl_pbo_ring_slot_count;
 
     assert_eq!(gl_pbo_ring_slot_count(1920 * 1080 * 4), 3);
     assert_eq!(gl_pbo_ring_slot_count(2560 * 1440 * 4), 3);

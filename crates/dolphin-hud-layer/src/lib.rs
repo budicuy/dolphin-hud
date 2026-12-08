@@ -1,4 +1,4 @@
-//! `cdylib libfpshud.so`: Pure-Rust Vulkan & OpenGL implicit overlay layer with strict 8-symbol C-ABI.
+//! `cdylib libdolphin_hud.so`: Pure-Rust Vulkan & OpenGL implicit overlay layer with strict 8-symbol C-ABI.
 
 pub mod launcher;
 pub mod opengl;
@@ -33,7 +33,7 @@ pub unsafe fn vk_get_device_proc_addr(
     unsafe { lookup_device_proc(vk::Device::from_raw(device as u64), p_name) }
 }
 
-/// Vulkan loader negotiation entrypoint exported by `libfpshud.so`.
+/// Vulkan loader negotiation entrypoint exported by `libdolphin_hud.so`.
 ///
 /// # Safety
 /// `p_version_struct` must be null or point to an initialized `VkNegotiateLayerInterface`.
@@ -44,7 +44,7 @@ pub unsafe extern "system" fn vkNegotiateLoaderLayerInterfaceVersion(
     unsafe { negotiate_loader_layer_interface_version(p_version_struct) }
 }
 
-/// Vulkan instance proc lookup entrypoint exported by `libfpshud.so`.
+/// Vulkan instance proc lookup entrypoint exported by `libdolphin_hud.so`.
 ///
 /// # Safety
 /// `instance` and `p_name` must satisfy Vulkan's `vkGetInstanceProcAddr` contract.
@@ -56,7 +56,7 @@ pub unsafe extern "system" fn vkGetInstanceProcAddr(
     unsafe { lookup_instance_proc(instance, p_name) }
 }
 
-/// Vulkan device proc lookup entrypoint exported by `libfpshud.so`.
+/// Vulkan device proc lookup entrypoint exported by `libdolphin_hud.so`.
 ///
 /// # Safety
 /// `device` and `p_name` must satisfy Vulkan's `vkGetDeviceProcAddr` contract.
@@ -68,7 +68,7 @@ pub unsafe extern "system" fn vkGetDeviceProcAddr(
     unsafe { lookup_device_proc(device, p_name) }
 }
 
-/// GLX swap buffers hook exported by `libfpshud.so`.
+/// GLX swap buffers hook exported by `libdolphin_hud.so`.
 ///
 /// # Safety
 /// Arguments must satisfy GLX `glXSwapBuffers(Display*, GLXDrawable)`.
@@ -77,7 +77,7 @@ pub unsafe extern "C" fn glXSwapBuffers(dpy: *mut c_void, drawable: *mut c_void)
     unsafe { opengl::glx::hook_glx_swap_buffers(dpy, drawable) };
 }
 
-/// GLX proc address resolver hook exported by `libfpshud.so`.
+/// GLX proc address resolver hook exported by `libdolphin_hud.so`.
 ///
 /// # Safety
 /// `proc_name` must point to a valid NUL-terminated GLX symbol name.
@@ -86,7 +86,7 @@ pub unsafe extern "C" fn glXGetProcAddress(proc_name: *const u8) -> *const c_voi
     unsafe { opengl::glx::hook_glx_get_proc_address(proc_name, false) }
 }
 
-/// GLX ARB proc address resolver hook exported by `libfpshud.so`.
+/// GLX ARB proc address resolver hook exported by `libdolphin_hud.so`.
 ///
 /// # Safety
 /// `proc_name` must point to a valid NUL-terminated GLX symbol name.
@@ -95,7 +95,7 @@ pub unsafe extern "C" fn glXGetProcAddressARB(proc_name: *const u8) -> *const c_
     unsafe { opengl::glx::hook_glx_get_proc_address(proc_name, true) }
 }
 
-/// EGL swap buffers hook exported by `libfpshud.so`.
+/// EGL swap buffers hook exported by `libdolphin_hud.so`.
 ///
 /// # Safety
 /// Arguments must satisfy EGL `eglSwapBuffers(EGLDisplay, EGLSurface)`.
@@ -104,7 +104,7 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: *mut c_void, surface: *mut c_void) 
     unsafe { opengl::egl::hook_egl_swap_buffers(dpy, surface) }
 }
 
-/// EGL proc address resolver hook exported by `libfpshud.so`.
+/// EGL proc address resolver hook exported by `libdolphin_hud.so`.
 ///
 /// # Safety
 /// `proc_name` must point to a valid NUL-terminated EGL symbol name.

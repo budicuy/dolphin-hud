@@ -21,8 +21,8 @@ const LIBVA_HOST_CANDIDATES: &[&str] = &[
 #[must_use]
 pub fn resolve_ui_binary_path(self_so_path: &Path) -> PathBuf {
     match self_so_path.parent() {
-        Some(dir) if !dir.as_os_str().is_empty() => dir.join("fpshud-ui"),
-        _ => PathBuf::from("fpshud-ui"),
+        Some(dir) if !dir.as_os_str().is_empty() => dir.join("dolphin-hud-ui"),
+        _ => PathBuf::from("dolphin-hud-ui"),
     }
 }
 
@@ -75,17 +75,22 @@ pub fn resolve_self_so_path() -> Option<PathBuf> {
 }
 
 #[must_use]
-pub fn locate_ui_binary() -> PathBuf {
-    if let Some(so_path) = resolve_self_so_path() {
+pub fn locate_ui_binary_with(
+    self_so_path: Option<PathBuf>,
+    home_dir: Option<PathBuf>,
+) -> PathBuf {
+    if let Some(so_path) = self_so_path {
         let sibling = resolve_ui_binary_path(&so_path);
         if sibling.is_file() {
             return sibling;
         }
     }
 
-    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
-        let home_path = PathBuf::from(home);
-        for rel in [".local/lib/fpshud/fpshud-ui", ".local/bin/fpshud-ui"] {
+    if let Some(home_path) = home_dir.filter(|h| !h.as_os_str().is_empty()) {
+        for rel in [
+            ".local/share/dolphin-hud/dolphin-hud-ui",
+            ".local/bin/dolphin-hud-ui",
+        ] {
             let cand = home_path.join(rel);
             if cand.is_file() {
                 return cand;
@@ -93,18 +98,28 @@ pub fn locate_ui_binary() -> PathBuf {
         }
     }
 
-    PathBuf::from("fpshud-ui")
+    PathBuf::from("dolphin-hud-ui")
+}
+
+#[must_use]
+pub fn locate_ui_binary() -> PathBuf {
+    locate_ui_binary_with(
+        resolve_self_so_path(),
+        std::env::var_os("HOME")
+            .filter(|h| !h.is_empty())
+            .map(PathBuf::from),
+    )
 }
 
 /// Strips hook preloads and disables layer recursion inside child UI processes.
 pub fn sanitize_ui_child_env(env_map: &mut HashMap<String, String>) {
     env_map.remove("LD_PRELOAD");
-    env_map.remove("FPS_HUD");
-    env_map.insert("DISABLE_FPS_HUD".to_string(), "1".to_string());
+    env_map.remove("DOLPHIN_HUD");
+    env_map.insert("DISABLE_DOLPHIN_HUD".to_string(), "1".to_string());
     if let Some(layers) = env_map.remove("VK_INSTANCE_LAYERS") {
         let filtered: Vec<&str> = layers
             .split(':')
-            .filter(|s| !s.is_empty() && *s != "VK_LAYER_FPSHUD_overlay")
+            .filter(|s| !s.is_empty() && *s != "VK_LAYER_DOLPHIN_HUD_overlay")
             .collect();
         if !filtered.is_empty() {
             env_map.insert("VK_INSTANCE_LAYERS".to_string(), filtered.join(":"));

@@ -3,9 +3,9 @@ use std::path::PathBuf;
 fn main() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let version_script = manifest_dir
-        .join("../../manifest/libfpshud.version")
+        .join("../../manifest/libdolphin_hud.version")
         .canonicalize()
-        .expect("missing manifest/libfpshud.version");
+        .expect("missing manifest/libdolphin_hud.version");
     println!("cargo:rerun-if-changed={}", version_script.display());
     println!("cargo:rerun-if-changed=../../shaders/quad.vert.spv");
     println!("cargo:rerun-if-changed=../../shaders/quad.frag.spv");

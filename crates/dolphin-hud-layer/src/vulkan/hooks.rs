@@ -9,7 +9,7 @@ use ash_layer::{
     LayerDeviceCreateInfo, LayerFunction, LayerInstanceCreateInfo, NegotiateLayerInterface,
     NegotiateLayerStructType,
 };
-use fpshud_input::SurfaceBackendType;
+use dolphin_hud_input::SurfaceBackendType;
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::{Arc, Mutex};
 

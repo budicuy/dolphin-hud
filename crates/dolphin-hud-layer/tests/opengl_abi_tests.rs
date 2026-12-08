@@ -1,8 +1,8 @@
-use fpshud::opengl::blit::{
+use dolphin_hud::opengl::blit::{
     GlStateBackup, GlStateOps, build_gl_readpixels_capture, parse_gl_version_is_es,
     select_gl_quad_shaders,
 };
-use fpshud_screenshot::PixelFormat;
+use dolphin_hud_screenshot::PixelFormat;
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -79,26 +79,29 @@ impl GlStateOps for MockGlOps {
 #[test]
 fn glx_and_egl_get_proc_address_dispatch() {
     unsafe {
-        let p_swap_glx = fpshud::glXGetProcAddress(c"glXSwapBuffers".as_ptr().cast::<u8>());
+        let p_swap_glx = dolphin_hud::glXGetProcAddress(c"glXSwapBuffers".as_ptr().cast::<u8>());
         assert_eq!(
             p_swap_glx as usize,
-            fpshud::glXSwapBuffers as *const () as usize
+            dolphin_hud::glXSwapBuffers as *const () as usize
         );
 
-        let p_arb = fpshud::glXGetProcAddressARB(c"glXGetProcAddress".as_ptr().cast::<u8>());
+        let p_arb = dolphin_hud::glXGetProcAddressARB(c"glXGetProcAddress".as_ptr().cast::<u8>());
         assert_eq!(
             p_arb as usize,
-            fpshud::glXGetProcAddress as *const () as usize
+            dolphin_hud::glXGetProcAddress as *const () as usize
         );
 
-        let p_egl = fpshud::eglGetProcAddress(c"eglSwapBuffers".as_ptr());
-        assert_eq!(p_egl as usize, fpshud::eglSwapBuffers as *const () as usize);
+        let p_egl = dolphin_hud::eglGetProcAddress(c"eglSwapBuffers".as_ptr());
+        assert_eq!(
+            p_egl as usize,
+            dolphin_hud::eglSwapBuffers as *const () as usize
+        );
 
         // Simbol non-hook tidak boleh dipetakan ke hook kita
-        let p_other = fpshud::glXGetProcAddress(c"glClearColor".as_ptr().cast::<u8>());
+        let p_other = dolphin_hud::glXGetProcAddress(c"glClearColor".as_ptr().cast::<u8>());
         assert_ne!(
             p_other as usize,
-            fpshud::glXSwapBuffers as *const () as usize
+            dolphin_hud::glXSwapBuffers as *const () as usize
         );
     }
 }
@@ -156,7 +159,7 @@ fn gl_state_backup_and_readpixels_capture_wiring() {
 
 #[test]
 fn gl_context_probe_rejects_missing_or_corrupt_version_without_panic() {
-    use fpshud::opengl::blit::try_with_thread_gl_context_for_test;
+    use dolphin_hud::opengl::blit::try_with_thread_gl_context_for_test;
     use std::ffi::{c_char, c_void};
 
     unsafe extern "C" fn null_lookup(_name: *const c_char) -> *const c_void {
@@ -192,7 +195,7 @@ fn gl_context_probe_rejects_missing_or_corrupt_version_without_panic() {
 
 #[test]
 fn gl_overlay_texture_unit_preserves_non_zero_active_unit() {
-    use fpshud::opengl::blit::with_overlay_texture_unit;
+    use dolphin_hud::opengl::blit::with_overlay_texture_unit;
 
     struct UnitMockOps {
         active_unit: RefCell<u32>,
@@ -251,7 +254,7 @@ fn gl_overlay_texture_unit_preserves_non_zero_active_unit() {
 
 #[test]
 fn opengl_renderer_detects_context_change_to_avoid_stale_handles() {
-    use fpshud::opengl::blit::{GlContextCache, should_reset_gl_renderer};
+    use dolphin_hud::opengl::blit::{GlContextCache, should_reset_gl_renderer};
 
     assert!(!should_reset_gl_renderer(0x1000, 0x1000));
     assert!(should_reset_gl_renderer(0x1000, 0x2000));
@@ -274,7 +277,7 @@ fn opengl_renderer_detects_context_change_to_avoid_stale_handles() {
 
 #[test]
 fn opengl_overlay_viewport_flips_y_from_top_left_origin() {
-    use fpshud::opengl::blit::compute_gl_overlay_viewport;
+    use dolphin_hud::opengl::blit::compute_gl_overlay_viewport;
 
     assert_eq!(
         compute_gl_overlay_viewport(1280, 720, 16, 20, 320, 140),

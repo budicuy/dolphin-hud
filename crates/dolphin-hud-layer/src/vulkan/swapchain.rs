@@ -1,7 +1,7 @@
 use crate::vulkan::blit::VulkanBlitPipeline;
 use crate::vulkan::capture::{FrameCaptureStaging, RecorderCaptureRing};
 use ash::vk::{self, Handle};
-use fpshud_input::SurfaceBackendType;
+use dolphin_hud_input::SurfaceBackendType;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 

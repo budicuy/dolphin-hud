@@ -1,6 +1,6 @@
 use crate::runtime::LayerRuntime;
 use ash::vk;
-use fpshud_screenshot::PixelFormat;
+use dolphin_hud_screenshot::PixelFormat;
 
 /// Maps 32-bit swapchain `VkFormat` integers to screenshot `PixelFormat`.
 #[must_use]
@@ -296,9 +296,9 @@ impl FrameCaptureStaging {
     }
 }
 
-use fpshud_recorder::capture::{ColorTransfer, RecorderPixelFormat};
-use fpshud_recorder::pacer::{MAX_CAPTURE_RING_BYTES, adaptive_ring_slot_count};
-use fpshud_recorder::session::{FramePayload, SubmittedFrame, ZeroCopySlotToken};
+use dolphin_hud_recorder::capture::{ColorTransfer, RecorderPixelFormat};
+use dolphin_hud_recorder::pacer::{MAX_CAPTURE_RING_BYTES, adaptive_ring_slot_count};
+use dolphin_hud_recorder::session::{FramePayload, SubmittedFrame, ZeroCopySlotToken};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};

@@ -1,20 +1,20 @@
 use crate::launcher::UiDaemonHandle;
-use fpshud_analytics::{
+use dolphin_hud_analytics::{
     BenchmarkRecorder, BenchmarkSummary, FrametimeAnalyzer, frametime::GRAPH_HISTORY_SIZE,
 };
-use fpshud_core::config::{HudConfig, init_config_from_env, save_config_to_disk};
-use fpshud_core::paths::{get_default_record_dir, get_secure_runtime_dir};
-use fpshud_input::{InputAction, InputManager, SurfaceBackendType};
-use fpshud_ipc::protocol::{
+use dolphin_hud_core::config::{HudConfig, init_config_from_env, save_config_to_disk};
+use dolphin_hud_core::paths::{get_default_record_dir, get_secure_runtime_dir};
+use dolphin_hud_input::{InputAction, InputManager, SurfaceBackendType};
+use dolphin_hud_ipc::protocol::{
     FrameTickData, LayerToUiMsg, MAX_IPC_PAYLOAD, RecorderStatusSnapshot, ShmSlotMeta,
     UiToLayerMsg,
 };
-use fpshud_ipc::{IpcConnection, IpcServer, ShmRingReader};
-use fpshud_recorder::pacer::{FramePacer, compute_target_dimensions};
-use fpshud_recorder::session::{
+use dolphin_hud_ipc::{IpcConnection, IpcServer, ShmRingReader};
+use dolphin_hud_recorder::pacer::{FramePacer, compute_target_dimensions};
+use dolphin_hud_recorder::session::{
     RecorderConfig, RecorderEvent, RecorderHandle, RecorderSession, SubmittedFrame,
 };
-use fpshud_screenshot::{PixelFormat, RawFrameCapture, ScreenshotWorker};
+use dolphin_hud_screenshot::{PixelFormat, RawFrameCapture, ScreenshotWorker};
 use std::io;
 use std::os::fd::AsFd;
 use std::path::PathBuf;
@@ -194,8 +194,8 @@ static GLOBAL_RUNTIME: OnceLock<Mutex<LayerRuntime>> = OnceLock::new();
 impl LayerRuntime {
     pub fn global() -> &'static Mutex<Self> {
         GLOBAL_RUNTIME.get_or_init(|| {
-            let mut config = init_config_from_env(std::env::var("FPS_HUD").ok().as_deref());
-            if std::env::var("DISABLE_FPS_HUD").as_deref() == Ok("1") {
+            let mut config = init_config_from_env(std::env::var("DOLPHIN_HUD").ok().as_deref());
+            if std::env::var("DISABLE_DOLPHIN_HUD").as_deref() == Ok("1") {
                 config.enabled = false;
             }
             let screenshot_dir = config.resolved_screenshot_dir();
@@ -226,7 +226,7 @@ impl LayerRuntime {
                 last_recorder_status_push: Instant::now() - Duration::from_secs(1),
                 recorder_epoch: Instant::now(),
                 active_toast_until: None,
-                smoke_rec_sec: std::env::var("FPS_HUD_REC_SMOKE_SEC")
+                smoke_rec_sec: std::env::var("DOLPHIN_HUD_REC_SMOKE_SEC")
                     .ok()
                     .and_then(|v| v.trim().parse::<f32>().ok())
                     .filter(|v| v.is_finite() && *v > 0.0),
@@ -257,11 +257,13 @@ impl LayerRuntime {
             enabled: true,
             ..HudConfig::default()
         };
-        let bench_dir = std::env::temp_dir().join("fpshud_test_bench");
+        let bench_dir = std::env::temp_dir().join("dolphin_hud_test_bench");
         Self {
             config,
             input: InputManager::new_headless(),
-            screenshot_worker: ScreenshotWorker::new(std::env::temp_dir().join("fpshud_test_shots")),
+            screenshot_worker: ScreenshotWorker::new(
+                std::env::temp_dir().join("dolphin_hud_test_shots"),
+            ),
             overlay_sync: OverlayFrameSync::default(),
             frametime: FrametimeAnalyzer::new(),
             last_frame_at: None,
@@ -626,7 +628,7 @@ impl LayerRuntime {
         let Ok(runtime_dir) = get_secure_runtime_dir() else {
             return;
         };
-        let sock_path = runtime_dir.join(format!("fpshud-{}.sock", std::process::id()));
+        let sock_path = runtime_dir.join(format!("dolphin-hud-{}.sock", std::process::id()));
         let Ok(server) = IpcServer::bind(&sock_path) else {
             return;
         };
@@ -713,7 +715,7 @@ impl LayerRuntime {
                 let _ = std::process::Command::new("xdg-open")
                     .arg(&dir)
                     .env_remove("LD_PRELOAD")
-                    .env("DISABLE_FPS_HUD", "1")
+                    .env("DISABLE_DOLPHIN_HUD", "1")
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
@@ -873,7 +875,7 @@ impl LayerRuntime {
         self.reap_finished_recorders();
         self.drain_recorder_events();
 
-        // Automated live recording smoke test hook (`FPS_HUD_REC_SMOKE_SEC=<N>`)
+        // Automated live recording smoke test hook (`DOLPHIN_HUD_REC_SMOKE_SEC=<N>`)
         if let Some(smoke_sec) = self.smoke_rec_sec {
             if !self.smoke_rec_started {
                 self.smoke_rec_started = true;
@@ -909,9 +911,9 @@ impl LayerRuntime {
         }
     }
 
-    pub fn push_ui_events(&mut self, ui_events: &[fpshud_input::UiInputEvent]) -> usize {
+    pub fn push_ui_events(&mut self, ui_events: &[dolphin_hud_input::UiInputEvent]) -> usize {
         let mut sent = 0;
-        for chunk in ui_events.chunks(fpshud_ipc::protocol::MAX_INPUT_EVENTS) {
+        for chunk in ui_events.chunks(dolphin_hud_ipc::protocol::MAX_INPUT_EVENTS) {
             if self.send_to_ui(&LayerToUiMsg::InputEvents(chunk.to_vec())) {
                 sent += chunk.len();
             }
@@ -969,7 +971,7 @@ impl LayerRuntime {
             stride: 1920 * 4,
             fourcc: 0,
             byte_len: oversized_pixels.len() as u32,
-            backend: fpshud_ipc::FrameBackendKind::MemfdRgba,
+            backend: dolphin_hud_ipc::FrameBackendKind::MemfdRgba,
         };
         if self
             .overlay_sync
@@ -990,7 +992,7 @@ impl LayerRuntime {
             stride: 1280 * 4,
             fourcc: 0,
             byte_len: valid_pixels.len() as u32,
-            backend: fpshud_ipc::FrameBackendKind::MemfdRgba,
+            backend: dolphin_hud_ipc::FrameBackendKind::MemfdRgba,
         };
         if !self
             .overlay_sync
