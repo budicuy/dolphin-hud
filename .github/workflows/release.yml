@@ -12,7 +12,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  FPSHUD_STRICT_GLIBC: "1"
+  DOLPHIN_HUD_STRICT_GLIBC: "1"
 
 jobs:
   release:
@@ -34,7 +34,7 @@ jobs:
         with:
           path: |
             target/ffmpeg-build
-            target/release/fpshud-ffmpeg
+            target/release/dolphin-hud-ffmpeg
             target/release/LICENSE.ffmpeg-gpl
           key: ubuntu-22.04-ffmpeg-${{ hashFiles('scripts/build_bundled_ffmpeg.sh') }}
 
@@ -61,16 +61,16 @@ jobs:
 
       - name: Verify Zero-Sudo Install & Uninstall Lifecycle
         env:
-          FPSHUD_RELEASE_URL: file://${{ github.workspace }}/dist/fpshud-linux-x86_64.tar.gz
-          FPSHUD_RELEASE_SHA_URL: file://${{ github.workspace }}/dist/fpshud-linux-x86_64.tar.gz.sha256
+          DOLPHIN_HUD_RELEASE_URL: file://${{ github.workspace }}/dist/dolphin-hud-linux-x86_64.tar.gz
+          DOLPHIN_HUD_RELEASE_SHA_URL: file://${{ github.workspace }}/dist/dolphin-hud-linux-x86_64.tar.gz.sha256
         run: ./scripts/test_e2e_install.sh
 
       - name: Attest Build Provenance
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
-            dist/fpshud-linux-x86_64.tar.gz
-            dist/fpshud-linux-x86_64.tar.gz.sha256
+            dist/dolphin-hud-linux-x86_64.tar.gz
+            dist/dolphin-hud-linux-x86_64.tar.gz.sha256
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -78,6 +78,6 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            dist/fpshud-linux-x86_64.tar.gz
-            dist/fpshud-linux-x86_64.tar.gz.sha256
-            dist/fpshud-ffmpeg-sources.tar.gz
+            dist/dolphin-hud-linux-x86_64.tar.gz
+            dist/dolphin-hud-linux-x86_64.tar.gz.sha256
+            dist/dolphin-hud-ffmpeg-sources.tar.gz

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# install.sh — 1-Command Zero-Sudo Portable Installer for FPSHUD (Pure-Rust)
+# install.sh — 1-Command Zero-Sudo Portable Installer for Dolphin HUD (Pure-Rust)
 set -euo pipefail
 
 REPO_OWNER="budicuy"
-REPO_NAME="FPS_HUD_FOR_LINUX"
-RELEASE_URL="${FPSHUD_RELEASE_URL:-https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest/download/fpshud-linux-x86_64.tar.gz}"
-RELEASE_SHA_URL="${FPSHUD_RELEASE_SHA_URL:-${RELEASE_URL}.sha256}"
+REPO_NAME="dolphin-hud"
+RELEASE_URL="${DOLPHIN_HUD_RELEASE_URL:-https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest/download/dolphin-hud-linux-x86_64.tar.gz}"
+RELEASE_SHA_URL="${DOLPHIN_HUD_RELEASE_SHA_URL:-${RELEASE_URL}.sha256}"
 
-LIB_DIR="${HOME}/.local/lib/fpshud"
+INSTALL_DIR="${HOME}/.local/share/dolphin-hud"
 VULKAN_LAYER_DIR="${HOME}/.local/share/vulkan/implicit_layer.d"
 
 echo "=================================================================="
-echo "  FPSHUD — 1-Command Zero-Sudo Installer (Vulkan & OpenGL)"
+echo "  Dolphin HUD — 1-Command Zero-Sudo Installer (Vulkan & OpenGL)"
 echo "=================================================================="
 
 for tool in curl tar; do
@@ -25,7 +25,7 @@ if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1
     exit 1
 fi
 
-TMP_DIR="$(mktemp -d /tmp/fpshud-install.XXXXXX)"
+TMP_DIR="$(mktemp -d /tmp/dolphin-hud-install.XXXXXX)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 verify_sha256() {
@@ -49,48 +49,49 @@ verify_sha256() {
     echo "[✓] Cryptographic SHA256 integrity verified ($expected_hash)."
 }
 
-echo "[*] Downloading portable prebuilt FPSHUD package..."
-curl -fL "$RELEASE_URL" -o "${TMP_DIR}/fpshud.tar.gz"
-curl -fL "$RELEASE_SHA_URL" -o "${TMP_DIR}/fpshud.tar.gz.sha256"
-verify_sha256 "${TMP_DIR}/fpshud.tar.gz" "${TMP_DIR}/fpshud.tar.gz.sha256"
+echo "[*] Downloading portable prebuilt Dolphin HUD package..."
+curl -fL "$RELEASE_URL" -o "${TMP_DIR}/dolphin-hud.tar.gz"
+curl -fL "$RELEASE_SHA_URL" -o "${TMP_DIR}/dolphin-hud.tar.gz.sha256"
+verify_sha256 "${TMP_DIR}/dolphin-hud.tar.gz" "${TMP_DIR}/dolphin-hud.tar.gz.sha256"
 
-tar -xzf "${TMP_DIR}/fpshud.tar.gz" -C "$TMP_DIR"
-for required in libfpshud.so fpshud-ui fpshud-ffmpeg VkLayer_FPSHUD_overlay.json.in; do
+tar -xzf "${TMP_DIR}/dolphin-hud.tar.gz" -C "$TMP_DIR"
+for required in libdolphin_hud.so dolphin-hud-ui dolphin-hud-ffmpeg VkLayer_dolphin_hud_overlay.json.in; do
     if [ ! -f "${TMP_DIR}/${required}" ]; then
         echo "[!] ERROR: Release archive missing ${required}." >&2
         exit 1
     fi
 done
 
-mkdir -p "$LIB_DIR" "$VULKAN_LAYER_DIR"
-cp -f "${TMP_DIR}/libfpshud.so" "${LIB_DIR}/libfpshud.so"
-cp -f "${TMP_DIR}/fpshud-ui" "${LIB_DIR}/fpshud-ui"
-cp -f "${TMP_DIR}/fpshud-ffmpeg" "${LIB_DIR}/fpshud-ffmpeg"
-chmod 755 "${LIB_DIR}/libfpshud.so" "${LIB_DIR}/fpshud-ui" "${LIB_DIR}/fpshud-ffmpeg"
+mkdir -p "$INSTALL_DIR" "$VULKAN_LAYER_DIR"
+cp -f "${TMP_DIR}/libdolphin_hud.so" "${INSTALL_DIR}/libdolphin_hud.so"
+cp -f "${TMP_DIR}/dolphin-hud-ui" "${INSTALL_DIR}/dolphin-hud-ui"
+cp -f "${TMP_DIR}/dolphin-hud-ffmpeg" "${INSTALL_DIR}/dolphin-hud-ffmpeg"
+chmod 755 "${INSTALL_DIR}/libdolphin_hud.so" "${INSTALL_DIR}/dolphin-hud-ui" "${INSTALL_DIR}/dolphin-hud-ffmpeg"
 
 if [ -f "${TMP_DIR}/LICENSE.ffmpeg-gpl" ]; then
-    cp -f "${TMP_DIR}/LICENSE.ffmpeg-gpl" "${LIB_DIR}/LICENSE.ffmpeg-gpl"
+    cp -f "${TMP_DIR}/LICENSE.ffmpeg-gpl" "${INSTALL_DIR}/LICENSE.ffmpeg-gpl"
 fi
 
 if [ -f "${TMP_DIR}/uninstall.sh" ]; then
-    cp -f "${TMP_DIR}/uninstall.sh" "${LIB_DIR}/uninstall.sh"
-    chmod 755 "${LIB_DIR}/uninstall.sh"
+    cp -f "${TMP_DIR}/uninstall.sh" "${INSTALL_DIR}/uninstall.sh"
+    chmod 755 "${INSTALL_DIR}/uninstall.sh"
 fi
 
-sed "s|@FPSHUD_LIB_PATH@|${LIB_DIR}/libfpshud.so|g" \
-    "${TMP_DIR}/VkLayer_FPSHUD_overlay.json.in" \
-    > "${VULKAN_LAYER_DIR}/VkLayer_FPSHUD_overlay.json"
+sed "s|@DOLPHIN_HUD_LIB_PATH@|${INSTALL_DIR}/libdolphin_hud.so|g" \
+    "${TMP_DIR}/VkLayer_dolphin_hud_overlay.json.in" \
+    > "${VULKAN_LAYER_DIR}/VkLayer_dolphin_hud_overlay.json"
 
 echo ""
 echo "=================================================================="
-echo "  FPSHUD Installed Cleanly (Zero-Sudo)"
+echo "  Dolphin HUD Installed Cleanly (Zero-Sudo)"
 echo "=================================================================="
-echo "  - Overlay Library       : ${LIB_DIR}/libfpshud.so"
-echo "  - GPUI-CE Daemon        : ${LIB_DIR}/fpshud-ui"
-echo "  - Vulkan Implicit Layer : ${VULKAN_LAYER_DIR}/VkLayer_FPSHUD_overlay.json"
-echo "  - Uninstall             : ${LIB_DIR}/uninstall.sh"
+echo "  - Overlay Library       : ${INSTALL_DIR}/libdolphin_hud.so"
+echo "  - CPU UI Daemon         : ${INSTALL_DIR}/dolphin-hud-ui"
+echo "  - Bundled FFmpeg        : ${INSTALL_DIR}/dolphin-hud-ffmpeg"
+echo "  - Vulkan Implicit Layer : ${VULKAN_LAYER_DIR}/VkLayer_dolphin_hud_overlay.json"
+echo "  - Uninstall             : ${INSTALL_DIR}/uninstall.sh"
 echo ""
 echo "  Quick Start:"
-echo "  - Steam Launch Options  : FPS_HUD=1 %command%"
-echo "  - OpenGL (LD_PRELOAD)   : FPS_HUD=1 LD_PRELOAD=${LIB_DIR}/libfpshud.so ./your_game"
+echo "  - Steam Launch Options  : DOLPHIN_HUD=1 %command%"
+echo "  - OpenGL (LD_PRELOAD)   : DOLPHIN_HUD=1 LD_PRELOAD=${INSTALL_DIR}/libdolphin_hud.so ./your_game"
 echo "=================================================================="

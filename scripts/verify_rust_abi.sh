@@ -4,9 +4,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-LIB_SO="${1:-${PROJECT_DIR}/target/release/libfpshud.so}"
-UI_BIN="${2:-${PROJECT_DIR}/target/release/fpshud-ui}"
-FFMPEG_BIN="${3:-${PROJECT_DIR}/target/release/fpshud-ffmpeg}"
+LIB_SO="${1:-${PROJECT_DIR}/target/release/libdolphin_hud.so}"
+UI_BIN="${2:-${PROJECT_DIR}/target/release/dolphin-hud-ui}"
+FFMPEG_BIN="${3:-${PROJECT_DIR}/target/release/dolphin-hud-ffmpeg}"
 
 for artifact in "$LIB_SO" "$UI_BIN"; do
     if [ ! -f "$artifact" ]; then
@@ -16,7 +16,7 @@ for artifact in "$LIB_SO" "$UI_BIN"; do
 done
 
 echo "=================================================================="
-echo "  FPSHUD Pure-Rust ELF ABI & Portability Gate"
+echo "  Dolphin HUD Pure-Rust ELF ABI & Portability Gate"
 echo "=================================================================="
 
 # 0. Zero repository C/C++ source files gate
@@ -29,7 +29,7 @@ if [ -n "$C_FILES" ]; then
 fi
 echo "[✓] Pure-Rust source gate PASSED: 0 .c/.cpp/.h/.hpp files in repository."
 
-# 1. Exact 8 exported C-ABI symbols matching manifest/libfpshud.version
+# 1. Exact 8 exported C-ABI symbols matching manifest/libdolphin_hud.version
 EXPECTED_EXPORTS=(
     "eglGetProcAddress"
     "eglSwapBuffers"
@@ -64,12 +64,12 @@ for artifact in "$LIB_SO" "$UI_BIN"; do
         exit 1
     fi
 done
-echo "[✓] Zero banned DT_NEEDED gate PASSED on libfpshud.so & fpshud-ui."
+echo "[✓] Zero banned DT_NEEDED gate PASSED on libdolphin_hud.so & dolphin-hud-ui."
 
 # 3. GLIBC version floor check (target baseline: <= GLIBC_2.35)
 BAD_LIB_HARD="$(objdump -T "$LIB_SO" | grep -E 'GLIBC_2\.(3[6-9]|[4-9][0-9])' | grep -v '  w  ' || true)"
 if [ -n "$BAD_LIB_HARD" ]; then
-    echo "[!] ERROR: libfpshud.so has non-weak GLIBC >= 2.36 symbol dependencies:" >&2
+    echo "[!] ERROR: libdolphin_hud.so has non-weak GLIBC >= 2.36 symbol dependencies:" >&2
     printf '%s\n' "$BAD_LIB_HARD" >&2
     exit 1
 fi
@@ -80,7 +80,7 @@ BAD_UI_HARD="$(objdump -T "$UI_BIN" | grep -E 'GLIBC_2\.(3[6-9]|[4-9][0-9])' | g
 HOST_GLIBC="$(ldd --version 2>/dev/null | head -n 1 | awk '{print $NF}' || true)"
 [ -n "$HOST_GLIBC" ] || HOST_GLIBC="0.0"
 
-STRICT_GLIBC="${FPSHUD_STRICT_GLIBC:-0}"
+STRICT_GLIBC="${DOLPHIN_HUD_STRICT_GLIBC:-0}"
 if [ -n "$HOST_GLIBC" ] && printf '%s\n2.35\n' "$HOST_GLIBC" | sort -VC 2>/dev/null; then
     STRICT_GLIBC=1
 fi
@@ -91,46 +91,46 @@ if [ -n "$BAD_ANY" ]; then
         printf '%s\n' "$BAD_ANY" >&2
         exit 1
     fi
-    echo "[i] Host glibc=$HOST_GLIBC linked newer libm/weak symbols in fpshud-ui (host non-strict mode):"
+    echo "[i] Host glibc=$HOST_GLIBC linked newer libm/weak symbols in dolphin-hud-ui (host non-strict mode):"
     if [ -n "$BAD_UI_HARD" ]; then
         printf '%s\n' "$BAD_UI_HARD" | sed 's/^/    /'
     fi
-    echo "[i] Note: libfpshud.so has 0 hard GLIBC >= 2.36 symbols; CI Ubuntu 22.04 / cargo-zigbuild enforces FPSHUD_STRICT_GLIBC=1."
+    echo "[i] Note: libdolphin_hud.so has 0 hard GLIBC >= 2.36 symbols; CI Ubuntu 22.04 / cargo-zigbuild enforces DOLPHIN_HUD_STRICT_GLIBC=1."
 else
     echo "[✓] GLIBC <= 2.35 portability gate PASSED (0 symbols >= GLIBC_2.36)."
 fi
 
-# 4. Bundled fpshud-ffmpeg portability gate (when present or required)
-if [ -f "$FFMPEG_BIN" ] || [ "${FPSHUD_REQUIRE_FFMPEG:-0}" = "1" ]; then
+# 4. Bundled dolphin-hud-ffmpeg portability gate (when present or required)
+if [ -f "$FFMPEG_BIN" ] || [ "${DOLPHIN_HUD_REQUIRE_FFMPEG:-0}" = "1" ]; then
     if [ ! -x "$FFMPEG_BIN" ]; then
-        echo "[!] ERROR: Required bundled fpshud-ffmpeg missing or not executable: $FFMPEG_BIN" >&2
+        echo "[!] ERROR: Required bundled dolphin-hud-ffmpeg missing or not executable: $FFMPEG_BIN" >&2
         exit 1
     fi
     FF_NEEDED="$(LC_ALL=C readelf -d "$FFMPEG_BIN" | grep 'NEEDED' | sed -E 's/.*\[([^]]+)\].*/\1/')"
     FF_BANNED="$(printf '%s\n' "$FF_NEEDED" | grep -E 'libstdc\+\+|libx264|libx265|libavcodec|libavformat|libavutil|libavfilter|libswscale|libswresample' || true)"
     if [ -n "$FF_BANNED" ]; then
-        echo "[!] ERROR: Banned DT_NEEDED dependencies found in fpshud-ffmpeg:" >&2
+        echo "[!] ERROR: Banned DT_NEEDED dependencies found in dolphin-hud-ffmpeg:" >&2
         printf '%s\n' "$FF_BANNED" >&2
         exit 1
     fi
     FF_ALLOWED_RE='^(libc\.so\.6|libm\.so\.6|libpthread\.so\.0|libdl\.so\.2|libgcc_s\.so\.1|ld-linux-x86-64\.so\.2|libva\.so\.2|libva-drm\.so\.2|libdrm\.so\.2|libpulse\.so\.0|libpulse-simple\.so\.0)$'
     FF_UNEXPECTED="$(printf '%s\n' "$FF_NEEDED" | grep -Ev "$FF_ALLOWED_RE" || true)"
     if [ -n "$FF_UNEXPECTED" ]; then
-        echo "[!] ERROR: Unexpected DT_NEEDED dependencies in fpshud-ffmpeg (outside allowlist):" >&2
+        echo "[!] ERROR: Unexpected DT_NEEDED dependencies in dolphin-hud-ffmpeg (outside allowlist):" >&2
         printf '%s\n' "$FF_UNEXPECTED" >&2
         exit 1
     fi
-    echo "[✓] Bundled fpshud-ffmpeg DT_NEEDED allowlist gate PASSED (0 libstdc++, 0 libx264.so, 0 libav*.so)."
+    echo "[✓] Bundled dolphin-hud-ffmpeg DT_NEEDED allowlist gate PASSED (0 libstdc++, 0 libx264.so, 0 libav*.so)."
 
     BAD_FF="$(objdump -T "$FFMPEG_BIN" | grep -E 'GLIBC_2\.(3[6-9]|[4-9][0-9])' || true)"
     if [ -n "$BAD_FF" ]; then
         if [ "$STRICT_GLIBC" = "1" ] || [ -n "${CI:-}" ]; then
-            echo "[!] ERROR: fpshud-ffmpeg has GLIBC >= 2.36 symbol versions under strict gate:" >&2
+            echo "[!] ERROR: dolphin-hud-ffmpeg has GLIBC >= 2.36 symbol versions under strict gate:" >&2
             printf '%s\n' "$BAD_FF" >&2
             exit 1
         fi
-        echo "[i] Host glibc=$HOST_GLIBC linked newer symbols in fpshud-ffmpeg (host non-strict mode)."
+        echo "[i] Host glibc=$HOST_GLIBC linked newer symbols in dolphin-hud-ffmpeg (host non-strict mode)."
     else
-        echo "[✓] Bundled fpshud-ffmpeg GLIBC <= 2.35 portability gate PASSED."
+        echo "[✓] Bundled dolphin-hud-ffmpeg GLIBC <= 2.35 portability gate PASSED."
     fi
 fi

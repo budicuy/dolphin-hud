@@ -43,7 +43,7 @@ jobs:
     name: Portable Release (GLIBC 2.35) & Headless E2E
     runs-on: ubuntu-22.04
     env:
-      FPSHUD_STRICT_GLIBC: "1"
+      DOLPHIN_HUD_STRICT_GLIBC: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -60,7 +60,7 @@ jobs:
         with:
           path: |
             target/ffmpeg-build
-            target/release/fpshud-ffmpeg
+            target/release/dolphin-hud-ffmpeg
             target/release/LICENSE.ffmpeg-gpl
           key: ubuntu-22.04-ffmpeg-${{ hashFiles('scripts/build_bundled_ffmpeg.sh') }}
 
@@ -80,18 +80,18 @@ jobs:
 
       - name: Verify Zero-Sudo Install & Uninstall Lifecycle
         env:
-          FPSHUD_RELEASE_URL: file://${{ github.workspace }}/dist/fpshud-linux-x86_64.tar.gz
-          FPSHUD_RELEASE_SHA_URL: file://${{ github.workspace }}/dist/fpshud-linux-x86_64.tar.gz.sha256
+          DOLPHIN_HUD_RELEASE_URL: file://${{ github.workspace }}/dist/dolphin-hud-linux-x86_64.tar.gz
+          DOLPHIN_HUD_RELEASE_SHA_URL: file://${{ github.workspace }}/dist/dolphin-hud-linux-x86_64.tar.gz.sha256
         run: ./scripts/test_e2e_install.sh
 
       - name: Upload Portable Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fpshud-linux-x86_64
+          name: dolphin-hud-linux-x86_64
           retention-days: 7
           path: |
-            dist/fpshud-linux-x86_64.tar.gz
-            dist/fpshud-linux-x86_64.tar.gz.sha256
+            dist/dolphin-hud-linux-x86_64.tar.gz
+            dist/dolphin-hud-linux-x86_64.tar.gz.sha256
 
   distro-compat:
     name: Distro Smoke (${{ matrix.distro.name }})
@@ -103,24 +103,24 @@ jobs:
         distro:
           - name: Arch Linux
             image: archlinux:latest
-            cmd: "pacman -Syu --noconfirm --needed tar gzip vulkan-icd-loader libva libdrm libpulse binutils && tar -xzf fpshud-linux-x86_64.tar.gz && ldd libfpshud.so && ldd fpshud-ui && ldd fpshud-ffmpeg && ./fpshud-ffmpeg -version | head -n 1 && (! ./fpshud-ui --bad-arg 2>/dev/null)"
+            cmd: "pacman -Syu --noconfirm --needed tar gzip vulkan-icd-loader libva libdrm libpulse binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud-ui && ldd dolphin-hud-ffmpeg && ./dolphin-hud-ffmpeg -version | head -n 1 && (! ./dolphin-hud-ui --bad-arg 2>/dev/null)"
           - name: Fedora Latest
             image: fedora:latest
-            cmd: "dnf install -y tar gzip vulkan-loader libva libdrm pulseaudio-libs binutils && tar -xzf fpshud-linux-x86_64.tar.gz && ldd libfpshud.so && ldd fpshud-ui && ldd fpshud-ffmpeg && ./fpshud-ffmpeg -version | head -n 1"
+            cmd: "dnf install -y tar gzip vulkan-loader libva libdrm pulseaudio-libs binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud-ui && ldd dolphin-hud-ffmpeg && ./dolphin-hud-ffmpeg -version | head -n 1"
           - name: Debian 12 (Bookworm)
             image: debian:bookworm-slim
-            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip libvulkan1 libva2 libva-drm2 libdrm2 libpulse0 binutils && tar -xzf fpshud-linux-x86_64.tar.gz && ldd libfpshud.so && ldd fpshud-ui && ldd fpshud-ffmpeg && ./fpshud-ffmpeg -version | head -n 1"
+            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip libvulkan1 libva2 libva-drm2 libdrm2 libpulse0 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud-ui && ldd dolphin-hud-ffmpeg && ./dolphin-hud-ffmpeg -version | head -n 1"
           - name: Ubuntu 22.04 LTS
             image: ubuntu:22.04
-            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip libvulkan1 libva2 libva-drm2 libdrm2 libpulse0 binutils && tar -xzf fpshud-linux-x86_64.tar.gz && ldd libfpshud.so && ldd fpshud-ui && ldd fpshud-ffmpeg && ./fpshud-ffmpeg -version | head -n 1"
+            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip libvulkan1 libva2 libva-drm2 libdrm2 libpulse0 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud-ui && ldd dolphin-hud-ffmpeg && ./dolphin-hud-ffmpeg -version | head -n 1"
           - name: Ubuntu 24.04 LTS
             image: ubuntu:24.04
-            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip libvulkan1 libva2 libva-drm2 libdrm2 libpulse0 binutils && tar -xzf fpshud-linux-x86_64.tar.gz && ldd libfpshud.so && ldd fpshud-ui && ldd fpshud-ffmpeg && ./fpshud-ffmpeg -version | head -n 1"
+            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip libvulkan1 libva2 libva-drm2 libdrm2 libpulse0 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud-ui && ldd dolphin-hud-ffmpeg && ./dolphin-hud-ffmpeg -version | head -n 1"
     steps:
       - name: Download Portable Artifact
         uses: actions/download-artifact@v4
         with:
-          name: fpshud-linux-x86_64
+          name: dolphin-hud-linux-x86_64
           path: dist
 
       - name: Verify Shared Libraries & CLI in Container

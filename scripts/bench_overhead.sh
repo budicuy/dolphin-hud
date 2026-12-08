@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/bench_overhead.sh — Benchmark 4 skenario overhead FPSHUD pada vkcube (CPU, RAM, GPU VRAM)
+# scripts/bench_overhead.sh — Benchmark 4 skenario overhead Dolphin HUD pada vkcube (CPU, RAM, GPU VRAM)
 # Penggunaan:
 #   ./scripts/bench_overhead.sh          # default 30 detik per skenario
 #   ./scripts/bench_overhead.sh 15       # custom durasi (detik)
@@ -17,7 +17,7 @@ if ! command -v ydotool >/dev/null 2>&1; then
 fi
 
 echo "=========================================================================="
-echo "  FPSHUD Overhead Benchmark (vkcube 1280x720, ${DURATION}s per skenario)"
+echo "  Dolphin HUD Overhead Benchmark (vkcube 1280x720, ${DURATION}s per skenario)"
 echo "=========================================================================="
 
 python3 - "$DURATION" <<'PY'
@@ -63,7 +63,7 @@ def find_child_ui(parent_pid):
     out = subprocess.check_output(["ps", "-eo", "pid,ppid,comm"], text=True)
     for line in out.splitlines()[1:]:
         parts = line.split()
-        if len(parts) >= 3 and int(parts[1]) == parent_pid and "fpshud-ui" in parts[2]:
+        if len(parts) >= 3 and int(parts[1]) == parent_pid and "dolphin-hud-ui" in parts[2]:
             return int(parts[0])
     return None
 
@@ -71,16 +71,16 @@ def press_f12():
     subprocess.run(["ydotool", "key", "-d", "50", "88:1", "88:0"], capture_output=True)
 
 def run_case(idx, label, disable_hud=False, open_gui=False, close_gui=False):
-    tmpdir = tempfile.mkdtemp(prefix="fpshud_bench_")
+    tmpdir = tempfile.mkdtemp(prefix="dolphin_hud_bench_")
     try:
         env = os.environ.copy()
         if disable_hud:
-            env["DISABLE_FPS_HUD"] = "1"
-            env.pop("FPS_HUD", None)
+            env["DISABLE_DOLPHIN_HUD"] = "1"
+            env.pop("DOLPHIN_HUD", None)
         else:
-            env["FPS_HUD"] = "1"
-            env.pop("DISABLE_FPS_HUD", None)
-            cfg_dir = os.path.join(tmpdir, "fpshud")
+            env["DOLPHIN_HUD"] = "1"
+            env.pop("DISABLE_DOLPHIN_HUD", None)
+            cfg_dir = os.path.join(tmpdir, "dolphin-hud")
             os.makedirs(cfg_dir, exist_ok=True)
             with open(os.path.join(cfg_dir, "config.ini"), "w") as f:
                 f.write(CFG_ALL)
@@ -127,14 +127,14 @@ def run_case(idx, label, disable_hud=False, open_gui=False, close_gui=False):
         vram_v = vram.get(p.pid, 0)
         vram_u = vram.get(ui_pid, 0) if ui_pid else 0
 
-        print(f"  vkcube    : RAM={rss1_v:.1f}->{rss2_v:.1f} MB | CPU={cpu_v:.2f}% | VRAM={vram_v} MiB", flush=True)
-        print(f"  fpshud-ui : RAM={rss1_u:.1f}->{rss2_u:.1f} MB | CPU={cpu_u:.2f}% | VRAM={vram_u} MiB", flush=True)
+        print(f"  vkcube         : RAM={rss1_v:.1f}->{rss2_v:.1f} MB | CPU={cpu_v:.2f}% | VRAM={vram_v} MiB", flush=True)
+        print(f"  dolphin-hud-ui : RAM={rss1_u:.1f}->{rss2_u:.1f} MB | CPU={cpu_u:.2f}% | VRAM={vram_u} MiB", flush=True)
         return (label, rss2_v, rss2_u, cpu_v, cpu_u, vram_v, vram_u)
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 results = [
-    run_case(1, "Baseline (Tanpa FPSHUD)", disable_hud=True),
+    run_case(1, "Baseline (Tanpa Dolphin HUD)", disable_hud=True),
     run_case(2, "All 31 Sensors (HUD Only)"),
     run_case(3, "All 31 Sensors + GUI Dibuka", open_gui=True),
     run_case(4, "All 31 Sensors + GUI -> Ditutup", open_gui=True, close_gui=True),

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# scripts/build_bundled_ffmpeg.sh — Reproducible zero-sudo minimal FFmpeg n9.1 builder for FPSHUD
-# Builds a single stripped companion binary: target/release/fpshud-ffmpeg
+# scripts/build_bundled_ffmpeg.sh — Reproducible zero-sudo minimal FFmpeg n9.1 builder for Dolphin HUD
+# Builds a single stripped companion binary: target/release/dolphin-hud-ffmpeg
 # Zero C/C++ files are placed outside target/ffmpeg-build/.
 set -euo pipefail
 
@@ -12,7 +12,7 @@ SYSROOT="${BUILD_ROOT}/sysroot"
 TOOLS_BIN="${BUILD_ROOT}/tools/bin"
 RELEASE_DIR="${PROJECT_DIR}/target/release"
 DIST_DIR="${PROJECT_DIR}/dist"
-OUT_BIN="${RELEASE_DIR}/fpshud-ffmpeg"
+OUT_BIN="${RELEASE_DIR}/dolphin-hud-ffmpeg"
 OUT_LICENSE="${RELEASE_DIR}/LICENSE.ffmpeg-gpl"
 STAMP_FILE="${BUILD_ROOT}/.build-stamp"
 
@@ -26,18 +26,18 @@ NASM_VER="2.16.03"
 
 BUILD_STAMP="ffmpeg=${FFMPEG_TAG}|ffnvcodec=${NV_CODEC_TAG}|vkheaders=${VULKAN_HEADERS_TAG}|x264=${X264_COMMIT}|abi=v2"
 
-if [ "${FPSHUD_REBUILD_FFMPEG:-0}" != "1" ] \
+if [ "${DOLPHIN_HUD_REBUILD_FFMPEG:-0}" != "1" ] \
     && [ -x "$OUT_BIN" ] \
     && [ -f "$OUT_LICENSE" ] \
     && [ -f "$STAMP_FILE" ] \
     && [ "$(cat "$STAMP_FILE")" = "$BUILD_STAMP" ]; then
-    echo "[✓] Bundled fpshud-ffmpeg (${FFMPEG_TAG}) already up-to-date: ${OUT_BIN}"
-    if [ "${FPSHUD_PACKAGE_FFMPEG_SOURCES:-0}" = "1" ] && [ ! -f "${DIST_DIR}/fpshud-ffmpeg-sources.tar.gz" ]; then
+    echo "[✓] Bundled dolphin-hud-ffmpeg (${FFMPEG_TAG}) already up-to-date: ${OUT_BIN}"
+    if [ "${DOLPHIN_HUD_PACKAGE_FFMPEG_SOURCES:-0}" = "1" ] && [ ! -f "${DIST_DIR}/dolphin-hud-ffmpeg-sources.tar.gz" ]; then
         mkdir -p "$DIST_DIR"
-        tar -czf "${DIST_DIR}/fpshud-ffmpeg-sources.tar.gz" \
+        tar -czf "${DIST_DIR}/dolphin-hud-ffmpeg-sources.tar.gz" \
             -C "$BUILD_ROOT" src \
             -C "$PROJECT_DIR" scripts/build_bundled_ffmpeg.sh
-        echo "[✓] Packaged GPLv2 corresponding sources: ${DIST_DIR}/fpshud-ffmpeg-sources.tar.gz"
+        echo "[✓] Packaged GPLv2 corresponding sources: ${DIST_DIR}/dolphin-hud-ffmpeg-sources.tar.gz"
     fi
     exit 0
 fi
@@ -197,12 +197,12 @@ chmod 755 "$OUT_BIN"
 echo "$BUILD_STAMP" > "$STAMP_FILE"
 rm -rf "${BUILD_ROOT}/ffmpeg-work"
 
-echo "[✓] Built minimal bundled fpshud-ffmpeg (${FFMPEG_TAG}): ${OUT_BIN} ($(du -h "$OUT_BIN" | awk '{print $1}'))"
+echo "[✓] Built minimal bundled dolphin-hud-ffmpeg (${FFMPEG_TAG}): ${OUT_BIN} ($(du -h "$OUT_BIN" | awk '{print $1}'))"
 
-if [ "${FPSHUD_PACKAGE_FFMPEG_SOURCES:-0}" = "1" ]; then
+if [ "${DOLPHIN_HUD_PACKAGE_FFMPEG_SOURCES:-0}" = "1" ]; then
     mkdir -p "$DIST_DIR"
-    tar -czf "${DIST_DIR}/fpshud-ffmpeg-sources.tar.gz" \
+    tar -czf "${DIST_DIR}/dolphin-hud-ffmpeg-sources.tar.gz" \
         -C "$BUILD_ROOT" src \
         -C "$PROJECT_DIR" scripts/build_bundled_ffmpeg.sh
-    echo "[✓] Packaged GPLv2 corresponding sources: ${DIST_DIR}/fpshud-ffmpeg-sources.tar.gz"
+    echo "[✓] Packaged GPLv2 corresponding sources: ${DIST_DIR}/dolphin-hud-ffmpeg-sources.tar.gz"
 fi
