@@ -1,12 +1,12 @@
-use fpshud_telemetry::TelemetrySnapshot;
-use fpshud_ui::cpu_canvas::{CpuCanvas, Rect, TextRasterizer, validate_embedded_font_headers};
-use fpshud_ui::state::rgba_u32;
+use dolphin_hud_telemetry::TelemetrySnapshot;
+use dolphin_hud_ui::cpu_canvas::{CpuCanvas, Rect, TextRasterizer, validate_embedded_font_headers};
+use dolphin_hud_ui::state::rgba_u32;
 
 #[test]
 fn embedded_fonts_valid_and_text_measures_nonzero() {
     assert!(validate_embedded_font_headers());
     let mut rast = TextRasterizer::new();
-    let w_sans = rast.measure_text(false, 14.0, "FPSHUD Settings");
+    let w_sans = rast.measure_text(false, 14.0, "Dolphin HUD Settings");
     let w_mono = rast.measure_text(true, 14.0, "60 FPS");
     assert!(w_sans > 40.0 && w_mono > 20.0);
 }
@@ -66,17 +66,17 @@ fn canvas_rounded_rect_clip_toggle_sparkline_and_extreme_cursor_no_panic() {
 
 #[test]
 fn cpu_hud_renders_into_shared_canvas_with_hud_and_toast() {
-    use fpshud_core::HudConfig;
-    use fpshud_ui::cpu_hud::CpuHudRenderer;
-    use fpshud_ui::state::UiStore;
-    use fpshud_ui::toast::ToastState;
+    use dolphin_hud_core::HudConfig;
+    use dolphin_hud_ui::cpu_hud::CpuHudRenderer;
+    use dolphin_hud_ui::state::UiStore;
+    use dolphin_hud_ui::toast::ToastState;
 
     let cfg = HudConfig {
         hud_visible: true,
         gui_open: false,
         ..HudConfig::default()
     };
-    assert!(ToastState::format_hint_text(&cfg).contains("FPSHUD active"));
+    assert!(ToastState::format_hint_text(&cfg).contains("Dolphin HUD active"));
 
     let snap = TelemetrySnapshot {
         fps: 144.0,
@@ -114,7 +114,7 @@ fn cpu_hud_renders_into_shared_canvas_with_hud_and_toast() {
 
 #[test]
 fn test_blit_rgba_aspect_fit_fast_path_and_letterbox() {
-    use fpshud_ui::{CpuCanvas, Rect};
+    use dolphin_hud_ui::{CpuCanvas, Rect};
 
     let mut dst = vec![0_u8; 8 * 8 * 4];
     let mut canvas = CpuCanvas::new(&mut dst, 8, 8, 1.0);

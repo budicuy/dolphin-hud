@@ -1,22 +1,22 @@
-use fpshud_analytics::BenchmarkSummary;
-use fpshud_core::{ColorRgba, HudConfig, LayoutPosition, MetricType, PresetType};
-use fpshud_input::KeybindTarget;
-use fpshud_ipc::UiToLayerMsg;
-use fpshud_telemetry::TelemetrySnapshot;
-use fpshud_ui::cpu_dashboard::{
+use dolphin_hud_analytics::BenchmarkSummary;
+use dolphin_hud_core::{ColorRgba, HudConfig, LayoutPosition, MetricType, PresetType};
+use dolphin_hud_input::KeybindTarget;
+use dolphin_hud_ipc::UiToLayerMsg;
+use dolphin_hud_telemetry::TelemetrySnapshot;
+use dolphin_hud_ui::cpu_dashboard::{
     ARRANGEMENT_OPTIONS, BG_OPACITY_PCTS, BG_STYLE_OPTIONS, FONT_OPTIONS, FONT_SIZE_OPTIONS,
     POSITION_OPTIONS, SCALE_OPTIONS, TEXT_COLOR_SWATCHES, TEXT_OPACITY_PCTS,
     clamp_popover_origin_rect, compute_dashboard_col2_width, compute_dashboard_position,
     compute_dashboard_width, map_preview_point_to_norm,
 };
-use fpshud_ui::cpu_hud::CpuHudRenderer;
-use fpshud_ui::state::{
+use dolphin_hud_ui::cpu_hud::CpuHudRenderer;
+use dolphin_hud_ui::state::{
     DEFAULT_ACCENT_TEXT_COLOR, MetricCategory, SensorFilter, UiStore, effective_text_color,
     format_benchmark_summary, group_metrics_ordered, hud_metric_short_label, metric_category,
     resolve_metric_value_color, rgba_u32,
 };
-use fpshud_ui::toast::ToastState;
-use fpshud_ui::Rect;
+use dolphin_hud_ui::toast::ToastState;
+use dolphin_hud_ui::Rect;
 
 #[test]
 fn ui_store_all_metrics_filters_thermal_drag_and_actions() {
@@ -181,10 +181,10 @@ fn toast_visibility_countdown_and_cpu_hud_bounding_box() {
 
 #[test]
 fn test_hud_renders_persistent_rec_badge_when_hud_hidden() {
-    use fpshud_core::HudConfig;
-    use fpshud_ipc::protocol::RecorderStatusSnapshot;
-    use fpshud_telemetry::TelemetrySnapshot;
-    use fpshud_ui::{CpuHudRenderer, UiStore};
+    use dolphin_hud_core::HudConfig;
+    use dolphin_hud_ipc::protocol::RecorderStatusSnapshot;
+    use dolphin_hud_telemetry::TelemetrySnapshot;
+    use dolphin_hud_ui::{CpuHudRenderer, UiStore};
 
     let cfg = HudConfig {
         hud_visible: false,

@@ -2,23 +2,23 @@ mod vulkan_video;
 mod wayland_overlay;
 
 use anyhow::{Context, Result};
-use fpshud_core::HudConfig;
-use fpshud_input::keycodes::KEY_ESC;
-use fpshud_input::{InputAction, InputManager, KeybindTarget, UiInputEvent};
-use fpshud_ipc::protocol::{
+use dolphin_hud_core::HudConfig;
+use dolphin_hud_input::keycodes::KEY_ESC;
+use dolphin_hud_input::{InputAction, InputManager, KeybindTarget, UiInputEvent};
+use dolphin_hud_ipc::protocol::{
     FrameTickData, LayerToUiMsg, MAX_IPC_PAYLOAD, RecorderStatusSnapshot, UiToLayerMsg,
 };
-use fpshud_ipc::{IpcClient, IpcConnection, ShmRingWriter};
-use fpshud_recorder::library::{delete_recording_safe, scan_recordings_dir};
-use fpshud_recorder::locate::locate_bundled_ffmpeg;
-use fpshud_recorder::player::{PlayerFrame, PlayerOutputMode, VideoPlayerSession};
-use fpshud_telemetry::{SensorPollMask, TelemetryCollector, TelemetrySnapshot};
-use fpshud_ui::cpu_canvas::TextRasterizer;
-use fpshud_ui::cpu_dashboard::CpuDashboard;
-use fpshud_ui::cpu_hud::CpuHudRenderer;
-use fpshud_ui::state::{RecorderUiAction, UiRecordingItem, UiRenderMode};
-use fpshud_ui::toast::ToastState;
-use fpshud_ui::UiStore;
+use dolphin_hud_ipc::{IpcClient, IpcConnection, ShmRingWriter};
+use dolphin_hud_recorder::library::{delete_recording_safe, scan_recordings_dir};
+use dolphin_hud_recorder::locate::locate_bundled_ffmpeg;
+use dolphin_hud_recorder::player::{PlayerFrame, PlayerOutputMode, VideoPlayerSession};
+use dolphin_hud_telemetry::{SensorPollMask, TelemetryCollector, TelemetrySnapshot};
+use dolphin_hud_ui::cpu_canvas::TextRasterizer;
+use dolphin_hud_ui::cpu_dashboard::CpuDashboard;
+use dolphin_hud_ui::cpu_hud::CpuHudRenderer;
+use dolphin_hud_ui::state::{RecorderUiAction, UiRecordingItem, UiRenderMode};
+use dolphin_hud_ui::toast::ToastState;
+use dolphin_hud_ui::UiStore;
 use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -348,7 +348,7 @@ impl DaemonState {
             dash.sync_all(self.config.clone(), self.telemetry.clone());
             dash.store.recorder_status = self.recorder_status.clone();
             dash.store.recorder_warning = if self.bundled_ffmpeg.is_none() {
-                Some("Bundled fpshud-ffmpeg not found — run scripts/install.sh".to_string())
+                Some("Bundled dolphin-hud-ffmpeg not found — run scripts/install.sh".to_string())
             } else {
                 None
             };
@@ -367,7 +367,7 @@ impl DaemonState {
         let (tx, rx) = std::sync::mpsc::channel();
         self.recordings_scan_rx = Some(rx);
         let _ = std::thread::Builder::new()
-            .name("fpshud_scan".to_string())
+            .name("dhud_scan".to_string())
             .spawn(move || {
                 let entries = scan_recordings_dir(&ffmpeg_bin, &dir, active_path.as_deref());
                 let items: Vec<UiRecordingItem> = entries
@@ -404,7 +404,7 @@ impl DaemonState {
                             .args(["--file-selection", "--directory", "--title=Select Recordings Folder"])
                             .env_remove("LD_PRELOAD")
                             .env_remove("VK_INSTANCE_LAYERS")
-                            .env("DISABLE_FPS_HUD", "1")
+                            .env("DISABLE_DOLPHIN_HUD", "1")
                             .output()
                             .ok()
                             .filter(|o| o.status.success())
@@ -423,7 +423,7 @@ impl DaemonState {
                     .arg(&dir)
                     .env_remove("LD_PRELOAD")
                     .env_remove("VK_INSTANCE_LAYERS")
-                    .env("DISABLE_FPS_HUD", "1")
+                    .env("DISABLE_DOLPHIN_HUD", "1")
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
@@ -554,7 +554,7 @@ impl DaemonState {
                         .arg(&path)
                         .env_remove("LD_PRELOAD")
                         .env_remove("VK_INSTANCE_LAYERS")
-                        .env("DISABLE_FPS_HUD", "1")
+                        .env("DISABLE_DOLPHIN_HUD", "1")
                         .stdin(std::process::Stdio::null())
                         .stdout(std::process::Stdio::null())
                         .stderr(std::process::Stdio::null())
@@ -587,7 +587,7 @@ impl DaemonState {
         {
             self.record_folder_picker_rx = None;
             self.config.record_folder = dir;
-            let _ = fpshud_core::save_config_to_disk(&self.config);
+            let _ = dolphin_hud_core::save_config_to_disk(&self.config);
             send_ui_msg(conn, &UiToLayerMsg::ConfigUpdated(self.config.clone()), None, false)?;
             self.sync_dashboard();
             self.trigger_async_recordings_scan();
@@ -683,7 +683,7 @@ impl DaemonState {
                         self.config.gui_scale,
                     );
                 } else if got_frame {
-                    fpshud_recorder::yuv::yuv_frame_to_rgba(
+                    dolphin_hud_recorder::yuv::yuv_frame_to_rgba(
                         self.player_frame_scratch.width,
                         self.player_frame_scratch.height,
                         self.player_frame_scratch.pixel_format,
@@ -1209,7 +1209,7 @@ impl DaemonState {
     fn push_toast(&mut self, text: impl Into<String>) {
         self.active_toast_text = Some(text.into());
         self.active_toast_until_sec = self.started_at.elapsed().as_secs_f32()
-            + fpshud_ui::toast::NOTIFICATION_DURATION_SEC;
+            + dolphin_hud_ui::toast::NOTIFICATION_DURATION_SEC;
         self.toast_was_active = true;
         self.scheduler.mark_dirty();
     }
@@ -1246,11 +1246,11 @@ impl DaemonState {
                     .args([
                         "--file-selection",
                         "--directory",
-                        "--title=Select FPSHUD Screenshot Folder",
+                        "--title=Select Dolphin HUD Screenshot Folder",
                         &format!("--filename={initial_str}/"),
                     ])
                     .env_remove("LD_PRELOAD")
-                    .env("DISABLE_FPS_HUD", "1")
+                    .env("DISABLE_DOLPHIN_HUD", "1")
                     .output()
                     .ok()
                     .filter(|o| o.status.success())
@@ -1258,7 +1258,7 @@ impl DaemonState {
                         std::process::Command::new("kdialog")
                             .args(["--getexistingdirectory", &initial_str])
                             .env_remove("LD_PRELOAD")
-                            .env("DISABLE_FPS_HUD", "1")
+                            .env("DISABLE_DOLPHIN_HUD", "1")
                             .output()
                             .ok()
                             .filter(|o| o.status.success())
@@ -1277,7 +1277,7 @@ impl DaemonState {
                 Ok(dir) => {
                     self.folder_picker_rx = None;
                     self.config.save_folder = dir;
-                    fpshud_core::config::save_config_to_disk(&self.config);
+                    dolphin_hud_core::config::save_config_to_disk(&self.config);
                     self.sync_dashboard();
                     send_ui_msg(
                         conn,
@@ -1483,7 +1483,7 @@ fn main() -> std::process::ExitCode {
     let args = match parse_cli_args(std::env::args()) {
         Ok(a) => a,
         Err(msg) => {
-            eprintln!("fpshud-ui error: {msg}");
+            eprintln!("dolphin-hud-ui error: {msg}");
             return std::process::ExitCode::FAILURE;
         }
     };
@@ -1491,7 +1491,7 @@ fn main() -> std::process::ExitCode {
     match run_daemon(args) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("fpshud-ui fatal: {err:#}");
+            eprintln!("dolphin-hud-ui fatal: {err:#}");
             std::process::ExitCode::FAILURE
         }
     }
@@ -1504,33 +1504,33 @@ mod tests {
         discover_wayland_socket_candidates, map_wl_pointer_button, rgba_to_wl_argb8888,
     };
     use super::{DirtyScheduler, is_parent_alive, parse_cli_args};
-    use fpshud_core::Keybind;
-    use fpshud_input::KeybindTarget;
-    use fpshud_ipc::protocol::UiToLayerMsg;
+    use dolphin_hud_core::Keybind;
+    use dolphin_hud_input::KeybindTarget;
+    use dolphin_hud_ipc::protocol::UiToLayerMsg;
     use std::path::PathBuf;
 
     #[test]
     fn parse_cli_args_valid_and_invalid() {
         let parsed = parse_cli_args([
-            "fpshud-ui",
+            "dolphin-hud-ui",
             "--socket",
-            "/run/user/1000/fpshud.sock",
+            "/run/user/1000/dolphin-hud.sock",
             "--parent-pid",
             "4242",
         ])
         .unwrap();
-        assert_eq!(parsed.socket, PathBuf::from("/run/user/1000/fpshud.sock"));
+        assert_eq!(parsed.socket, PathBuf::from("/run/user/1000/dolphin-hud.sock"));
         assert_eq!(parsed.parent_pid, 4242);
 
-        assert!(parse_cli_args(["fpshud-ui"]).is_err());
-        assert!(parse_cli_args(["fpshud-ui", "--socket", "/tmp/a.sock"]).is_err());
+        assert!(parse_cli_args(["dolphin-hud-ui"]).is_err());
+        assert!(parse_cli_args(["dolphin-hud-ui", "--socket", "/tmp/a.sock"]).is_err());
         assert!(
-            parse_cli_args(["fpshud-ui", "--socket", "/tmp/a.sock", "--parent-pid", "abc"]).is_err()
+            parse_cli_args(["dolphin-hud-ui", "--socket", "/tmp/a.sock", "--parent-pid", "abc"]).is_err()
         );
         assert!(
-            parse_cli_args(["fpshud-ui", "--socket", "/tmp/a.sock", "--parent-pid", "-5"]).is_err()
+            parse_cli_args(["dolphin-hud-ui", "--socket", "/tmp/a.sock", "--parent-pid", "-5"]).is_err()
         );
-        assert!(parse_cli_args(["fpshud-ui", "--unknown"]).is_err());
+        assert!(parse_cli_args(["dolphin-hud-ui", "--unknown"]).is_err());
     }
 
     #[test]
@@ -1557,24 +1557,24 @@ mod tests {
     #[test]
     fn daemon_state_retains_ui_config_across_telemetry_update() {
         let mut st = super::DaemonState::new();
-        let edited = fpshud_core::HudConfig {
+        let edited = dolphin_hud_core::HudConfig {
             hud_visible: false,
-            preset: fpshud_core::PresetType::Minimal,
-            ..fpshud_core::HudConfig::default()
+            preset: dolphin_hud_core::PresetType::Minimal,
+            ..dolphin_hud_core::HudConfig::default()
         };
 
         st.apply_outgoing_msg(&UiToLayerMsg::ConfigUpdated(edited.clone()));
         assert!(!st.config.hud_visible);
-        assert_eq!(st.config.preset, fpshud_core::PresetType::Minimal);
+        assert_eq!(st.config.preset, dolphin_hud_core::PresetType::Minimal);
 
-        st.handle_layer_msg(fpshud_ipc::protocol::LayerToUiMsg::TelemetryUpdate(
+        st.handle_layer_msg(dolphin_hud_ipc::protocol::LayerToUiMsg::TelemetryUpdate(
             Box::default(),
         ))
         .unwrap();
         assert!(!st.config.hud_visible);
-        assert_eq!(st.config.preset, fpshud_core::PresetType::Minimal);
+        assert_eq!(st.config.preset, dolphin_hud_core::PresetType::Minimal);
 
-        st.handle_layer_msg(fpshud_ipc::protocol::LayerToUiMsg::Resize {
+        st.handle_layer_msg(dolphin_hud_ipc::protocol::LayerToUiMsg::Resize {
             width: 1280,
             height: 720,
             scale: 1.5,
@@ -1722,7 +1722,7 @@ mod tests {
     #[test]
     fn live_wayland_overlay_portal_roundtrips_when_wayland_present() {
         if std::env::var_os("WAYLAND_DISPLAY").is_none()
-            || std::env::var("FPSHUD_DISABLE_WAYLAND_OVERLAY").as_deref() == Ok("1")
+            || std::env::var("DOLPHIN_HUD_DISABLE_WAYLAND_OVERLAY").as_deref() == Ok("1")
         {
             return;
         }
@@ -1760,8 +1760,8 @@ mod tests {
 
     #[test]
     fn daemon_hud_only_keeps_dashboard_unallocated_and_merges_frame_tick() {
-        use fpshud_core::HudConfig;
-        use fpshud_ipc::protocol::{FrameTickData, LayerToUiMsg};
+        use dolphin_hud_core::HudConfig;
+        use dolphin_hud_ipc::protocol::{FrameTickData, LayerToUiMsg};
 
         let mut st = crate::DaemonState::new_for_test_headless();
         let cfg = HudConfig {
@@ -1802,10 +1802,10 @@ mod tests {
 
     #[test]
     fn daemon_cpu_gui_open_input_close_reopen_releases_memory_and_resets_transient_state() {
-        use fpshud_core::HudConfig;
-        use fpshud_input::KeybindTarget;
-        use fpshud_ipc::protocol::LayerToUiMsg;
-        use fpshud_ui::state::UiRenderMode;
+        use dolphin_hud_core::HudConfig;
+        use dolphin_hud_input::KeybindTarget;
+        use dolphin_hud_ipc::protocol::LayerToUiMsg;
+        use dolphin_hud_ui::state::UiRenderMode;
 
         let mut state = crate::DaemonState::new_for_test_headless();
         let mut cfg = HudConfig {
@@ -1847,8 +1847,8 @@ mod tests {
 
     #[test]
     fn test_recorder_status_update_marks_in_game_dirty_even_when_hud_hidden() {
-        use fpshud_core::HudConfig;
-        use fpshud_ipc::protocol::{LayerToUiMsg, RecorderStatusSnapshot};
+        use dolphin_hud_core::HudConfig;
+        use dolphin_hud_ipc::protocol::{LayerToUiMsg, RecorderStatusSnapshot};
 
         let mut st = crate::DaemonState::new_for_test_headless();
         st.config = HudConfig {
@@ -1870,8 +1870,8 @@ mod tests {
 
     #[test]
     fn test_open_in_system_player_closes_gui_overlay() {
-        use fpshud_core::HudConfig;
-        use fpshud_ui::state::RecorderUiAction;
+        use dolphin_hud_core::HudConfig;
+        use dolphin_hud_ui::state::RecorderUiAction;
         use std::path::PathBuf;
 
         let mut st = crate::DaemonState::new_for_test_headless();
@@ -1890,8 +1890,8 @@ mod tests {
     #[test]
     fn test_overlay_key_toggle_record_emits_ipc_toggle_record() {
         use crate::wayland_overlay::OverlayKeyEvent;
-        use fpshud_input::keycodes::KEY_F8;
-        use fpshud_ipc::protocol::UiToLayerMsg;
+        use dolphin_hud_input::keycodes::KEY_F8;
+        use dolphin_hud_ipc::protocol::UiToLayerMsg;
 
         let mut st = crate::DaemonState::new_for_test_headless();
         st.config.gui_open = true;

@@ -9,8 +9,8 @@
 
 use anyhow::{Context, Result, anyhow};
 use ash::vk;
-use fpshud_recorder::player::PlayerFrame;
-use fpshud_recorder::yuv::{PlayerPixelFormat, expected_frame_byte_len};
+use dolphin_hud_recorder::player::PlayerFrame;
+use dolphin_hud_recorder::yuv::{PlayerPixelFormat, expected_frame_byte_len};
 use std::ffi::{CStr, c_void};
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::ptr;
@@ -1097,7 +1097,7 @@ const _: *const c_void = ptr::null();
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fpshud_recorder::yuv::PlayerColorSpace;
+    use dolphin_hud_recorder::yuv::PlayerColorSpace;
     use std::os::fd::AsRawFd;
 
     #[test]

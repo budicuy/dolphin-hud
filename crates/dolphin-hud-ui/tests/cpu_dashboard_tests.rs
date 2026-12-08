@@ -1,10 +1,10 @@
-use fpshud_core::{HudConfig, LayoutPosition, MetricType, PresetType};
-use fpshud_input::{KeybindTarget, UiInputEvent};
-use fpshud_ipc::UiToLayerMsg;
-use fpshud_telemetry::TelemetrySnapshot;
-use fpshud_ui::cpu_canvas::TextRasterizer;
-use fpshud_ui::cpu_dashboard::{CpuDashboard, DropdownId, resolve_dashboard_scale};
-use fpshud_ui::state::{UiRenderMode, UiStore};
+use dolphin_hud_core::{HudConfig, LayoutPosition, MetricType, PresetType};
+use dolphin_hud_input::{KeybindTarget, UiInputEvent};
+use dolphin_hud_ipc::UiToLayerMsg;
+use dolphin_hud_telemetry::TelemetrySnapshot;
+use dolphin_hud_ui::cpu_canvas::TextRasterizer;
+use dolphin_hud_ui::cpu_dashboard::{CpuDashboard, DropdownId, resolve_dashboard_scale};
+use dolphin_hud_ui::state::{UiRenderMode, UiStore};
 
 fn click(dash: &mut CpuDashboard, x_px: f32, y_px: f32, w: u32, h: u32, scale: f32) {
     let events = [
@@ -118,8 +118,8 @@ fn dropdown_all_eight_flip_above_and_occlude_underlying_clicks() {
     }
 
     // Verify flip-above when anchor is near bottom edge of 720p viewport
-    let (_, flipped_y) = fpshud_ui::cpu_dashboard::clamp_popover_origin_rect(
-        fpshud_ui::cpu_canvas::Rect::new(100.0, 650.0, 142.0, 21.0),
+    let (_, flipped_y) = dolphin_hud_ui::cpu_dashboard::clamp_popover_origin_rect(
+        dolphin_hud_ui::cpu_canvas::Rect::new(100.0, 650.0, 142.0, 21.0),
         220.0,
         132.0,
         1280.0,
@@ -365,7 +365,7 @@ fn hover_change_marks_dirty_immediately_and_stays_idle_within_same_button() {
 
 #[test]
 fn conditional_bg_opacity_and_border_suboptions_hide_when_inactive() {
-    use fpshud_core::BackgroundStyle;
+    use dolphin_hud_core::BackgroundStyle;
 
     let mut cfg = HudConfig {
         gui_open: true,
@@ -393,11 +393,11 @@ fn conditional_bg_opacity_and_border_suboptions_hide_when_inactive() {
 
 #[test]
 fn test_recorder_tab_and_video_player_modal_state_and_controls() {
-    use fpshud_core::HudConfig;
-    use fpshud_input::UiInputEvent;
-    use fpshud_telemetry::TelemetrySnapshot;
-    use fpshud_ui::state::{RecorderUiAction, SettingsTab, UiRecordingItem};
-    use fpshud_ui::{CpuDashboard, TextRasterizer, UiStore};
+    use dolphin_hud_core::HudConfig;
+    use dolphin_hud_input::UiInputEvent;
+    use dolphin_hud_telemetry::TelemetrySnapshot;
+    use dolphin_hud_ui::state::{RecorderUiAction, SettingsTab, UiRecordingItem};
+    use dolphin_hud_ui::{CpuDashboard, TextRasterizer, UiStore};
     use std::path::PathBuf;
 
     let cfg = HudConfig {

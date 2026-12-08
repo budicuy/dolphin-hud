@@ -1,14 +1,14 @@
-use fpshud_analytics::BenchmarkSummary;
-use fpshud_core::{
+use dolphin_hud_analytics::BenchmarkSummary;
+use dolphin_hud_core::{
     ArrangementMode, BackgroundStyle, ColorRgba, FontFamily, HudConfig, Keybind, LayoutPosition,
     MetricType, PresetType, RecordAudioMode, RecordBitrate, RecordCodec, RecordFps,
     RecordResolution, apply_preset_advance, apply_preset_custom, apply_preset_minimal,
     apply_preset_standard, keybind::format_keybind, reset_layout_to_default, save_config_to_disk,
 };
-use fpshud_input::KeybindTarget;
-use fpshud_ipc::UiToLayerMsg;
-use fpshud_ipc::protocol::RecorderStatusSnapshot;
-use fpshud_telemetry::TelemetrySnapshot;
+use dolphin_hud_input::KeybindTarget;
+use dolphin_hud_ipc::UiToLayerMsg;
+use dolphin_hud_ipc::protocol::RecorderStatusSnapshot;
+use dolphin_hud_telemetry::TelemetrySnapshot;
 use std::path::PathBuf;
 
 pub const DEFAULT_ACCENT_TEXT_COLOR: ColorRgba = ColorRgba::new(140, 225, 255, 255);
@@ -856,7 +856,7 @@ impl UiStore {
         self.emit_config_updated();
     }
 
-    pub fn set_screenshot_quality(&mut self, quality: fpshud_core::ScreenshotQuality) {
+    pub fn set_screenshot_quality(&mut self, quality: dolphin_hud_core::ScreenshotQuality) {
         self.config.screenshot_quality = quality;
         self.emit_config_updated();
     }

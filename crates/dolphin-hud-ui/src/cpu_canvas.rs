@@ -3,8 +3,8 @@
 //! Used by both `CpuHudRenderer` (compact bounding-box HUD) and `CpuDashboard` (3-column Settings UI).
 
 use crate::state::rgba_u32;
-use fpshud_core::FontFamily;
-use fpshud_telemetry::TelemetrySnapshot;
+use dolphin_hud_core::FontFamily;
+use dolphin_hud_telemetry::TelemetrySnapshot;
 use std::collections::HashMap;
 use swash::FontRef;
 use swash::scale::{Render, ScaleContext, Source};

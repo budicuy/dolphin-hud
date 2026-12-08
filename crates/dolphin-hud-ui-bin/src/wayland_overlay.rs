@@ -1,6 +1,6 @@
 //! Pure-Rust isolated Wayland overlay window (`zwlr_layer_shell_v1` primary, `xdg_toplevel` fallback).
 //!
-//! Runs inside the `fpshud-ui` daemon process using `wayland-client` pure-Rust socket transport
+//! Runs inside the `dolphin-hud-ui` daemon process using `wayland-client` pure-Rust socket transport
 //! (zero `libwayland-client` `DT_NEEDED`, zero `libc`, zero `#[repr(C)]`). While open, the Wayland
 //! compositor exclusively routes all pointer, relative-pointer, XWayland raw input, and keyboard
 //! events to this overlay surface with the real native OS cursor (`wp_cursor_shape_v1`),
@@ -10,9 +10,9 @@
 
 use crate::vulkan_video::{DmabufFormatSet, VulkanVideoRenderer};
 use anyhow::{Context, Result, anyhow};
-use fpshud_input::UiInputEvent;
-use fpshud_recorder::player::PlayerFrame;
-use fpshud_recorder::yuv::yuv_frame_to_argb8888;
+use dolphin_hud_input::UiInputEvent;
+use dolphin_hud_recorder::player::PlayerFrame;
+use dolphin_hud_recorder::yuv::yuv_frame_to_argb8888;
 use rustix::fs::{MemfdFlags, ftruncate, memfd_create};
 use std::fs::File;
 use std::io::{self, Read};
@@ -780,7 +780,7 @@ impl Dispatch<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1, ()> for OverlayS
     }
 }
 
-/// Isolated Wayland overlay surface owned by `fpshud-ui` whenever the Settings GUI is open.
+/// Isolated Wayland overlay surface owned by `dolphin-hud-ui` whenever the Settings GUI is open.
 enum VideoPlaneBackend {
     VulkanDmabuf {
         renderer: Box<VulkanVideoRenderer>,
@@ -869,9 +869,9 @@ fn connect_wayland_compositor() -> Result<Connection> {
 
 impl WaylandOverlayPortal {
     /// Attempts to open an isolated Wayland overlay (`Layer::Overlay` preferred, `xdg_toplevel` fallback).
-    /// Returns `None` on pure X11, headless CI, or when `FPSHUD_DISABLE_WAYLAND_OVERLAY=1`.
+    /// Returns `None` on pure X11, headless CI, or when `DOLPHIN_HUD_DISABLE_WAYLAND_OVERLAY=1`.
     pub fn try_open() -> Option<Self> {
-        if std::env::var("FPSHUD_DISABLE_WAYLAND_OVERLAY").as_deref() == Ok("1") {
+        if std::env::var("DOLPHIN_HUD_DISABLE_WAYLAND_OVERLAY").as_deref() == Ok("1") {
             return None;
         }
         if std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_none() {
@@ -910,7 +910,7 @@ impl WaylandOverlayPortal {
                 &surface,
                 None,
                 zwlr_layer_shell_v1::Layer::Overlay,
-                "fpshud-gui".to_string(),
+                "dolphin-hud-gui".to_string(),
                 &qh,
                 (),
             );
@@ -925,8 +925,8 @@ impl WaylandOverlayPortal {
             state.is_xdg_fallback = true;
             let xdg_surface = wm_base.get_xdg_surface(&surface, &qh, ());
             let toplevel = xdg_surface.get_toplevel(&qh, ());
-            toplevel.set_title("FPSHUD Settings".to_string());
-            toplevel.set_app_id("fpshud-settings".to_string());
+            toplevel.set_title("Dolphin HUD Settings".to_string());
+            toplevel.set_app_id("dolphin-hud-settings".to_string());
             surface.commit();
             OverlayRole::XdgToplevel {
                 xdg_surface,
@@ -1063,7 +1063,7 @@ impl WaylandOverlayPortal {
         let generation = self.state.buffer_generation;
 
         for slot_idx in 0..3 {
-            let fd = memfd_create(c"fpshud-wl-overlay", MemfdFlags::CLOEXEC)
+            let fd = memfd_create(c"dolphin-hud-wl-overlay", MemfdFlags::CLOEXEC)
                 .context("memfd_create wayland overlay buffer")?;
             ftruncate(&fd, u64::from(byte_len)).context("ftruncate wayland overlay buffer")?;
             let file = File::from(fd);
@@ -1358,7 +1358,7 @@ impl WaylandOverlayPortal {
                     self.state.video_buffer_busy = [false; 3];
                     let generation = self.state.video_buffer_generation;
                     for idx in 0..3 {
-                        let fd = memfd_create(c"fpshud-wl-video", MemfdFlags::CLOEXEC)
+                        let fd = memfd_create(c"dolphin-hud-wl-video", MemfdFlags::CLOEXEC)
                             .context("memfd_create video shm")?;
                         ftruncate(&fd, u64::from(byte_len)).context("ftruncate video shm")?;
                         let file = File::from(fd);

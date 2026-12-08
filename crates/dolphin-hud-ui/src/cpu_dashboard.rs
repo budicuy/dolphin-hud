@@ -19,14 +19,14 @@ use crate::video_player_modal::{
 use std::time::{Duration, Instant};
 
 const VIDEO_DOUBLE_CLICK_WINDOW: Duration = Duration::from_millis(250);
-use fpshud_core::{
+use dolphin_hud_core::{
     ArrangementMode, BackgroundStyle, ColorRgba, FontFamily, HudConfig, LayoutPosition, MetricType,
     PresetType, RecordAudioMode, RecordBitrate, RecordCodec, RecordFps, RecordResolution,
     ScreenshotQuality,
 };
-use fpshud_input::{KeybindTarget, UiInputEvent};
-use fpshud_ipc::UiToLayerMsg;
-use fpshud_telemetry::TelemetrySnapshot;
+use dolphin_hud_input::{KeybindTarget, UiInputEvent};
+use dolphin_hud_ipc::UiToLayerMsg;
+use dolphin_hud_telemetry::TelemetrySnapshot;
 
 const COL1_WIDTH_PX: f32 = 264.0;
 const COL3_WIDTH_PX: f32 = 208.0;
@@ -1083,7 +1083,7 @@ impl CpuDashboard {
             false,
             12.0,
             rgba_u32(190, 220, 255, 255),
-            "FPSHUD Settings",
+            "Dolphin HUD Settings",
             false,
         );
         let hint_w = rasterizer.measure_text(false, 11.0, "Drag bar to move");
@@ -2779,9 +2779,9 @@ impl CpuDashboard {
 #[cfg(test)]
 mod player_interaction_tests {
     use super::*;
-    use fpshud_core::HudConfig;
-    use fpshud_input::UiInputEvent;
-    use fpshud_telemetry::TelemetrySnapshot;
+    use dolphin_hud_core::HudConfig;
+    use dolphin_hud_input::UiInputEvent;
+    use dolphin_hud_telemetry::TelemetrySnapshot;
     use std::path::PathBuf;
 
     #[test]

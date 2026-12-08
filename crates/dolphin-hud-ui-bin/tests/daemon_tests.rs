@@ -1,4 +1,4 @@
-use fpshud_ipc::IpcServer;
+use dolphin_hud_ipc::IpcServer;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -9,7 +9,7 @@ fn daemon_parent_exit_watchdog_and_cli_integration() {
     let server = IpcServer::bind(&sock_path).unwrap();
 
     // Uji exit non-zero bila argumen CLI hilang
-    let bad = Command::new(env!("CARGO_BIN_EXE_fpshud-ui"))
+    let bad = Command::new(env!("CARGO_BIN_EXE_dolphin-hud-ui"))
         .output()
         .unwrap();
     assert!(!bad.status.success());
@@ -17,7 +17,7 @@ fn daemon_parent_exit_watchdog_and_cli_integration() {
     // Gunakan PID yang tidak ada (dead parent) -> daemon wajib keluar bersih < 500ms!
     let dead_pid = "999999";
     let start = Instant::now();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_fpshud-ui"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_dolphin-hud-ui"))
         .arg("--socket")
         .arg(&sock_path)
         .arg("--parent-pid")

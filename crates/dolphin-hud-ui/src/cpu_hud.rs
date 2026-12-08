@@ -9,7 +9,7 @@ use crate::state::{
     MetricCategory, UiStore, category_color_rgba, category_label, color_to_rgba_u32,
     effective_text_color, group_metrics_ordered, rgba_u32,
 };
-use fpshud_core::{ArrangementMode, BackgroundStyle, FontFamily, LayoutPosition, MetricType};
+use dolphin_hud_core::{ArrangementMode, BackgroundStyle, FontFamily, LayoutPosition, MetricType};
 
 /// Premultiplied RGBA8888 bounding-box frame ready for positioned swapchain blitting.
 #[derive(Debug, Clone)]
