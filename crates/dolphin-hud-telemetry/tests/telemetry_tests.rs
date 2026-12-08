@@ -1,4 +1,4 @@
-use fpshud_telemetry::{CpuPowerSource, TelemetryCollector};
+use dolphin_hud_telemetry::{CpuPowerSource, TelemetryCollector};
 use std::fs;
 
 #[test]
@@ -32,8 +32,8 @@ fn sudo_free_cpu_power_model_and_memory_psi() {
     fs::write(cpufreq.join("cpuinfo_max_freq"), "4300000\n").unwrap();
     fs::write(cpufreq.join("scaling_cur_freq"), "3800000\n").unwrap();
 
-    let mut cpu = fpshud_telemetry::cpu::CpuProvider::new(root.path());
-    let mut snap = fpshud_telemetry::TelemetrySnapshot::default();
+    let mut cpu = dolphin_hud_telemetry::cpu::CpuProvider::new(root.path());
+    let mut snap = dolphin_hud_telemetry::TelemetrySnapshot::default();
     cpu.poll(&mut snap);
     fs::write(
         proc_dir.join("stat"),
@@ -45,7 +45,7 @@ fn sudo_free_cpu_power_model_and_memory_psi() {
     assert!(snap.cpu_power_w > 4.0 && snap.cpu_power_w <= 125.0);
     assert_eq!(snap.cpu_power_source, CpuPowerSource::EstimatedDvfs);
 
-    let mut mem = fpshud_telemetry::memory::MemoryProvider::new(root.path());
+    let mut mem = dolphin_hud_telemetry::memory::MemoryProvider::new(root.path());
     mem.poll(&mut snap);
     assert!((snap.mem_psi_some_pct - 1.25).abs() < 0.01);
     assert!(snap.ram_total_gb > 14.0 && snap.ram_used_gb > 3.0);
@@ -60,8 +60,8 @@ fn hwmon_direct_power_takes_precedence_over_estimate() {
     fs::write(hwmon.join("name"), "zenergy\n").unwrap();
     fs::write(hwmon.join("power1_input"), "42500000\n").unwrap();
 
-    let mut cpu = fpshud_telemetry::cpu::CpuProvider::new(root.path());
-    let mut snap = fpshud_telemetry::TelemetrySnapshot::default();
+    let mut cpu = dolphin_hud_telemetry::cpu::CpuProvider::new(root.path());
+    let mut snap = dolphin_hud_telemetry::TelemetrySnapshot::default();
     cpu.poll(&mut snap);
     assert!((snap.cpu_power_w - 42.5).abs() < 0.1);
     assert_eq!(snap.cpu_power_source, CpuPowerSource::DirectHwmon);
@@ -133,21 +133,21 @@ fn drm_gpu_system_io_battery_and_collector_toggle_benchmark() {
     fmt_snap.cpu_power_w = 55.2;
     fmt_snap.cpu_power_source = CpuPowerSource::EstimatedDvfs;
     assert_eq!(
-        fmt_snap.format_metric_value(fpshud_core::MetricType::CpuPower),
+        fmt_snap.format_metric_value(dolphin_hud_core::MetricType::CpuPower),
         "55.2 W"
     );
     fmt_snap.cpu_power_w = -3.0;
     assert_eq!(
-        fmt_snap.format_metric_value(fpshud_core::MetricType::CpuPower),
+        fmt_snap.format_metric_value(dolphin_hud_core::MetricType::CpuPower),
         "0.0 W"
     );
     fmt_snap.cpu_power_w = 55.2;
     fmt_snap.cpu_power_source = CpuPowerSource::DirectHwmon;
     assert_eq!(
-        fmt_snap.format_metric_value(fpshud_core::MetricType::CpuPower),
+        fmt_snap.format_metric_value(dolphin_hud_core::MetricType::CpuPower),
         "55.2 W"
     );
-    for &m in fpshud_core::MetricType::ALL {
+    for &m in dolphin_hud_core::MetricType::ALL {
         assert!(!fmt_snap.format_metric_value(m).is_empty());
     }
 
@@ -161,7 +161,7 @@ fn drm_gpu_system_io_battery_and_collector_toggle_benchmark() {
 #[cfg(feature = "vendor-gpu-apis")]
 #[test]
 fn nvml_d3cold_bandwidth_and_live_nvidia_probe() {
-    use fpshud_telemetry::{
+    use dolphin_hud_telemetry::{
         GpuBackendType, TelemetrySnapshot,
         vendor::{NvidiaNvmlProvider, compute_nvml_bandwidth_gbs, is_nvidia_d3cold_suspended},
     };
@@ -198,8 +198,8 @@ fn nvml_d3cold_bandwidth_and_live_nvidia_probe() {
 
 #[test]
 fn selective_poll_mask_and_external_pid_statm() {
-    use fpshud_core::MetricType;
-    use fpshud_telemetry::{SensorPollMask, TelemetrySnapshot, memory::MemoryProvider};
+    use dolphin_hud_core::MetricType;
+    use dolphin_hud_telemetry::{SensorPollMask, TelemetrySnapshot, memory::MemoryProvider};
 
     let minimal = SensorPollMask::from_metrics(&[MetricType::Fps, MetricType::FrameTimes], false);
     assert!(!minimal.cpu && !minimal.gpu && !minimal.ram && !minimal.system);

@@ -611,7 +611,7 @@ impl Keybind {
     }
 }
 
-/// Complete FPSHUD runtime and overlay configuration (zero recorder/CLI fields).
+/// Complete Dolphin HUD runtime and overlay configuration (zero recorder/CLI fields).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HudConfig {
     pub enabled: bool,
@@ -834,7 +834,7 @@ pub fn init_config_from_env(val: Option<&str>) -> HudConfig {
 }
 
 impl HudConfig {
-    /// Returns the resolved screenshot output directory (`save_folder` if set, otherwise `<XDG_PICTURES_DIR>/FPSHUD`).
+    /// Returns the resolved screenshot output directory (`save_folder` if set, otherwise `<XDG_PICTURES_DIR>/DolphinHUD`).
     #[must_use]
     pub fn resolved_screenshot_dir(&self) -> std::path::PathBuf {
         let trimmed = self.save_folder.trim();
@@ -845,7 +845,7 @@ impl HudConfig {
         }
     }
 
-    /// Returns the resolved video recording directory (`record_folder` if set, otherwise `<XDG_VIDEOS_DIR>/FPSHUD`).
+    /// Returns the resolved video recording directory (`record_folder` if set, otherwise `<XDG_VIDEOS_DIR>/DolphinHUD`).
     #[must_use]
     pub fn resolved_record_dir(&self) -> std::path::PathBuf {
         let trimmed = self.record_folder.trim();
@@ -1194,7 +1194,7 @@ pub fn save_ini_file(path: &Path, cfg: &HudConfig) -> bool {
 
     let metrics_csv: Vec<&'static str> = cfg.metrics.iter().map(|m| m.id_key()).collect();
     let content = format!(
-        "# FPSHUD Configuration\n\
+        "# Dolphin HUD Configuration\n\
          preset={}\n\
          gui_scale={:.2}\n\
          hud_visible={}\n\

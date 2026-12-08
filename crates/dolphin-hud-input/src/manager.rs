@@ -3,7 +3,7 @@ use crate::keycodes::{
     is_gui_toggle_key, is_hud_toggle_key, is_modifier_key, matches_keybind, modifier_bit_for_key,
 };
 use crate::x11::{X11Backend, X11Event};
-use fpshud_core::{HudConfig, Keybind};
+use dolphin_hud_core::{HudConfig, Keybind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -168,7 +168,7 @@ impl InputManager {
         self.x11_swapchain_active || (!self.wayland_swapchain_active && !self.wayland_display_hint)
     }
 
-    /// Marks whether `fpshud-ui` owns an isolated compositor overlay surface (e.g. `zwlr_layer_shell_v1`).
+    /// Marks whether `dolphin-hud-ui` owns an isolated compositor overlay surface (e.g. `zwlr_layer_shell_v1`).
     /// While active, all in-process X11 grabs are released so compositor focus stays clean.
     pub fn set_external_overlay_active(&mut self, active: bool) {
         self.external_overlay_active = active;

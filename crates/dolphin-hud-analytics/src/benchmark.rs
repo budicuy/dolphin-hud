@@ -1,5 +1,5 @@
 use crate::frametime::compute_time_weighted_lows;
-use fpshud_core::paths::get_default_record_dir;
+use dolphin_hud_core::paths::get_default_record_dir;
 use rustix::fs::{Mode, OFlags, open as rustix_open};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
@@ -128,7 +128,7 @@ impl BenchmarkRecorder {
             .map_or(0, |d| d.as_secs());
         let csv_path = self
             .target_dir
-            .join(format!("FPSHUD_Benchmark_{stamp}.csv"));
+            .join(format!("DolphinHUD_Benchmark_{stamp}.csv"));
 
         if let Ok(file) = Self::open_safe_csv(&csv_path) {
             let mut writer = BufWriter::new(file);

@@ -1,5 +1,5 @@
-use fpshud_core::ScreenshotQuality;
-use fpshud_screenshot::{
+use dolphin_hud_core::ScreenshotQuality;
+use dolphin_hud_screenshot::{
     PixelFormat, RawFrameCapture, ScreenshotWorker, generate_screenshot_path, write_png_to_path,
     write_png_with_quality,
 };

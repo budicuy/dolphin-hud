@@ -143,7 +143,7 @@ impl X11Backend {
         let root_win = conn.setup().roots[screen_num].root;
         let shared_bg = Arc::clone(&shared);
         let worker = thread::Builder::new()
-            .name("fpshud_x11".to_string())
+            .name("dhud_x11".to_string())
             .spawn(move || run_x11_loop(conn, root_win, shared_bg))
             .ok();
 

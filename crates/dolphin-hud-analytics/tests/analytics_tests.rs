@@ -1,4 +1,4 @@
-use fpshud_analytics::{BenchmarkRecorder, FrametimeAnalyzer};
+use dolphin_hud_analytics::{BenchmarkRecorder, FrametimeAnalyzer};
 use std::fs;
 use std::os::unix::fs::symlink;
 
@@ -23,7 +23,7 @@ fn benchmark_recorder_rejects_symlink_via_o_nofollow() {
     let dir = tempfile::tempdir().unwrap();
     let victim = dir.path().join("victim.txt");
     fs::write(&victim, "DO_NOT_OVERWRITE").unwrap();
-    let link_path = dir.path().join("FPSHUD_Bench_link.csv");
+    let link_path = dir.path().join("DolphinHUD_Bench_link.csv");
     symlink(&victim, &link_path).unwrap();
 
     assert!(BenchmarkRecorder::open_safe_csv(&link_path).is_err());

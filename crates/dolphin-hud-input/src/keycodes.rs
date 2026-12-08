@@ -1,5 +1,5 @@
-use fpshud_core::Keybind;
-use fpshud_core::keybind::{MOD_ALT, MOD_CTRL, MOD_SHIFT, MOD_SUPER};
+use dolphin_hud_core::Keybind;
+use dolphin_hud_core::keybind::{MOD_ALT, MOD_CTRL, MOD_SHIFT, MOD_SUPER};
 
 pub const KEY_ESC: u32 = 1;
 pub const KEY_LEFTCTRL: u32 = 29;

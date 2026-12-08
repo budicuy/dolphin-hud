@@ -1,4 +1,4 @@
-//! Pure-Rust configuration, keybinds, presets, and secure XDG path helpers for FPSHUD.
+//! Pure-Rust configuration, keybinds, presets, and secure XDG path helpers for Dolphin HUD.
 
 pub mod config;
 pub mod keybind;

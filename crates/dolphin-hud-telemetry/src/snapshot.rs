@@ -1,5 +1,5 @@
-use fpshud_analytics::BenchmarkSummary;
-use fpshud_core::MetricType;
+use dolphin_hud_analytics::BenchmarkSummary;
+use dolphin_hud_core::MetricType;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,7 +22,7 @@ pub enum GpuBackendType {
 
 pub const MAX_CPU_CORES: usize = 64;
 
-/// Consolidated read-only telemetry snapshot covering all 31 FPSHUD metrics cleanly.
+/// Consolidated read-only telemetry snapshot covering all 31 Dolphin HUD metrics cleanly.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TelemetrySnapshot {
     pub fps: f32,

@@ -1,4 +1,4 @@
-use fpshud_core::{
+use dolphin_hud_core::{
     apply_preset_advance, apply_preset_custom, apply_preset_minimal, apply_preset_standard,
     init_config_from_env,
     keybind::{format_keybind, linux_keycode_name},
@@ -76,7 +76,7 @@ metrics=fps,cpuhybrid,unknown_metric,gpuload
 
 #[test]
 fn test_recorder_config_defaults_and_roundtrip() {
-    use fpshud_core::{
+    use dolphin_hud_core::{
         RecordAudioMode, RecordBitrate, RecordCodec, RecordFps, RecordResolution,
     };
 
@@ -91,7 +91,7 @@ fn test_recorder_config_defaults_and_roundtrip() {
     assert!(!cfg.resolved_record_dir().as_os_str().is_empty());
 
     let mut custom = cfg;
-    custom.record_folder = "/tmp/fpshud_custom_rec".to_string();
+    custom.record_folder = "/tmp/dolphin_hud_custom_rec".to_string();
     custom.record_resolution = RecordResolution::P1080;
     custom.record_fps = RecordFps::Fps120;
     custom.record_codec = RecordCodec::H265;
@@ -105,7 +105,7 @@ fn test_recorder_config_defaults_and_roundtrip() {
     assert!(save_ini_file(&path, &custom));
     let mut loaded = HudConfig::default();
     assert!(load_ini_file(&path, &mut loaded));
-    assert_eq!(loaded.record_folder, "/tmp/fpshud_custom_rec");
+    assert_eq!(loaded.record_folder, "/tmp/dolphin_hud_custom_rec");
     assert_eq!(loaded.record_resolution, RecordResolution::P1080);
     assert_eq!(loaded.record_fps, RecordFps::Fps120);
     assert_eq!(loaded.record_codec, RecordCodec::H265);
@@ -118,7 +118,7 @@ fn test_recorder_config_defaults_and_roundtrip() {
 #[test]
 fn path_sanitization_neutralizes_traversal() {
     assert_eq!(sanitize_filename_prefix("../../../../tmp/evil"), "evil");
-    assert_eq!(sanitize_filename_prefix("../../../.."), "FPSHUD");
+    assert_eq!(sanitize_filename_prefix("../../../.."), "DolphinHUD");
     assert_eq!(sanitize_filename_prefix("Shot_2026-11"), "Shot_2026-11");
 }
 
@@ -153,7 +153,7 @@ fn every_metric_roundtrips_and_all_presets_plus_helpers_work() {
     assert!((cfg.gui_scale - 1.0).abs() < 1e-4);
     assert_eq!(cfg.position, LayoutPosition::TopLeft);
 
-    let missing = std::path::Path::new("/nonexistent/fpshud/config.ini");
+    let missing = std::path::Path::new("/nonexistent/dolphin-hud/config.ini");
     assert!(!load_ini_file(missing, &mut cfg));
 
     let dir = tempfile::tempdir().unwrap();

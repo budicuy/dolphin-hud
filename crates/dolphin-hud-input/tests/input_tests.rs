@@ -1,5 +1,5 @@
-use fpshud_core::{HudConfig, Keybind};
-use fpshud_input::{
+use dolphin_hud_core::{HudConfig, Keybind};
+use dolphin_hud_input::{
     InputAction, InputManager, KeybindTarget, SurfaceBackendType, UiInputEvent,
     x11::{X11Backend, diff_x11_keymap, should_retry_grab},
 };
@@ -170,7 +170,7 @@ fn stationary_cursor_dedup_prevents_redundant_mouse_moves() {
 
 #[test]
 fn x11_button_mask_decodes_left_right_middle_correctly() {
-    use fpshud_input::x11::{decode_x11_button_mask, x11_detail_to_button_idx};
+    use dolphin_hud_input::x11::{decode_x11_button_mask, x11_detail_to_button_idx};
 
     assert_eq!(decode_x11_button_mask(1 << 8), [true, false, false]); // Button1 = Left
     assert_eq!(decode_x11_button_mask(1 << 10), [false, true, false]); // Button3 = Right
@@ -225,7 +225,7 @@ fn software_cursor_disabled_on_wayland_and_when_os_cursor_visible() {
 
 #[test]
 fn x11_fp1616_translation_and_xinput2_button_mapping() {
-    use fpshud_input::x11::{fp1616_to_i16, x11_detail_to_button_idx};
+    use dolphin_hud_input::x11::{fp1616_to_i16, x11_detail_to_button_idx};
 
     assert_eq!(fp1616_to_i16(123 << 16), 123);
     assert_eq!(fp1616_to_i16((450 << 16) + 32768), 450);
@@ -272,7 +272,7 @@ fn external_overlay_suppresses_in_process_grabs_and_seeds_held_keys() {
 
 #[test]
 fn test_record_keybind_trigger_and_capture() {
-    use fpshud_input::keycodes::KEY_F8;
+    use dolphin_hud_input::keycodes::KEY_F8;
 
     let mut mgr = InputManager::new_headless();
     let mut cfg = HudConfig::default();

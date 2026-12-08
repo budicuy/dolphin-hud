@@ -1,4 +1,4 @@
-//! 100% sudo-free Linux telemetry collector covering all 31 FPSHUD metrics.
+//! 100% sudo-free Linux telemetry collector covering all 31 Dolphin HUD metrics.
 
 pub mod cpu;
 pub mod gpu_drm;
@@ -11,9 +11,9 @@ pub mod vendor;
 pub use snapshot::{CpuPowerSource, GpuBackendType, MAX_CPU_CORES, TelemetrySnapshot};
 
 use cpu::CpuProvider;
-use fpshud_analytics::{BenchmarkRecorder, FrametimeAnalyzer, frametime::GRAPH_HISTORY_SIZE};
-use fpshud_core::MetricType;
-use fpshud_core::paths::get_default_record_dir;
+use dolphin_hud_analytics::{BenchmarkRecorder, FrametimeAnalyzer, frametime::GRAPH_HISTORY_SIZE};
+use dolphin_hud_core::MetricType;
+use dolphin_hud_core::paths::get_default_record_dir;
 use gpu_drm::GpuDrmProvider;
 use memory::MemoryProvider;
 use std::path::{Path, PathBuf};
@@ -230,7 +230,7 @@ impl TelemetryCollector {
             let stop_clone = Arc::clone(&stop_flag);
             let worker_snap = TelemetrySnapshot::default();
             thread::Builder::new()
-                .name("fpshud_telemetry".to_string())
+                .name("dhud_telemetry".to_string())
                 .spawn(move || {
                     let mut next = worker_snap;
                     while !stop_clone.load(Ordering::Relaxed) {

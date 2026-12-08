@@ -1,5 +1,5 @@
-use fpshud_core::ScreenshotQuality;
-use fpshud_core::paths::{get_default_screenshot_dir, sanitize_filename_prefix};
+use dolphin_hud_core::ScreenshotQuality;
+use dolphin_hud_core::paths::{get_default_screenshot_dir, sanitize_filename_prefix};
 use rustix::fs::{Mode, OFlags, open as rustix_open};
 use std::fs::{self, File};
 use std::io::{self, BufWriter};
@@ -29,7 +29,7 @@ pub struct RawFrameCapture {
     pub pixels: Vec<u8>,
 }
 
-/// Generates a traversal-safe `.png` destination path inside `dir` (falls back to `<XDG_PICTURES_DIR>/FPSHUD`).
+/// Generates a traversal-safe `.png` destination path inside `dir` (falls back to `<XDG_PICTURES_DIR>/DolphinHUD`).
 #[must_use]
 pub fn generate_screenshot_path(dir: &Path, prefix: &str) -> PathBuf {
     let target_dir = if dir.as_os_str().is_empty() {
@@ -207,13 +207,13 @@ impl ScreenshotWorker {
             save_dir
         };
         let handle = thread::Builder::new()
-            .name("fpshud_shot".to_string())
+            .name("dhud_shot".to_string())
             .spawn(move || {
                 while let Ok((frame, override_dir, quality)) = rx.recv() {
                     let dir = override_dir
                         .filter(|p| !p.as_os_str().is_empty())
                         .unwrap_or_else(|| default_dir.clone());
-                    let target = generate_screenshot_path(&dir, "FPSHUD");
+                    let target = generate_screenshot_path(&dir, "DolphinHUD");
                     if write_png_with_quality(&target, &frame, quality).is_ok() {
                         let label = target
                             .file_name()

@@ -5,52 +5,52 @@ use std::io;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::PathBuf;
 
-/// Returns `$XDG_CONFIG_HOME/fpshud/config.ini` or `~/.config/fpshud/config.ini`.
+/// Returns `$XDG_CONFIG_HOME/dolphin-hud/config.ini` or `~/.config/dolphin-hud/config.ini`.
 #[must_use]
 pub fn get_config_file_path() -> PathBuf {
     if let Ok(xdg) = env::var("XDG_CONFIG_HOME")
         && !xdg.is_empty()
     {
-        return PathBuf::from(xdg).join("fpshud").join("config.ini");
+        return PathBuf::from(xdg).join("dolphin-hud").join("config.ini");
     }
     if let Ok(home) = env::var("HOME")
         && !home.is_empty()
     {
         return PathBuf::from(home)
             .join(".config")
-            .join("fpshud")
+            .join("dolphin-hud")
             .join("config.ini");
     }
-    PathBuf::from("/tmp").join("fpshud").join("config.ini")
+    PathBuf::from("/tmp").join("dolphin-hud").join("config.ini")
 }
 
-/// Returns the default directory for screenshots and benchmark CSV exports (`~/Videos/FPSHUD`).
+/// Returns the default directory for screenshots and benchmark CSV exports (`~/Videos/DolphinHUD`).
 #[must_use]
 pub fn get_default_record_dir() -> PathBuf {
     if let Ok(xdg_vid) = env::var("XDG_VIDEOS_DIR")
         && !xdg_vid.is_empty()
     {
-        return PathBuf::from(xdg_vid).join("FPSHUD");
+        return PathBuf::from(xdg_vid).join("DolphinHUD");
     }
     if let Ok(home) = env::var("HOME")
         && !home.is_empty()
     {
         let home_path = PathBuf::from(home);
         if home_path.join("Video").exists() {
-            return home_path.join("Video").join("FPSHUD");
+            return home_path.join("Video").join("DolphinHUD");
         }
-        return home_path.join("Videos").join("FPSHUD");
+        return home_path.join("Videos").join("DolphinHUD");
     }
-    PathBuf::from("/tmp").join("FPSHUD")
+    PathBuf::from("/tmp").join("DolphinHUD")
 }
 
-/// Returns the default directory for screenshots (`<XDG_PICTURES_DIR>/FPSHUD`, e.g. `~/Gambar/FPSHUD` or `~/Pictures/FPSHUD`).
+/// Returns the default directory for screenshots (`<XDG_PICTURES_DIR>/DolphinHUD`, e.g. `~/Gambar/DolphinHUD` or `~/Pictures/DolphinHUD`).
 #[must_use]
 pub fn get_default_screenshot_dir() -> PathBuf {
     if let Ok(xdg_pic) = env::var("XDG_PICTURES_DIR")
         && !xdg_pic.is_empty()
     {
-        return PathBuf::from(xdg_pic).join("FPSHUD");
+        return PathBuf::from(xdg_pic).join("DolphinHUD");
     }
     if let Ok(home) = env::var("HOME")
         && !home.is_empty()
@@ -68,28 +68,28 @@ pub fn get_default_screenshot_dir() -> PathBuf {
                 if let Some(rest) = trimmed.strip_prefix("XDG_PICTURES_DIR=") {
                     let unquoted = rest.trim().trim_matches('"');
                     if let Some(rel) = unquoted.strip_prefix("$HOME/") {
-                        return home_path.join(rel).join("FPSHUD");
+                        return home_path.join(rel).join("DolphinHUD");
                     }
                     if !unquoted.is_empty() && unquoted.starts_with('/') {
-                        return PathBuf::from(unquoted).join("FPSHUD");
+                        return PathBuf::from(unquoted).join("DolphinHUD");
                     }
                 }
             }
         }
         if home_path.join("Gambar").exists() {
-            return home_path.join("Gambar").join("FPSHUD");
+            return home_path.join("Gambar").join("DolphinHUD");
         }
-        return home_path.join("Pictures").join("FPSHUD");
+        return home_path.join("Pictures").join("DolphinHUD");
     }
-    PathBuf::from("/tmp").join("FPSHUD")
+    PathBuf::from("/tmp").join("DolphinHUD")
 }
 
 /// Ensures a private `0700` runtime directory owned by the current UID for IPC sockets.
 pub fn get_secure_runtime_dir() -> io::Result<PathBuf> {
     let my_uid = getuid().as_raw();
     let base = match env::var("XDG_RUNTIME_DIR") {
-        Ok(dir) if !dir.is_empty() => PathBuf::from(dir).join("fpshud"),
-        _ => env::temp_dir().join(format!("fpshud-runtime-{my_uid}")),
+        Ok(dir) if !dir.is_empty() => PathBuf::from(dir).join("dolphin-hud"),
+        _ => env::temp_dir().join(format!("dolphin-hud-runtime-{my_uid}")),
     };
 
     if let Ok(meta) = fs::symlink_metadata(&base) {
@@ -133,7 +133,7 @@ pub fn sanitize_filename_prefix(raw: &str) -> String {
         .collect();
     let no_leading_dots = cleaned.trim_start_matches('.');
     if no_leading_dots.is_empty() || no_leading_dots.contains("..") {
-        "FPSHUD".to_string()
+        "DolphinHUD".to_string()
     } else {
         no_leading_dots.to_string()
     }
