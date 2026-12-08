@@ -1,12 +1,12 @@
-use fpshud_core::HudConfig;
-use fpshud_input::{KeybindTarget, UiInputEvent};
-use fpshud_ipc::{
+use dolphin_hud_core::HudConfig;
+use dolphin_hud_input::{KeybindTarget, UiInputEvent};
+use dolphin_hud_ipc::{
     FrameBackendKind, IpcClient, IpcServer, LayerToUiMsg, ShmRingReader, ShmRingWriter,
     ShmSlotMeta, UiToLayerMsg,
     protocol::{IPC_MAGIC, MAX_IPC_PAYLOAD},
     socket::verify_peer_credentials,
 };
-use fpshud_telemetry::TelemetrySnapshot;
+use dolphin_hud_telemetry::TelemetrySnapshot;
 use std::os::fd::AsFd;
 use std::os::unix::fs::PermissionsExt;
 
@@ -254,7 +254,7 @@ fn shm_seqlock_rejects_odd_in_progress_sequence_and_read_latest_into_reuses_buff
 
 #[test]
 fn protocol_frame_tick_active_gpu_benchmark_loads_and_positioned_shm_slot() {
-    use fpshud_ipc::protocol::FrameTickData;
+    use dolphin_hud_ipc::protocol::FrameTickData;
 
     let tick = FrameTickData {
         fps: 120.0,
@@ -300,14 +300,14 @@ fn protocol_frame_tick_active_gpu_benchmark_loads_and_positioned_shm_slot() {
 
 #[test]
 fn test_recorder_ipc_roundtrip() {
-    use fpshud_ipc::protocol::RecorderStatusSnapshot;
+    use dolphin_hud_ipc::protocol::RecorderStatusSnapshot;
 
     let snap = RecorderStatusSnapshot {
         is_recording: true,
         elapsed_sec: 12.5,
         dropped_frames: 2,
         active_backend: "NVENC H.264".to_string(),
-        active_output_path: Some("/tmp/fpshud_rec_01.mp4".to_string()),
+        active_output_path: Some("/tmp/dolphin_hud_rec_01.mp4".to_string()),
     };
     let msg = LayerToUiMsg::RecorderStatusUpdate(snap);
     let raw = msg.encode().expect("encode RecorderStatusUpdate");

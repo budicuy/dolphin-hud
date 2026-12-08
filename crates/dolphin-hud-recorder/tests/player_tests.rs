@@ -1,12 +1,12 @@
-use fpshud_core::{RecordAudioMode, RecordBitrate, RecordCodec, RecordFps, RecordResolution};
-use fpshud_recorder::capture::{ColorTransfer, RecorderPixelFormat};
-use fpshud_recorder::locate::locate_bundled_ffmpeg;
-use fpshud_recorder::player::{
+use dolphin_hud_core::{RecordAudioMode, RecordBitrate, RecordCodec, RecordFps, RecordResolution};
+use dolphin_hud_recorder::capture::{ColorTransfer, RecorderPixelFormat};
+use dolphin_hud_recorder::locate::locate_bundled_ffmpeg;
+use dolphin_hud_recorder::player::{
     HwDecodeBackend, PlayerFrame, PlayerOutputMode, VideoPlayerSession, build_player_ffmpeg_args,
     build_player_video_ffmpeg_args, compute_player_target_size,
 };
-use fpshud_recorder::yuv::PlayerPixelFormat;
-use fpshud_recorder::session::{FramePayload, RecorderConfig, RecorderSession, SubmittedFrame};
+use dolphin_hud_recorder::yuv::PlayerPixelFormat;
+use dolphin_hud_recorder::session::{FramePayload, RecorderConfig, RecorderSession, SubmittedFrame};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -19,7 +19,7 @@ fn test_build_player_ffmpeg_args_live_and_single_frame_and_muted() {
     assert!(!live_audio.iter().any(|a| a.contains("fast_bilinear")));
     assert!(live_audio.iter().any(|a| a == "pipe:1"));
     assert!(live_audio.iter().any(|a| a == "pulse"));
-    assert!(live_audio.iter().any(|a| a == "FPSHUD Player"));
+    assert!(live_audio.iter().any(|a| a == "Dolphin HUD Player"));
 
     let live_muted = build_player_ffmpeg_args(p, 1.5, 640, 360, 30.0, false, false);
     assert!(live_muted.iter().any(|a| a == "-re"));
@@ -214,7 +214,7 @@ fn test_player_headless_pulse_failure_falls_back_to_video_only() {
     let dir = tempfile::tempdir().unwrap();
     let clip = dir.path().join("with_audio.mp4");
     // Generate a 1s clip with both H.264 video and AAC audio using bundled ffmpeg
-    let status = fpshud_recorder::locate::bundled_ffmpeg_command(&bin)
+    let status = dolphin_hud_recorder::locate::bundled_ffmpeg_command(&bin)
         .args([
             "-y",
             "-hide_banner",
@@ -256,7 +256,7 @@ fn test_player_headless_pulse_failure_falls_back_to_video_only() {
 
     let player = VideoPlayerSession::open_with_pulse_server(
         clip,
-        Some("/nonexistent/fpshud-pulse".to_string()),
+        Some("/nonexistent/dolphin-hud-pulse".to_string()),
     )
     .expect("open player with broken pulse");
     player.set_viewport_size(160, 90);

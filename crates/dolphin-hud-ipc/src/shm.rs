@@ -42,7 +42,7 @@ fn write_u64_ne(buf: &mut [u8], off: usize, val: u64) {
     buf[off..off + 8].copy_from_slice(&val.to_ne_bytes());
 }
 
-/// Ping-pong `memfd` shared memory writer owned by `fpshud-ui` (100% safe `FileExt` seqlock).
+/// Ping-pong `memfd` shared memory writer owned by `dolphin-hud-ui` (100% safe `FileExt` seqlock).
 pub struct ShmRingWriter {
     file: File,
     total_len: usize,
@@ -74,7 +74,7 @@ impl ShmRingWriter {
     fn allocate(width: u32, height: u32, initial_gen: u64) -> io::Result<Self> {
         let (slot_capacity, total_len) = Self::validate_slot_capacity(width, height)?;
 
-        let fd = memfd_create(c"fpshud_shm", MemfdFlags::CLOEXEC)?;
+        let fd = memfd_create(c"dolphin_hud_shm", MemfdFlags::CLOEXEC)?;
         ftruncate(&fd, total_len as u64)?;
         let file = File::from(fd);
 

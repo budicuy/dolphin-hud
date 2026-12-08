@@ -1,11 +1,11 @@
-use fpshud_core::{RecordAudioMode, RecordBitrate, RecordCodec, RecordFps, RecordResolution};
-use fpshud_recorder::capture::{ColorTransfer, PixelBufferPool, RecorderPixelFormat};
-use fpshud_recorder::library::{
+use dolphin_hud_core::{RecordAudioMode, RecordBitrate, RecordCodec, RecordFps, RecordResolution};
+use dolphin_hud_recorder::capture::{ColorTransfer, PixelBufferPool, RecorderPixelFormat};
+use dolphin_hud_recorder::library::{
     delete_recording_safe, parse_ffmpeg_probe_output, probe_recording_entry, scan_recordings_dir,
 };
-use fpshud_recorder::locate::locate_bundled_ffmpeg;
-use fpshud_recorder::probe::SelectedEncoder;
-use fpshud_recorder::session::{
+use dolphin_hud_recorder::locate::locate_bundled_ffmpeg;
+use dolphin_hud_recorder::probe::SelectedEncoder;
+use dolphin_hud_recorder::session::{
     FramePayload, RecorderConfig, RecorderEvent, RecorderSession, SubmittedFrame,
     build_record_ffmpeg_args,
 };
@@ -130,7 +130,7 @@ fn test_delete_recording_safe_and_scan_reject_symlinks_and_traversal() {
     let outside_file = outside.path().join("secret.mp4");
     std::fs::write(&outside_file, b"outside").unwrap();
 
-    let regular = dir.path().join("fpshud_rec_01.mp4");
+    let regular = dir.path().join("dolphin_hud_rec_01.mp4");
     std::fs::write(&regular, b"regular").unwrap();
 
     let symlink_path = dir.path().join("evil_link.mp4");
@@ -261,7 +261,7 @@ fn test_session_audio_failure_falls_back_to_video_only_with_warning() {
     // Force invalid PulseAudio server for this session via test helper override
     let mut handle = RecorderSession::start_with_pulse_server(
         cfg,
-        Some("/nonexistent/fpshud-pulse-socket".to_string()),
+        Some("/nonexistent/dolphin-hud-pulse-socket".to_string()),
         move |ev| {
             if let Ok(mut g) = ev_clone.lock() {
                 g.push(ev);

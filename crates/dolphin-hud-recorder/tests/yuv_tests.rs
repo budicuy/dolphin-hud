@@ -1,5 +1,5 @@
-use fpshud_recorder::library::parse_ffmpeg_probe_output;
-use fpshud_recorder::yuv::{
+use dolphin_hud_recorder::library::parse_ffmpeg_probe_output;
+use dolphin_hud_recorder::yuv::{
     PlayerColorSpace, PlayerPixelFormat, expected_frame_byte_len, yuv_frame_to_argb8888,
     yuv_frame_to_rgba,
 };

@@ -1,5 +1,5 @@
 use crate::locate::{bundled_ffmpeg_command, locate_bundled_ffmpeg};
-use fpshud_core::RecordCodec;
+use dolphin_hud_core::RecordCodec;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::OnceLock;
@@ -150,7 +150,7 @@ fn run_probe(target_gpu: Option<(u32, u32)>) -> FfmpegCapabilities {
             h265_encoder: None,
             vaapi_device: None,
             warning: Some(
-                "Bundled fpshud-ffmpeg not found — run scripts/install.sh to enable recording/playback"
+                "Bundled dolphin-hud-ffmpeg not found — run scripts/install.sh to enable recording/playback"
                     .to_string(),
             ),
         };
@@ -175,7 +175,7 @@ fn run_probe(target_gpu: Option<(u32, u32)>) -> FfmpegCapabilities {
 
 static CACHED_CAPS: OnceLock<FfmpegCapabilities> = OnceLock::new();
 
-/// Probes bundled `fpshud-ffmpeg` encoder capabilities once per process.
+/// Probes bundled `dolphin-hud-ffmpeg` encoder capabilities once per process.
 #[must_use]
 pub fn probe_capabilities(target_gpu: Option<(u32, u32)>) -> FfmpegCapabilities {
     CACHED_CAPS.get_or_init(|| run_probe(target_gpu)).clone()

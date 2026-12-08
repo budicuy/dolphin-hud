@@ -1,11 +1,11 @@
-use fpshud_analytics::{BenchmarkSummary, frametime::GRAPH_HISTORY_SIZE};
-use fpshud_core::HudConfig;
-use fpshud_input::{KeybindTarget, UiInputEvent};
-use fpshud_telemetry::{MAX_CPU_CORES, TelemetrySnapshot};
+use dolphin_hud_analytics::{BenchmarkSummary, frametime::GRAPH_HISTORY_SIZE};
+use dolphin_hud_core::HudConfig;
+use dolphin_hud_input::{KeybindTarget, UiInputEvent};
+use dolphin_hud_telemetry::{MAX_CPU_CORES, TelemetrySnapshot};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::io;
 
-pub const IPC_MAGIC: [u8; 4] = *b"FPSH";
+pub const IPC_MAGIC: [u8; 4] = *b"DHUD";
 pub const MAX_IPC_PAYLOAD: usize = 65_536;
 const MAX_CONFIG_METRICS: usize = 32;
 pub const MAX_INPUT_EVENTS: usize = 256;
@@ -31,7 +31,7 @@ pub struct ShmSlotMeta {
     pub backend: FrameBackendKind,
 }
 
-/// Lightweight per-tick FPS/frametime summary sent from `libfpshud.so` to `fpshud-ui`.
+/// Lightweight per-tick FPS/frametime summary sent from `libdolphin_hud.so` to `dolphin-hud-ui`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FrameTickData {
     pub fps: f32,

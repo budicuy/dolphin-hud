@@ -42,7 +42,7 @@ fn resolve_self_module_path() -> Option<PathBuf> {
     parse_maps_path_for_addr(&maps, resolve_self_module_path as *const () as usize)
 }
 
-/// Deterministic bundled `fpshud-ffmpeg` lookup with explicit inputs (for unit testing).
+/// Deterministic bundled `dolphin-hud-ffmpeg` lookup with explicit inputs (for unit testing).
 /// Never falls back to system `PATH` `"ffmpeg"`.
 #[must_use]
 pub fn locate_bundled_ffmpeg_with(
@@ -64,7 +64,7 @@ pub fn locate_bundled_ffmpeg_with(
         if let Some(parent) = anchor.parent()
             && !parent.as_os_str().is_empty()
         {
-            let sibling = parent.join("fpshud-ffmpeg");
+            let sibling = parent.join("dolphin-hud-ffmpeg");
             if is_executable_file(&sibling) {
                 return Some(sibling);
             }
@@ -74,7 +74,7 @@ pub fn locate_bundled_ffmpeg_with(
     if let Some(home) = home_dir
         && !home.as_os_str().is_empty()
     {
-        let installed = home.join(".local/lib/fpshud/fpshud-ffmpeg");
+        let installed = home.join(".local/share/dolphin-hud/dolphin-hud-ffmpeg");
         if is_executable_file(&installed) {
             return Some(installed);
         }
@@ -83,10 +83,10 @@ pub fn locate_bundled_ffmpeg_with(
     None
 }
 
-/// Locates the bundled `fpshud-ffmpeg` binary without ever falling back to system host `ffmpeg`.
+/// Locates the bundled `dolphin-hud-ffmpeg` binary without ever falling back to system host `ffmpeg`.
 #[must_use]
 pub fn locate_bundled_ffmpeg() -> Option<PathBuf> {
-    let env_override = std::env::var_os("FPSHUD_FFMPEG_PATH");
+    let env_override = std::env::var_os("DOLPHIN_HUD_FFMPEG_PATH");
     let home = std::env::var_os("HOME").map(PathBuf::from);
     locate_bundled_ffmpeg_with(
         env_override.as_deref(),
@@ -107,17 +107,17 @@ fn is_steam_scout_path(entry: &str) -> bool {
         || entry.contains("SteamLinuxRuntime")
 }
 
-/// Sanitizes child environment variables for `fpshud-ffmpeg` and helper tools.
+/// Sanitizes child environment variables for `dolphin-hud-ffmpeg` and helper tools.
 /// Never prepends `/run/host/usr/lib` to `LD_LIBRARY_PATH` inside containers to avoid glibc mismatches.
 pub fn sanitize_child_env_map(env_map: &mut HashMap<String, String>, in_container: bool) {
     env_map.remove("LD_PRELOAD");
-    env_map.remove("FPS_HUD");
-    env_map.insert("DISABLE_FPS_HUD".to_string(), "1".to_string());
+    env_map.remove("DOLPHIN_HUD");
+    env_map.insert("DISABLE_DOLPHIN_HUD".to_string(), "1".to_string());
 
     if let Some(layers) = env_map.remove("VK_INSTANCE_LAYERS") {
         let filtered: Vec<&str> = layers
             .split(':')
-            .filter(|s| !s.is_empty() && *s != "VK_LAYER_FPSHUD_overlay")
+            .filter(|s| !s.is_empty() && *s != "VK_LAYER_DOLPHIN_HUD_overlay")
             .collect();
         if !filtered.is_empty() {
             env_map.insert("VK_INSTANCE_LAYERS".to_string(), filtered.join(":"));
@@ -160,7 +160,7 @@ pub fn sanitize_child_env_map(env_map: &mut HashMap<String, String>, in_containe
     }
 }
 
-/// Constructs a sanitized `Command` for the bundled `fpshud-ffmpeg` binary.
+/// Constructs a sanitized `Command` for the bundled `dolphin-hud-ffmpeg` binary.
 #[must_use]
 pub fn bundled_ffmpeg_command(bin: &Path) -> Command {
     let mut env_map: HashMap<String, String> = std::env::vars().collect();

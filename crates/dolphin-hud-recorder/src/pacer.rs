@@ -1,4 +1,4 @@
-use fpshud_core::RecordResolution;
+use dolphin_hud_core::RecordResolution;
 
 /// Maximum memory budget for the Vulkan/OpenGL capture staging ring (100 MiB).
 pub const MAX_CAPTURE_RING_BYTES: usize = 100 * 1024 * 1024;

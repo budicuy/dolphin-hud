@@ -1,4 +1,4 @@
-//! Pure-Rust bundled FFmpeg (`n9.1`) orchestrator for FPSHUD screen recording,
+//! Pure-Rust bundled FFmpeg (`n9.1`) orchestrator for Dolphin HUD screen recording,
 //! media library scanning, and 1-process built-in video playback.
 
 pub mod capture;

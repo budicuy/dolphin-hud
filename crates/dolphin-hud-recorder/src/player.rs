@@ -65,7 +65,7 @@ pub fn compute_player_target_size(src_w: u32, src_h: u32, max_w: u32, max_h: u32
     (w.max(2), h.max(2))
 }
 
-/// Builds the 1-process `fpshud-ffmpeg` playback or 1-frame shot CLI argument vector.
+/// Builds the 1-process `dolphin-hud-ffmpeg` playback or 1-frame shot CLI argument vector.
 #[must_use]
 pub fn build_player_ffmpeg_args(
     path: &Path,
@@ -124,7 +124,7 @@ pub fn build_player_ffmpeg_args(
                 "-f".to_string(),
                 "pulse".to_string(),
                 "-name".to_string(),
-                "FPSHUD Player".to_string(),
+                "Dolphin HUD Player".to_string(),
                 "-buffer_duration".to_string(),
                 "60".to_string(),
                 "default".to_string(),
@@ -142,7 +142,7 @@ pub fn probe_hw_decoder(ffmpeg_bin: &Path) -> HwDecodeBackend {
 }
 
 fn probe_hw_decoder_uncached(ffmpeg_bin: &Path) -> HwDecodeBackend {
-    let tmp = std::env::temp_dir().join(format!("fpshud_hwdec_probe_{}.mp4", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("dolphin_hud_hwdec_probe_{}.mp4", std::process::id()));
     let enc_ok = bundled_ffmpeg_command(ffmpeg_bin)
         .args([
             "-y",
@@ -208,7 +208,7 @@ fn probe_hw_decoder_uncached(ffmpeg_bin: &Path) -> HwDecodeBackend {
     chosen
 }
 
-/// Builds the video-only `fpshud-ffmpeg` CLI argument vector for HW/SW decode to native `NV12` or `YUV420p`.
+/// Builds the video-only `dolphin-hud-ffmpeg` CLI argument vector for HW/SW decode to native `NV12` or `YUV420p`.
 #[allow(clippy::too_many_arguments)]
 #[must_use]
 pub fn build_player_video_ffmpeg_args(
@@ -329,7 +329,7 @@ pub fn build_player_video_ffmpeg_args(
     (args, out_w, out_h, pix_fmt)
 }
 
-/// Builds the lightweight audio-only `fpshud-ffmpeg` CLI argument vector so PulseAudio
+/// Builds the lightweight audio-only `dolphin-hud-ffmpeg` CLI argument vector so PulseAudio
 /// buffering never blocks rawvideo frame delivery on `pipe:1`.
 #[must_use]
 pub fn build_player_audio_ffmpeg_args(path: &Path, start_sec: f64) -> Vec<String> {
@@ -352,7 +352,7 @@ pub fn build_player_audio_ffmpeg_args(path: &Path, start_sec: f64) -> Vec<String
         "-f".to_string(),
         "pulse".to_string(),
         "-name".to_string(),
-        "FPSHUD Player".to_string(),
+        "Dolphin HUD Player".to_string(),
         "-buffer_duration".to_string(),
         "60".to_string(),
         "default".to_string(),
@@ -409,7 +409,7 @@ impl VideoPlayerSession {
         let ffmpeg_bin = locate_bundled_ffmpeg().ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
-                "Bundled fpshud-ffmpeg not found — run scripts/install.sh to enable playback",
+                "Bundled dolphin-hud-ffmpeg not found — run scripts/install.sh to enable playback",
             )
         })?;
 
@@ -442,7 +442,7 @@ impl VideoPlayerSession {
         let stopped_w = Arc::clone(&stopped);
 
         let worker = thread::Builder::new()
-            .name("fpshud_player".to_string())
+            .name("dhud_player".to_string())
             .spawn(move || {
                 run_player_worker(
                     ffmpeg_bin,
@@ -497,7 +497,7 @@ impl VideoPlayerSession {
             }
             st.viewport = next;
             // In NativeYuv mode, GPU compositor (wp_viewporter) scales the native frame:
-            // never kill/restart fpshud-ffmpeg on window resize or fullscreen toggle!
+            // never kill/restart dolphin-hud-ffmpeg on window resize or fullscreen toggle!
             if self.mode == PlayerOutputMode::NativeYuv {
                 return;
             }

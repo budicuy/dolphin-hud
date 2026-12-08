@@ -1,12 +1,12 @@
-use fpshud_core::{RecordCodec, RecordResolution};
-use fpshud_recorder::capture::{
+use dolphin_hud_core::{RecordCodec, RecordResolution};
+use dolphin_hud_recorder::capture::{
     ColorTransfer, PixelBufferPool, RecorderPixelFormat, convert_frame_to_rgba8,
 };
-use fpshud_recorder::locate::{locate_bundled_ffmpeg_with, sanitize_child_env_map};
-use fpshud_recorder::pacer::{
+use dolphin_hud_recorder::locate::{locate_bundled_ffmpeg_with, sanitize_child_env_map};
+use dolphin_hud_recorder::pacer::{
     FramePacer, MAX_CAPTURE_RING_BYTES, adaptive_ring_slot_count, compute_target_dimensions,
 };
-use fpshud_recorder::probe::{SelectedEncoder, encoder_priority_for_gpu};
+use dolphin_hud_recorder::probe::{SelectedEncoder, encoder_priority_for_gpu};
 use std::collections::HashMap;
 
 #[test]
@@ -15,8 +15,8 @@ fn test_locate_never_falls_back_to_system_path() {
     let missing_env = dir.path().join("does_not_exist");
     let found = locate_bundled_ffmpeg_with(
         Some(missing_env.as_os_str()),
-        Some(dir.path().join("libfpshud.so")),
-        Some(dir.path().join("fpshud-ui")),
+        Some(dir.path().join("libdolphin_hud.so")),
+        Some(dir.path().join("dolphin-hud-ui")),
         Some(dir.path().join("home")),
     );
     assert!(
@@ -28,11 +28,14 @@ fn test_locate_never_falls_back_to_system_path() {
 #[test]
 fn test_sanitize_env_strips_preload_scout_and_never_prepends_run_host() {
     let mut env = HashMap::new();
-    env.insert("LD_PRELOAD".into(), "/home/u/.local/lib/fpshud/libfpshud.so".into());
-    env.insert("FPS_HUD".into(), "1".into());
+    env.insert(
+        "LD_PRELOAD".into(),
+        "/home/u/.local/share/dolphin-hud/libdolphin_hud.so".into(),
+    );
+    env.insert("DOLPHIN_HUD".into(), "1".into());
     env.insert(
         "VK_INSTANCE_LAYERS".into(),
-        "VK_LAYER_MESA_overlay:VK_LAYER_FPSHUD_overlay".into(),
+        "VK_LAYER_MESA_overlay:VK_LAYER_DOLPHIN_HUD_overlay".into(),
     );
     env.insert(
         "LD_LIBRARY_PATH".into(),
@@ -41,8 +44,11 @@ fn test_sanitize_env_strips_preload_scout_and_never_prepends_run_host() {
 
     sanitize_child_env_map(&mut env, true);
     assert!(!env.contains_key("LD_PRELOAD"));
-    assert!(!env.contains_key("FPS_HUD"));
-    assert_eq!(env.get("DISABLE_FPS_HUD").map(String::as_str), Some("1"));
+    assert!(!env.contains_key("DOLPHIN_HUD"));
+    assert_eq!(
+        env.get("DISABLE_DOLPHIN_HUD").map(String::as_str),
+        Some("1")
+    );
     assert_eq!(
         env.get("VK_INSTANCE_LAYERS").map(String::as_str),
         Some("VK_LAYER_MESA_overlay")
@@ -207,4 +213,35 @@ fn test_pixel_buffer_pool_reuses_and_bounds_capacity() {
     assert_eq!(pool.len(), 2, "pool must respect max capacity");
     pool.clear();
     assert_eq!(pool.len(), 0);
+}
+
+#[test]
+fn locate_bundled_ffmpeg_uses_local_share_dolphin_hud_and_ignores_legacy_lib_dirs() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let home = tempfile::tempdir().unwrap();
+    let legacy_lib_bin = home
+        .path()
+        .join(".local/lib/dolphin-hud/dolphin-hud-ffmpeg");
+    std::fs::create_dir_all(legacy_lib_bin.parent().unwrap()).unwrap();
+    std::fs::write(&legacy_lib_bin, b"#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&legacy_lib_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert_eq!(
+        locate_bundled_ffmpeg_with(None, None, None, Some(home.path().to_path_buf())),
+        None,
+        "must ignore .local/lib/dolphin-hud/dolphin-hud-ffmpeg"
+    );
+
+    let share_bin = home
+        .path()
+        .join(".local/share/dolphin-hud/dolphin-hud-ffmpeg");
+    std::fs::create_dir_all(share_bin.parent().unwrap()).unwrap();
+    std::fs::write(&share_bin, b"#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&share_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert_eq!(
+        locate_bundled_ffmpeg_with(None, None, None, Some(home.path().to_path_buf())),
+        Some(share_bin)
+    );
 }

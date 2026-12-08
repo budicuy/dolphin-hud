@@ -55,7 +55,7 @@ fn parse_dimensions_token(token: &str) -> Option<(u32, u32)> {
     (w >= 16 && h >= 16).then_some((w, h))
 }
 
-/// Parses `fpshud-ffmpeg -hide_banner -i <file>` stderr output into media metadata.
+/// Parses `dolphin-hud-ffmpeg -hide_banner -i <file>` stderr output into media metadata.
 #[must_use]
 pub fn parse_ffmpeg_probe_output(stderr: &str) -> ParsedMediaMeta {
     let mut meta = ParsedMediaMeta::default();
@@ -129,7 +129,7 @@ pub fn parse_ffmpeg_probe_output(stderr: &str) -> ParsedMediaMeta {
     meta
 }
 
-/// Probes a single recording file using bundled `fpshud-ffmpeg -hide_banner -i <path>`.
+/// Probes a single recording file using bundled `dolphin-hud-ffmpeg -hide_banner -i <path>`.
 #[must_use]
 pub fn probe_recording_entry(
     ffmpeg_bin: &Path,

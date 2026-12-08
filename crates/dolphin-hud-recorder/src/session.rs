@@ -5,7 +5,7 @@ use crate::locate::{bundled_ffmpeg_command, tune_pipe_capacity};
 use crate::pacer::compute_target_dimensions;
 use crate::probe::{SelectedEncoder, probe_capabilities};
 use chrono::Local;
-use fpshud_core::{RecordAudioMode, RecordBitrate, RecordCodec, RecordFps, RecordResolution};
+use dolphin_hud_core::{RecordAudioMode, RecordBitrate, RecordCodec, RecordFps, RecordResolution};
 use std::fs;
 use std::io::{self, Write};
 use std::os::fd::AsRawFd;
@@ -93,7 +93,7 @@ enum WorkerMsg {
     Stop,
 }
 
-/// Builds the exact `fpshud-ffmpeg` CLI argument vector for recording.
+/// Builds the exact `dolphin-hud-ffmpeg` CLI argument vector for recording.
 #[allow(clippy::too_many_arguments)]
 #[must_use]
 pub fn build_record_ffmpeg_args(
@@ -500,7 +500,7 @@ impl RecorderSession {
             io::Error::new(
                 io::ErrorKind::NotFound,
                 caps.warning.unwrap_or_else(|| {
-                    "Bundled fpshud-ffmpeg not found".to_string()
+                    "Bundled dolphin-hud-ffmpeg not found".to_string()
                 }),
             )
         })?;
@@ -520,7 +520,7 @@ impl RecorderSession {
                 } else {
                     return Err(io::Error::new(
                         io::ErrorKind::Unsupported,
-                        "No usable video encoder found in bundled fpshud-ffmpeg",
+                        "No usable video encoder found in bundled dolphin-hud-ffmpeg",
                     ));
                 }
             }
@@ -528,7 +528,7 @@ impl RecorderSession {
                 let enc = caps.h264_encoder.ok_or_else(|| {
                     io::Error::new(
                         io::ErrorKind::Unsupported,
-                        "No usable H.264 encoder found in bundled fpshud-ffmpeg",
+                        "No usable H.264 encoder found in bundled dolphin-hud-ffmpeg",
                     )
                 })?;
                 (enc, None)
@@ -547,7 +547,7 @@ impl RecorderSession {
         let backend_w = backend_label.clone();
 
         let worker = thread::Builder::new()
-            .name("fpshud_rec".to_string())
+            .name("dhud_rec".to_string())
             .spawn(move || {
                 if let Some(w) = codec_warning {
                     on_event(RecorderEvent::Warning(w));
@@ -663,10 +663,10 @@ where
 
     let make_segment_path = |idx: u32| -> PathBuf {
         if idx <= 1 {
-            cfg.output_dir.join(format!("fpshud_rec_{stamp}.mp4"))
+            cfg.output_dir.join(format!("dolphin_hud_rec_{stamp}.mp4"))
         } else {
             cfg.output_dir
-                .join(format!("fpshud_rec_{stamp}_part{idx}.mp4"))
+                .join(format!("dolphin_hud_rec_{stamp}_part{idx}.mp4"))
         }
     };
 
@@ -726,7 +726,7 @@ where
                 }
                 Err(err) => {
                     on_event(RecorderEvent::Error(format!(
-                        "Failed to start fpshud-ffmpeg: {err}"
+                        "Failed to start dolphin-hud-ffmpeg: {err}"
                     )));
                     break;
                 }
@@ -810,7 +810,7 @@ where
                 }
             } else {
                 on_event(RecorderEvent::Error(
-                    "fpshud-ffmpeg pipe closed unexpectedly".to_string(),
+                    "dolphin-hud-ffmpeg pipe closed unexpectedly".to_string(),
                 ));
                 break;
             }
