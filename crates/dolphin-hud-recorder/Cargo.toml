@@ -1,5 +1,5 @@
 [package]
-name = "fpshud-recorder"
+name = "dolphin-hud-recorder"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,7 +7,7 @@ license.workspace = true
 
 [dependencies]
 chrono = { workspace = true }
-fpshud-core = { path = "../fpshud-core" }
+dolphin-hud-core = { path = "../dolphin-hud-core" }
 libc = { workspace = true }
 
 [dev-dependencies]

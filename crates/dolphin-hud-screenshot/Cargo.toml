@@ -1,13 +1,14 @@
 [package]
-name = "fpshud-core"
+name = "dolphin-hud-screenshot"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+dolphin-hud-core = { path = "../dolphin-hud-core" }
+png.workspace = true
 rustix.workspace = true
-serde.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

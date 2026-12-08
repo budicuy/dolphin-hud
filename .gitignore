@@ -14,14 +14,13 @@ Cargo.lock.bak
 *.a
 *.o
 *.obj
-fpshud_test
+dolphin_hud_test
 
 # Generated files
-VkLayer_FPSHUD_overlay.json
+VkLayer_dolphin_hud_overlay.json
 Testing/
-# Generated release artifacts and documentation scratch/plans
+# Generated release artifacts
 dist/
-docs/
 
 # IDE & Editor files
 .vscode/
@@ -39,7 +38,3 @@ compile_commands.json
 # Benchmark CSV outputs in workspace
 *.csv
 imgui.ini
-
-# Superpowers SDD workspace
-.superpowers/
-.worktrees/

@@ -1,23 +1,23 @@
 [package]
-name = "fpshud-ui-bin"
+name = "dolphin-hud-ui-bin"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "fpshud-ui"
+name = "dolphin-hud-ui"
 path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
 ash = { workspace = true, features = ["loaded"] }
-fpshud-core = { path = "../fpshud-core" }
-fpshud-input = { path = "../fpshud-input" }
-fpshud-ipc = { path = "../fpshud-ipc" }
-fpshud-recorder = { path = "../fpshud-recorder" }
-fpshud-telemetry = { path = "../fpshud-telemetry", features = ["vendor-gpu-apis"] }
-fpshud-ui = { path = "../fpshud-ui" }
+dolphin-hud-core = { path = "../dolphin-hud-core" }
+dolphin-hud-input = { path = "../dolphin-hud-input" }
+dolphin-hud-ipc = { path = "../dolphin-hud-ipc" }
+dolphin-hud-recorder = { path = "../dolphin-hud-recorder" }
+dolphin-hud-telemetry = { path = "../dolphin-hud-telemetry", features = ["vendor-gpu-apis"] }
+dolphin-hud-ui = { path = "../dolphin-hud-ui" }
 rustix.workspace = true
 wayland-client.workspace = true
 wayland-protocols.workspace = true

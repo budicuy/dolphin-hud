@@ -1,20 +1,20 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/fpshud-core",
-    "crates/fpshud-analytics",
-    "crates/fpshud-telemetry",
-    "crates/fpshud-screenshot",
-    "crates/fpshud-recorder",
-    "crates/fpshud-input",
-    "crates/fpshud-ipc",
-    "crates/fpshud-ui",
-    "crates/fpshud-ui-bin",
-    "crates/fpshud-layer",
+    "crates/dolphin-hud-core",
+    "crates/dolphin-hud-analytics",
+    "crates/dolphin-hud-telemetry",
+    "crates/dolphin-hud-screenshot",
+    "crates/dolphin-hud-recorder",
+    "crates/dolphin-hud-input",
+    "crates/dolphin-hud-ipc",
+    "crates/dolphin-hud-ui",
+    "crates/dolphin-hud-ui-bin",
+    "crates/dolphin-hud-layer",
 ]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"

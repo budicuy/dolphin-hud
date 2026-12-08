@@ -1,0 +1,28 @@
+[package]
+name = "dolphin-hud-layer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "dolphin_hud"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ash.workspace = true
+ash-layer.workspace = true
+dolphin-hud-core = { path = "../dolphin-hud-core" }
+dolphin-hud-analytics = { path = "../dolphin-hud-analytics" }
+dolphin-hud-input = { path = "../dolphin-hud-input" }
+dolphin-hud-screenshot = { path = "../dolphin-hud-screenshot" }
+dolphin-hud-recorder = { path = "../dolphin-hud-recorder" }
+dolphin-hud-ipc = { path = "../dolphin-hud-ipc" }
+glow.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

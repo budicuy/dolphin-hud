@@ -1,5 +1,5 @@
 [package]
-name = "fpshud-telemetry"
+name = "dolphin-hud-telemetry"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,8 +11,8 @@ vendor-gpu-apis = ["dep:nvml-wrapper"]
 
 [dependencies]
 chrono.workspace = true
-fpshud-core = { path = "../fpshud-core" }
-fpshud-analytics = { path = "../fpshud-analytics" }
+dolphin-hud-core = { path = "../dolphin-hud-core" }
+dolphin-hud-analytics = { path = "../dolphin-hud-analytics" }
 nvml-wrapper = { workspace = true, optional = true }
 rustix.workspace = true
 serde.workspace = true

@@ -1,0 +1,20 @@
+[package]
+name = "dolphin-hud-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+dolphin-hud-core = { path = "../dolphin-hud-core" }
+dolphin-hud-analytics = { path = "../dolphin-hud-analytics" }
+dolphin-hud-telemetry = { path = "../dolphin-hud-telemetry" }
+dolphin-hud-input = { path = "../dolphin-hud-input" }
+dolphin-hud-ipc = { path = "../dolphin-hud-ipc" }
+swash.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
