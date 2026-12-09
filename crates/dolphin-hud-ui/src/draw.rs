@@ -62,6 +62,7 @@ impl Default for DrawList {
 }
 
 impl DrawList {
+    /// Zero-initialized `DrawList` so `static DRAW_LIST` resides in `.bss` (0 bytes on disk).
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -71,9 +72,9 @@ impl DrawList {
             index_len: 0,
             cmds: [DrawCmd::EMPTY; MAX_DRAW_CMDS],
             cmd_len: 0,
-            scissor_stack: [[0, 0, 16_384, 16_384]; MAX_SCISSOR_STACK],
-            scissor_depth: 1,
-            white_uv: [2.0 / 512.0, 2.0 / 512.0],
+            scissor_stack: [[0; 4]; MAX_SCISSOR_STACK],
+            scissor_depth: 0,
+            white_uv: [0.0, 0.0],
         }
     }
 
@@ -81,7 +82,9 @@ impl DrawList {
         self.vertex_len = 0;
         self.index_len = 0;
         self.cmd_len = 0;
-        self.scissor_depth = 1;
+        if self.scissor_depth > 1 {
+            self.scissor_depth = 1;
+        }
     }
 
     /// Sets the default full-screen scissor rectangle and resets the scissor stack.
@@ -113,11 +116,19 @@ impl DrawList {
 
     #[inline]
     fn current_scissor(&self) -> [i32; 4] {
-        self.scissor_stack[self.scissor_depth.saturating_sub(1)]
+        if self.scissor_depth == 0 {
+            [0, 0, 16_384, 16_384]
+        } else {
+            self.scissor_stack[self.scissor_depth - 1]
+        }
     }
 
     /// Pushes a scissor rect `[x, y, w, h]` intersected with the current scissor.
     pub fn push_scissor(&mut self, rect: [i32; 4]) {
+        if self.scissor_depth == 0 {
+            self.scissor_stack[0] = [0, 0, 16_384, 16_384];
+            self.scissor_depth = 1;
+        }
         if self.scissor_depth >= MAX_SCISSOR_STACK {
             return;
         }
@@ -215,7 +226,11 @@ impl DrawList {
     /// Pushes a solid colored rectangle `[x, y, w, h]`.
     #[inline]
     pub fn push_rect(&mut self, rect: [f32; 4], color: u32) {
-        let [u, v] = self.white_uv;
+        let [u, v] = if self.white_uv == [0.0, 0.0] {
+            [2.0 / 512.0, 2.0 / 512.0]
+        } else {
+            self.white_uv
+        };
         self.push_quad(rect, [u, v, u, v], color);
     }
 

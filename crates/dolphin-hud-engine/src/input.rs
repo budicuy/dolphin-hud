@@ -366,12 +366,14 @@ fn x11_keymap_mod_mask(bits: &[u8; 32]) -> u8 {
     m
 }
 
-/// In-process input controller combining lazy X11/XWayland pointer+keyboard grab with raw Linux
-/// `evdev` fallback for pure Wayland and `AlreadyGrabbed` scenarios.
+/// In-process input controller combining passive non-grab X11/XWayland pointer+keymap polling
+/// (default, preventing Wine/Proton/KuroSDK focus deadlocks), opt-in X11 grab (`DOLPHIN_HUD_X11_GRAB=1`),
+/// and raw Linux `evdev` fallback for pure Wayland.
 pub struct InputController<X: X11Driver = LiveX11Driver> {
     x11: Option<X>,
     target_window: u64,
     evdev: EvdevHub,
+    allow_x11_grab: bool,
     pointer_grabbed: bool,
     keyboard_grabbed: bool,
     pointer_already_grabbed: bool,
@@ -390,10 +392,16 @@ pub struct InputController<X: X11Driver = LiveX11Driver> {
 
 impl InputController<LiveX11Driver> {
     /// Creates a live controller lazily probing `libX11.so.6` and `/dev/input/event*`.
+    ///
+    /// Uses passive non-grab X11 polling (`XQueryPointer` + `XQueryKeymap`) by default so opening
+    /// the in-game menu never steals X11 focus from Wine/Proton/SDK webviews; set
+    /// `DOLPHIN_HUD_X11_GRAB=1` to opt into active X11 pointer/keyboard grabs.
     pub fn init_live() -> Self {
         let x11 = LiveX11Driver::try_open();
         let evdev = EvdevHub::scan_open();
-        Self::with_backends(x11, evdev)
+        let mut ctrl = Self::with_backends(x11, evdev);
+        ctrl.allow_x11_grab = matches!(os::get_env(b"DOLPHIN_HUD_X11_GRAB"), Some(b"1"));
+        ctrl
     }
 }
 
@@ -404,6 +412,7 @@ impl<X: X11Driver> InputController<X> {
             x11,
             target_window: 0,
             evdev,
+            allow_x11_grab: false,
             pointer_grabbed: false,
             keyboard_grabbed: false,
             pointer_already_grabbed: false,
@@ -419,6 +428,21 @@ impl<X: X11Driver> InputController<X> {
             prev_keymap: [0u8; 32],
             last_keymap_poll_ns: 0,
         }
+    }
+
+    /// Enables or disables active X11 server-side `XGrabPointer`/`XGrabKeyboard` when the menu is
+    /// open. Disabled by default to avoid Wine/Proton/XWayland focus-steal deadlocks.
+    #[inline]
+    pub fn set_x11_grab_enabled(&mut self, enabled: bool) {
+        self.allow_x11_grab = enabled;
+        if !enabled {
+            self.release_grabs();
+        }
+    }
+
+    #[inline]
+    pub const fn is_x11_grab_enabled(&self) -> bool {
+        self.allow_x11_grab
     }
 
     #[inline]
@@ -480,6 +504,12 @@ impl<X: X11Driver> InputController<X> {
     }
 
     fn sync_grab_state(&mut self, gui_open: bool) {
+        if !self.allow_x11_grab {
+            if self.pointer_grabbed || self.keyboard_grabbed {
+                self.release_grabs();
+            }
+            return;
+        }
         if gui_open {
             self.pending_ungrab = false;
             let Some(win) = self.resolve_grab_window() else {
@@ -720,37 +750,53 @@ impl<X: X11Driver> InputController<X> {
         });
         if has_keymap && (!self.keyboard_grabbed || !had_key_event) {
             let km_mods = x11_keymap_mod_mask(&x11_keymap);
-            let binds = [
-                cfg.key_toggle_menu,
-                cfg.key_toggle_hud,
-                cfg.key_screenshot,
-                cfg.key_record,
-            ];
-            for (i, kb) in binds.iter().enumerate() {
-                let down =
-                    !kb.is_unbound() && x11_keymap_has_evdev(&x11_keymap, kb.evdev_code) && kb.matches(km_mods, kb.evdev_code);
-                if down && !self.prev_hotkey_down[i] {
-                    match i {
-                        0 => actions.toggle_menu = true,
-                        1 => actions.toggle_hud = true,
-                        2 => actions.take_screenshot = true,
-                        3 => actions.toggle_record = true,
-                        _ => {}
+            if self.capturing_keybind {
+                for code in 1u16..=247u16 {
+                    if is_modifier_evdev(code) {
+                        continue;
                     }
-                }
-                self.prev_hotkey_down[i] = down;
-            }
-
-            if cfg.gui_open && ui.nav_key.is_none() {
-                const NAV_CODES: [u16; 8] = [
-                    KEY_TAB, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_SPACE, KEY_ESC,
-                ];
-                for &code in &NAV_CODES {
                     let down = x11_keymap_has_evdev(&x11_keymap, code);
                     let was_down = x11_keymap_has_evdev(&self.prev_keymap, code);
                     if down && !was_down {
-                        ui.nav_key = evdev_to_nav_key(code);
+                        self.handle_key_press(cfg, code, km_mods, &mut actions, &mut ui.nav_key);
                         break;
+                    }
+                }
+            } else {
+                let binds = [
+                    cfg.key_toggle_menu,
+                    cfg.key_toggle_hud,
+                    cfg.key_screenshot,
+                    cfg.key_record,
+                ];
+                for (i, kb) in binds.iter().enumerate() {
+                    let down = !kb.is_unbound()
+                        && x11_keymap_has_evdev(&x11_keymap, kb.evdev_code)
+                        && kb.matches(km_mods, kb.evdev_code);
+                    if down && !self.prev_hotkey_down[i] {
+                        match i {
+                            0 => actions.toggle_menu = true,
+                            1 => actions.toggle_hud = true,
+                            2 => actions.take_screenshot = true,
+                            3 => actions.toggle_record = true,
+                            _ => {}
+                        }
+                    }
+                    self.prev_hotkey_down[i] = down;
+                }
+
+                if cfg.gui_open && ui.nav_key.is_none() {
+                    const NAV_CODES: [u16; 8] = [
+                        KEY_TAB, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_SPACE,
+                        KEY_ESC,
+                    ];
+                    for &code in &NAV_CODES {
+                        let down = x11_keymap_has_evdev(&x11_keymap, code);
+                        let was_down = x11_keymap_has_evdev(&self.prev_keymap, code);
+                        if down && !was_down {
+                            ui.nav_key = evdev_to_nav_key(code);
+                            break;
+                        }
                     }
                 }
             }
@@ -838,9 +884,9 @@ impl<X: X11Driver> InputController<X> {
         ui.left_released = !left_down && self.prev_left_down;
         self.prev_left_down = left_down;
 
-        // Draw software cursor when menu is open and either pure Wayland (no X11) or pointer is
-        // grabbed (games commonly hide the OS hardware cursor).
-        let draw_soft_cursor = cfg.gui_open && (self.x11.is_none() || self.pointer_grabbed);
+        // Always draw software cursor while the menu is open (games commonly hide the OS cursor,
+        // including in passive non-grab mode under Wine/Proton/XWayland).
+        let draw_soft_cursor = cfg.gui_open;
 
         (actions, ui, draw_soft_cursor)
     }

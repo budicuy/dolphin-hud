@@ -29,6 +29,10 @@ struct MockX11 {
     events: VecDeque<X11PolledEvent>,
     pointer_state: Option<(i32, i32, u8)>,
     keymap_query_count: usize,
+    keymap_bits: [u8; 32],
+    keymap_ok: bool,
+    pointer_grab_calls: usize,
+    keyboard_grab_calls: usize,
 }
 
 impl MockX11 {
@@ -43,6 +47,24 @@ impl MockX11 {
             events: VecDeque::new(),
             pointer_state: None,
             keymap_query_count: 0,
+            keymap_bits: [0u8; 32],
+            keymap_ok: false,
+            pointer_grab_calls: 0,
+            keyboard_grab_calls: 0,
+        }
+    }
+
+    fn set_keymap_evdev(&mut self, evdev_code: u16, down: bool) {
+        self.keymap_ok = true;
+        let kc = (evdev_code as usize) + 8;
+        let byte = kc / 8;
+        let bit = kc % 8;
+        if byte < self.keymap_bits.len() {
+            if down {
+                self.keymap_bits[byte] |= 1u8 << bit;
+            } else {
+                self.keymap_bits[byte] &= !(1u8 << bit);
+            }
         }
     }
 }
@@ -53,6 +75,7 @@ impl X11Driver for MockX11 {
     }
 
     fn grab_pointer(&mut self, window: u64) -> X11GrabResult {
+        self.pointer_grab_calls += 1;
         self.last_grab_window = window;
         self.pointer_grab_result
     }
@@ -62,6 +85,7 @@ impl X11Driver for MockX11 {
     }
 
     fn grab_keyboard(&mut self, window: u64) -> X11GrabResult {
+        self.keyboard_grab_calls += 1;
         self.last_grab_window = window;
         self.keyboard_grab_result
     }
@@ -74,9 +98,14 @@ impl X11Driver for MockX11 {
         self.pointer_state
     }
 
-    fn query_keymap(&mut self, _out_bits: &mut [u8; 32]) -> bool {
+    fn query_keymap(&mut self, out_bits: &mut [u8; 32]) -> bool {
         self.keymap_query_count += 1;
-        false
+        if self.keymap_ok {
+            *out_bits = self.keymap_bits;
+            true
+        } else {
+            false
+        }
     }
 
     fn poll_events(&mut self, out: &mut [X11PolledEvent]) -> usize {
@@ -96,6 +125,7 @@ impl X11Driver for MockX11 {
 fn test_x11_already_grabbed_falls_back_to_keyboard() {
     let mock = MockX11::new(X11GrabResult::AlreadyGrabbed, X11GrabResult::Success);
     let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
+    ctrl.set_x11_grab_enabled(true);
     let mut cfg = HudConfig {
         gui_open: true,
         ..Default::default()
@@ -134,6 +164,7 @@ fn test_x11_already_grabbed_falls_back_to_keyboard() {
 fn test_ungrab_waits_for_mouse_release() {
     let mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
     let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
+    ctrl.set_x11_grab_enabled(true);
     ctrl.set_target_window(0x1234);
     let mut cfg = HudConfig {
         gui_open: true,
@@ -207,6 +238,7 @@ fn test_input_keybind_capture_and_cancel() {
 fn test_clear_target_window_prevents_stale_x11_window_grab() {
     let mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
     let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
+    ctrl.set_x11_grab_enabled(true);
     ctrl.set_target_window(0xCAFE);
     // Unrelated window destroy must not clear active window.
     ctrl.clear_target_window_if_matches(0x9999);
@@ -240,6 +272,38 @@ fn test_x11_keymap_polling_throttled_when_menu_closed() {
     // After >= 33ms, next frame polls keymap again.
     let _ = ctrl.poll_frame_at(&mut cfg, [1920.0, 1080.0], base_ns + 40_000_000);
     assert_eq!(ctrl.driver_mut().unwrap().keymap_query_count, 2);
+}
+
+#[test]
+fn test_default_passive_x11_mode_never_grabs_and_supports_mouse_and_keybind_capture() {
+    let mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
+    let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
+    ctrl.set_target_window(0x1234);
+    assert!(!ctrl.is_x11_grab_enabled());
+
+    let mut cfg = HudConfig {
+        gui_open: true,
+        ..Default::default()
+    };
+
+    // Frame 1: mouse click polled via XQueryPointer without ever calling XGrabPointer/XGrabKeyboard.
+    ctrl.driver_mut().unwrap().pointer_state = Some((420, 310, 1));
+    let (_act, ui, soft_cursor) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    assert_eq!(ctrl.driver_mut().unwrap().pointer_grab_calls, 0);
+    assert_eq!(ctrl.driver_mut().unwrap().keyboard_grab_calls, 0);
+    assert!(!ctrl.is_pointer_grabbed());
+    assert!(!ctrl.is_keyboard_grabbed());
+    assert!(soft_cursor);
+    assert_eq!(ui.mouse_x, 420.0);
+    assert_eq!(ui.mouse_y, 310.0);
+    assert!(ui.left_down && ui.left_pressed);
+
+    // Frame 2: passive XQueryKeymap supports keybind capture without keyboard grab.
+    ctrl.set_keybind_capture(true);
+    ctrl.driver_mut().unwrap().set_keymap_evdev(KEY_F12, true);
+    let (act2, _, _) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    assert_eq!(act2.captured_keybind, Some(Keybind::new(0, KEY_F12)));
+    assert_eq!(ctrl.driver_mut().unwrap().keyboard_grab_calls, 0);
 }
 
 // --- Mock OpenGL state machine for testing GlStateGuard and version gate ---
