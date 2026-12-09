@@ -1,4 +1,5 @@
 use crate::input_filter::{self, InterposedEvent};
+use core::ffi::{c_int, c_void};
 use core::ptr;
 use dolphin_hud_core::math::clamp_f32;
 use dolphin_hud_core::{HudConfig, KEY_ESC, Keybind, MOD_ALT, MOD_CTRL, MOD_SHIFT, MOD_SUPER};
@@ -8,10 +9,7 @@ use dolphin_hud_sys::evdev::{
     KEY_RIGHTCTRL, KEY_RIGHTSHIFT, KEY_SPACE, KEY_TAB, KEY_UP, REL_WHEEL, REL_X, REL_Y,
 };
 use dolphin_hud_sys::ffi::x11::{
-    self, ALREADY_GRABBED, BUTTON_PRESS, BUTTON_PRESS_MASK, BUTTON_RELEASE, BUTTON_RELEASE_MASK,
-    BUTTON1_MASK, BUTTON2_MASK, BUTTON3_MASK, CONTROL_MASK, CURRENT_TIME, GRAB_MODE_ASYNC,
-    GRAB_SUCCESS, KEY_PRESS, KEY_PRESS_MASK, KEY_RELEASE, KEY_RELEASE_MASK, MOD1_MASK,
-    MOTION_NOTIFY, POINTER_MOTION_MASK, SHIFT_MASK, X11Api, XC_LEFT_PTR, XEvent,
+    self, BUTTON1_MASK, BUTTON2_MASK, BUTTON3_MASK, NO_EXPOSE, X11Api, XC_LEFT_PTR, XEvent,
     XWindowAttributes,
 };
 use dolphin_hud_sys::os;
@@ -22,6 +20,15 @@ const KEY_RIGHTMETA: u16 = 126;
 /// Minimum interval between synchronous `XQueryKeymap` round-trips when the in-game menu is closed
 /// (~30 Hz), avoiding 60–240 Hz XWayland round-trip stalls inside `vkQueuePresentKHR`.
 const KEYMAP_POLL_INTERVAL_NS: u64 = 33_000_000;
+/// Maximum X11 windows whose cursor is overridden while the menu is open (target + ancestors +
+/// children + cross-process Wine `clip_window`/grab windows).
+const MAX_CURSOR_OVERRIDE_WINDOWS: usize = 32;
+
+/// Non-fatal X11 error handler used only during scoped cross-window cursor override/restore calls
+/// so concurrently destroyed windows or freed game Cursor XIDs can never abort the host process.
+unsafe extern "C" fn ignore_x11_error(_dpy: *mut x11::Display, _err: *mut c_void) -> c_int {
+    0
+}
 
 /// Edge-triggered high-level actions produced by [`InputController::poll_frame`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -34,35 +41,12 @@ pub struct InputActions {
     pub cancelled_capture: bool,
 }
 
-/// Result of attempting an X11 pointer or keyboard grab.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum X11GrabResult {
-    Success,
-    AlreadyGrabbed,
-    Failed,
-}
-
-/// Decoded X11 input event delivered by [`X11Driver`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum X11PolledEvent {
-    KeyPress { evdev_code: u16, mod_mask: u8 },
-    KeyRelease { evdev_code: u16, mod_mask: u8 },
-    ButtonPress { button: u32, x: i32, y: i32 },
-    ButtonRelease { button: u32, x: i32, y: i32 },
-    Motion { x: i32, y: i32 },
-}
-
-/// Abstraction over X11 grab/event calls so [`InputController`] can be driven both by live
-/// `dlopen("libX11.so.6")` and deterministic unit tests.
+/// Abstraction over X11 pointer/keymap polling and native OS cursor visibility so
+/// [`InputController`] can be driven both by live `dlopen("libX11.so.6")` and deterministic tests.
 pub trait X11Driver {
     fn fallback_root_window(&mut self) -> u64;
-    fn grab_pointer(&mut self, window: u64) -> X11GrabResult;
-    fn ungrab_pointer(&mut self);
-    fn grab_keyboard(&mut self, window: u64) -> X11GrabResult;
-    fn ungrab_keyboard(&mut self);
     fn query_pointer(&mut self, window: u64) -> Option<(i32, i32, u8)>;
     fn query_keymap(&mut self, out_bits: &mut [u8; 32]) -> bool;
-    fn poll_events(&mut self, out: &mut [X11PolledEvent]) -> usize;
     fn window_size(&mut self, _window: u64) -> Option<(i32, i32)> {
         None
     }
@@ -70,13 +54,14 @@ pub trait X11Driver {
     fn restore_game_cursor(&mut self, _window: u64) {}
 }
 
-/// Live X11/XWayland driver using lazy `dlopen("libX11.so.6")` (+ optional `libXi.so.6`).
+/// Live X11/XWayland driver using lazy `dlopen("libX11.so.6")` (+ optional `libXcursor.so.1`,
+/// `libXfixes.so.3`, `libXi.so.6`) with zero `DT_NEEDED` dependencies.
 pub struct LiveX11Driver {
     api: X11Api,
     display: *mut x11::Display,
     root: x11::Window,
     arrow_cursor: x11::Cursor,
-    overridden_cursor_windows: [u64; 4],
+    overridden_cursor_windows: [u64; MAX_CURSOR_OVERRIDE_WINDOWS],
     overridden_cursor_count: usize,
 }
 
@@ -94,13 +79,20 @@ impl LiveX11Driver {
         }
         input_filter::register_hud_x11_display(display as usize);
         let root = unsafe { (api.default_root_window)(display) };
-        let arrow_cursor = unsafe { (api.create_font_cursor)(display, XC_LEFT_PTR) };
+        // Prefer the real OS theme cursor (`libXcursor` `"left_ptr"`) with `XC_LEFT_PTR` fallback.
+        let mut arrow_cursor = api
+            .xcursor_library_load_cursor
+            .map(|f| unsafe { f(display, c"left_ptr".as_ptr()) })
+            .unwrap_or(0);
+        if arrow_cursor == 0 {
+            arrow_cursor = unsafe { (api.create_font_cursor)(display, XC_LEFT_PTR) };
+        }
         Some(Self {
             api,
             display,
             root,
             arrow_cursor,
-            overridden_cursor_windows: [0; 4],
+            overridden_cursor_windows: [0; MAX_CURSOR_OVERRIDE_WINDOWS],
             overridden_cursor_count: 0,
         })
     }
@@ -108,6 +100,41 @@ impl LiveX11Driver {
     #[inline]
     pub fn has_xinput2(&self) -> bool {
         self.api.has_xinput2()
+    }
+
+    fn push_override_window(&mut self, w: u64) {
+        if w == 0 || w == self.root || self.overridden_cursor_count >= MAX_CURSOR_OVERRIDE_WINDOWS {
+            return;
+        }
+        for &existing in &self.overridden_cursor_windows[..self.overridden_cursor_count] {
+            if existing == w {
+                return;
+            }
+        }
+        self.overridden_cursor_windows[self.overridden_cursor_count] = w;
+        self.overridden_cursor_count += 1;
+    }
+
+    /// Sends a harmless `NoExpose` event to the active `XGrabPointer` `grab_window`/`confine_to`
+    /// window so Wine's `explorer.exe /desktop` event loop wakes up immediately and executes
+    /// pending `XUngrabPointer` or `XGrabPointer` restoration without waiting for mouse motion.
+    fn wake_grab_owners(&mut self) {
+        let (grab_w, confine_w) = input_filter::active_grab_wake_windows();
+        let mut ev = XEvent::default();
+        ev.type_ = NO_EXPOSE;
+        ev.xkey.display = self.display;
+        if grab_w != 0 && grab_w != self.root {
+            ev.xkey.window = grab_w;
+            unsafe {
+                let _ = (self.api.send_event)(self.display, grab_w, 0, 0, &mut ev);
+            }
+        }
+        if confine_w != 0 && confine_w != grab_w && confine_w != self.root {
+            ev.xkey.window = confine_w;
+            unsafe {
+                let _ = (self.api.send_event)(self.display, confine_w, 0, 0, &mut ev);
+            }
+        }
     }
 }
 
@@ -133,25 +160,6 @@ impl Drop for LiveX11Driver {
 }
 
 #[inline]
-fn x11_state_to_mod_mask(state: u32) -> u8 {
-    let mut m = 0u8;
-    if (state & CONTROL_MASK) != 0 {
-        m |= MOD_CTRL;
-    }
-    if (state & MOD1_MASK) != 0 {
-        m |= MOD_ALT;
-    }
-    if (state & SHIFT_MASK) != 0 {
-        m |= MOD_SHIFT;
-    }
-    // Mod4Mask (Super) = 1 << 6
-    if (state & (1 << 6)) != 0 {
-        m |= MOD_SUPER;
-    }
-    m
-}
-
-#[inline]
 fn x11_buttons_from_state(state: u32) -> u8 {
     let mut mask = 0u8;
     if (state & BUTTON1_MASK) != 0 {
@@ -166,71 +174,9 @@ fn x11_buttons_from_state(state: u32) -> u8 {
     mask
 }
 
-#[inline]
-fn x11_keycode_to_evdev(kc: u32) -> u16 {
-    // Standard Linux Xorg/XWayland evdev keycode mapping: x11_keycode = evdev_code + 8.
-    kc.saturating_sub(8) as u16
-}
-
 impl X11Driver for LiveX11Driver {
     fn fallback_root_window(&mut self) -> u64 {
         self.root
-    }
-
-    fn grab_pointer(&mut self, window: u64) -> X11GrabResult {
-        let mask = (BUTTON_PRESS_MASK | BUTTON_RELEASE_MASK | POINTER_MOTION_MASK) as u32;
-        let rc = unsafe {
-            (self.api.grab_pointer)(
-                self.display,
-                window,
-                0,
-                mask,
-                GRAB_MODE_ASYNC,
-                GRAB_MODE_ASYNC,
-                0,
-                0,
-                CURRENT_TIME,
-            )
-        };
-        unsafe { (self.api.flush)(self.display) };
-        match rc {
-            GRAB_SUCCESS => X11GrabResult::Success,
-            ALREADY_GRABBED => X11GrabResult::AlreadyGrabbed,
-            _ => X11GrabResult::Failed,
-        }
-    }
-
-    fn ungrab_pointer(&mut self) {
-        unsafe {
-            let _ = (self.api.ungrab_pointer)(self.display, CURRENT_TIME);
-            let _ = (self.api.flush)(self.display);
-        }
-    }
-
-    fn grab_keyboard(&mut self, window: u64) -> X11GrabResult {
-        let rc = unsafe {
-            (self.api.grab_keyboard)(
-                self.display,
-                window,
-                0,
-                GRAB_MODE_ASYNC,
-                GRAB_MODE_ASYNC,
-                CURRENT_TIME,
-            )
-        };
-        unsafe { (self.api.flush)(self.display) };
-        match rc {
-            GRAB_SUCCESS => X11GrabResult::Success,
-            ALREADY_GRABBED => X11GrabResult::AlreadyGrabbed,
-            _ => X11GrabResult::Failed,
-        }
-    }
-
-    fn ungrab_keyboard(&mut self) {
-        unsafe {
-            let _ = (self.api.ungrab_keyboard)(self.display, CURRENT_TIME);
-            let _ = (self.api.flush)(self.display);
-        }
     }
 
     fn query_pointer(&mut self, window: u64) -> Option<(i32, i32, u8)> {
@@ -266,65 +212,6 @@ impl X11Driver for LiveX11Driver {
         true
     }
 
-    fn poll_events(&mut self, out: &mut [X11PolledEvent]) -> usize {
-        let mask = KEY_PRESS_MASK
-            | KEY_RELEASE_MASK
-            | BUTTON_PRESS_MASK
-            | BUTTON_RELEASE_MASK
-            | POINTER_MOTION_MASK;
-        let mut count = 0usize;
-        while count < out.len() {
-            let mut ev = XEvent::default();
-            let got = unsafe { (self.api.check_mask_event)(self.display, mask, &mut ev) };
-            if got == 0 {
-                break;
-            }
-            let kind = unsafe { ev.type_ };
-            let decoded = match kind {
-                KEY_PRESS => {
-                    let k = unsafe { ev.xkey };
-                    Some(X11PolledEvent::KeyPress {
-                        evdev_code: x11_keycode_to_evdev(k.keycode),
-                        mod_mask: x11_state_to_mod_mask(k.state),
-                    })
-                }
-                KEY_RELEASE => {
-                    let k = unsafe { ev.xkey };
-                    Some(X11PolledEvent::KeyRelease {
-                        evdev_code: x11_keycode_to_evdev(k.keycode),
-                        mod_mask: x11_state_to_mod_mask(k.state),
-                    })
-                }
-                BUTTON_PRESS => {
-                    let b = unsafe { ev.xbutton };
-                    Some(X11PolledEvent::ButtonPress {
-                        button: b.button,
-                        x: b.x,
-                        y: b.y,
-                    })
-                }
-                BUTTON_RELEASE => {
-                    let b = unsafe { ev.xbutton };
-                    Some(X11PolledEvent::ButtonRelease {
-                        button: b.button,
-                        x: b.x,
-                        y: b.y,
-                    })
-                }
-                MOTION_NOTIFY => {
-                    let m = unsafe { ev.xmotion };
-                    Some(X11PolledEvent::Motion { x: m.x, y: m.y })
-                }
-                _ => None,
-            };
-            if let Some(d) = decoded {
-                out[count] = d;
-                count += 1;
-            }
-        }
-        count
-    }
-
     fn window_size(&mut self, window: u64) -> Option<(i32, i32)> {
         if window == 0 || self.display.is_null() {
             return None;
@@ -339,17 +226,16 @@ impl X11Driver for LiveX11Driver {
     }
 
     fn force_os_cursor_visible(&mut self, window: u64) {
-        if window == 0 || self.display.is_null() || self.arrow_cursor == 0 {
+        if self.display.is_null() || self.arrow_cursor == 0 {
             return;
         }
-        self.overridden_cursor_count = 0;
+        let prev_err = unsafe { (self.api.set_error_handler)(Some(ignore_x11_error)) };
+
+        // 1. Collect `window` + its ancestor chain up to `root`, plus direct children.
         let mut cur = window;
-        while cur != 0 && cur != self.root && self.overridden_cursor_count < self.overridden_cursor_windows.len() {
-            self.overridden_cursor_windows[self.overridden_cursor_count] = cur;
-            self.overridden_cursor_count += 1;
-            unsafe {
-                let _ = (self.api.define_cursor)(self.display, cur, self.arrow_cursor);
-            }
+        let mut hops = 0usize;
+        while cur != 0 && cur != self.root && hops < 8 {
+            self.push_override_window(cur);
             let mut root_ret = 0;
             let mut parent_ret = 0;
             let mut children: *mut x11::Window = ptr::null_mut();
@@ -364,6 +250,13 @@ impl X11Driver for LiveX11Driver {
                     &mut nchildren,
                 )
             };
+            if ok != 0 && !children.is_null() && hops == 0 {
+                let n = (nchildren as usize).min(8);
+                for i in 0..n {
+                    let child = unsafe { *children.add(i) };
+                    self.push_override_window(child);
+                }
+            }
             if !children.is_null() {
                 unsafe {
                     let _ = (self.api.free)(children.cast());
@@ -373,17 +266,78 @@ impl X11Driver for LiveX11Driver {
                 break;
             }
             cur = parent_ret;
+            hops += 1;
         }
+
+        // 2. Collect all cross-process & local tracked grab/cursor windows (Wine `clip_window`,
+        //    `whole_window`, etc. published via `SharedBlockPage` and `FILTER_STATE`).
+        let mut shared_wins = [0u64; MAX_CURSOR_OVERRIDE_WINDOWS];
+        let shared_n = input_filter::collect_cursor_override_windows(&mut shared_wins);
+        for &w in &shared_wins[..shared_n] {
+            self.push_override_window(w);
+        }
+
+        // 3. Safety net: query the exact top-level child of `root` currently under the pointer
+        //    so even a pre-existing Wine `clip_window` mapped before HUD init gets `arrow_cursor`.
+        if self.root != 0 {
+            let mut root_ret = 0;
+            let mut child_ret = 0;
+            let mut rx = 0;
+            let mut ry = 0;
+            let mut wx = 0;
+            let mut wy = 0;
+            let mut mask = 0u32;
+            let ok = unsafe {
+                (self.api.query_pointer)(
+                    self.display,
+                    self.root,
+                    &mut root_ret,
+                    &mut child_ret,
+                    &mut rx,
+                    &mut ry,
+                    &mut wx,
+                    &mut wy,
+                    &mut mask,
+                )
+            };
+            if ok != 0 && child_ret != 0 {
+                self.push_override_window(child_ret);
+            }
+        }
+
+        // 4. Apply the native OS arrow cursor to every collected window and ensure XFixes isn't
+        //    hiding the cursor, then wake grab-owning Wine threads so `XUngrabPointer` runs now.
+        for i in 0..self.overridden_cursor_count {
+            let w = self.overridden_cursor_windows[i];
+            if w != 0 {
+                unsafe {
+                    let _ = (self.api.define_cursor)(self.display, w, self.arrow_cursor);
+                    if let Some(show_cursor) = self.api.xfixes_show_cursor {
+                        show_cursor(self.display, w);
+                    }
+                }
+            }
+        }
+        if self.root != 0
+            && let Some(show_cursor) = self.api.xfixes_show_cursor
+        {
+            unsafe { show_cursor(self.display, self.root) };
+        }
+        self.wake_grab_owners();
+
         unsafe {
-            let _ = (self.api.flush)(self.display);
+            let _ = (self.api.sync)(self.display, 0);
+            let _ = (self.api.set_error_handler)(prev_err);
         }
     }
 
     fn restore_game_cursor(&mut self, _window: u64) {
-        if self.display.is_null() || self.overridden_cursor_count == 0 {
+        if self.display.is_null() {
             self.overridden_cursor_count = 0;
             return;
         }
+        let prev_err = unsafe { (self.api.set_error_handler)(Some(ignore_x11_error)) };
+
         for i in 0..self.overridden_cursor_count {
             let w = self.overridden_cursor_windows[i];
             if w == 0 {
@@ -399,8 +353,11 @@ impl X11Driver for LiveX11Driver {
             }
         }
         self.overridden_cursor_count = 0;
+        self.wake_grab_owners();
+
         unsafe {
-            let _ = (self.api.flush)(self.display);
+            let _ = (self.api.sync)(self.display, 0);
+            let _ = (self.api.set_error_handler)(prev_err);
         }
     }
 }
@@ -474,19 +431,13 @@ fn x11_keymap_mod_mask(bits: &[u8; 32]) -> u8 {
     m
 }
 
-/// In-process input controller combining passive non-grab X11/XWayland pointer+keymap polling
-/// (default, preventing Wine/Proton/KuroSDK focus deadlocks), opt-in X11 grab (`DOLPHIN_HUD_X11_GRAB=1`),
-/// and raw Linux `evdev` fallback for pure Wayland.
+/// In-process input controller driven by the ELF X11/Wayland interposer (`input_filter`),
+/// authoritative X11 `XQueryPointer`/`XQueryKeymap` polling (zero focus-stealing grabs), and raw
+/// Linux `evdev` fallback for pure Wayland without `LD_PRELOAD`.
 pub struct InputController<X: X11Driver = LiveX11Driver> {
     x11: Option<X>,
     target_window: u64,
     evdev: EvdevHub,
-    allow_x11_grab: bool,
-    pointer_grabbed: bool,
-    keyboard_grabbed: bool,
-    pointer_already_grabbed: bool,
-    pending_ungrab: bool,
-    grab_retry_frames: u8,
     mouse_x: f32,
     mouse_y: f32,
     mouse_buttons_mask: u8,
@@ -497,20 +448,15 @@ pub struct InputController<X: X11Driver = LiveX11Driver> {
     prev_keymap: [u8; 32],
     last_keymap_poll_ns: u64,
     cursor_forced_visible: bool,
+    last_cursor_windows_gen: u32,
 }
 
 impl InputController<LiveX11Driver> {
     /// Creates a live controller lazily probing `libX11.so.6` and `/dev/input/event*`.
-    ///
-    /// Uses passive non-grab X11 polling (`XQueryPointer` + `XQueryKeymap`) by default so opening
-    /// the in-game menu never steals X11 focus from Wine/Proton/SDK webviews; set
-    /// `DOLPHIN_HUD_X11_GRAB=1` to opt into active X11 pointer/keyboard grabs.
     pub fn init_live() -> Self {
         let x11 = LiveX11Driver::try_open();
         let evdev = EvdevHub::scan_open();
-        let mut ctrl = Self::with_backends(x11, evdev);
-        ctrl.allow_x11_grab = matches!(os::get_env(b"DOLPHIN_HUD_X11_GRAB"), Some(b"1"));
-        ctrl
+        Self::with_backends(x11, evdev)
     }
 }
 
@@ -521,12 +467,6 @@ impl<X: X11Driver> InputController<X> {
             x11,
             target_window: 0,
             evdev,
-            allow_x11_grab: false,
-            pointer_grabbed: false,
-            keyboard_grabbed: false,
-            pointer_already_grabbed: false,
-            pending_ungrab: false,
-            grab_retry_frames: 0,
             mouse_x: 120.0,
             mouse_y: 120.0,
             mouse_buttons_mask: 0,
@@ -537,22 +477,8 @@ impl<X: X11Driver> InputController<X> {
             prev_keymap: [0u8; 32],
             last_keymap_poll_ns: 0,
             cursor_forced_visible: false,
+            last_cursor_windows_gen: 0,
         }
-    }
-
-    /// Enables or disables active X11 server-side `XGrabPointer`/`XGrabKeyboard` when the menu is
-    /// open. Disabled by default to avoid Wine/Proton/XWayland focus-steal deadlocks.
-    #[inline]
-    pub fn set_x11_grab_enabled(&mut self, enabled: bool) {
-        self.allow_x11_grab = enabled;
-        if !enabled {
-            self.release_grabs();
-        }
-    }
-
-    #[inline]
-    pub const fn is_x11_grab_enabled(&self) -> bool {
-        self.allow_x11_grab
     }
 
     /// Returns `true` when the ELF X11/Wayland interposer (`LD_PRELOAD`) has intercepted game
@@ -564,17 +490,13 @@ impl<X: X11Driver> InputController<X> {
 
     /// Synchronizes the ELF input interposer blocking policy with `gui_open`, snapshotting
     /// currently held X11 keys/buttons and cursor position on open for owed-release symmetry,
-    /// and forcing the native OS arrow cursor visible while the menu is open (OptiScaler parity).
+    /// and forcing the native OS arrow cursor visible across all game & Wine `clip_window`s.
     pub fn sync_blocking_state(&mut self, gui_open: bool) {
         if gui_open {
             let mut km = [0u8; 32];
             let mut has_km = false;
             let mut cursor_snap = None;
-            let win = if self.x11.is_some() {
-                self.resolve_grab_window().unwrap_or(0)
-            } else {
-                0
-            };
+            let win = self.resolve_target_window().unwrap_or(0);
             if let Some(drv) = self.x11.as_mut() {
                 has_km = drv.query_keymap(&mut km);
                 if win != 0
@@ -584,12 +506,10 @@ impl<X: X11Driver> InputController<X> {
                 }
             }
             input_filter::set_menu_blocking(true, has_km.then_some(&km), cursor_snap);
-            if !self.cursor_forced_visible
-                && win != 0
-                && let Some(drv) = self.x11.as_mut()
-            {
+            if let Some(drv) = self.x11.as_mut() {
                 drv.force_os_cursor_visible(win);
                 self.cursor_forced_visible = true;
+                self.last_cursor_windows_gen = input_filter::cursor_windows_generation();
             }
         } else {
             input_filter::set_menu_blocking(false, None, None);
@@ -608,11 +528,16 @@ impl<X: X11Driver> InputController<X> {
         self.target_window = window;
     }
 
-    /// Clears `target_window` (and releases any active grabs) if `window` matches the destroyed
-    /// X11 surface so future `XQueryPointer`/`XGrabPointer` calls never target a stale Window ID.
+    /// Clears `target_window` if `window` matches the destroyed X11 surface so future
+    /// `XQueryPointer` / cursor calls never target a stale Window ID.
     pub fn clear_target_window_if_matches(&mut self, window: u64) {
         if window != 0 && self.target_window == window {
-            self.release_grabs();
+            if self.cursor_forced_visible {
+                if let Some(drv) = self.x11.as_mut() {
+                    drv.restore_game_cursor(window);
+                }
+                self.cursor_forced_visible = false;
+            }
             self.target_window = 0;
         }
     }
@@ -622,36 +547,12 @@ impl<X: X11Driver> InputController<X> {
         self.capturing_keybind = active;
     }
 
-    /// Returns `true` when the menu closed while a mouse button was still held and ungrab is
-    /// deferred until all mouse buttons are released (Review Focus #3).
-    #[inline]
-    pub const fn is_pending_ungrab(&self) -> bool {
-        self.pending_ungrab
-    }
-
-    #[inline]
-    pub const fn is_pointer_grabbed(&self) -> bool {
-        self.pointer_grabbed
-    }
-
-    #[inline]
-    pub const fn is_keyboard_grabbed(&self) -> bool {
-        self.keyboard_grabbed
-    }
-
-    /// Returns `true` when `XGrabPointer` returned `AlreadyGrabbed` and the controller fell back
-    /// to keyboard navigation.
-    #[inline]
-    pub const fn is_keyboard_fallback_active(&self) -> bool {
-        self.pointer_already_grabbed
-    }
-
     #[inline]
     pub fn driver_mut(&mut self) -> Option<&mut X> {
         self.x11.as_mut()
     }
 
-    fn resolve_grab_window(&mut self) -> Option<u64> {
+    fn resolve_target_window(&mut self) -> Option<u64> {
         let drv = self.x11.as_mut()?;
         if self.target_window != 0 {
             Some(self.target_window)
@@ -659,88 +560,6 @@ impl<X: X11Driver> InputController<X> {
             let root = drv.fallback_root_window();
             (root != 0).then_some(root)
         }
-    }
-
-    fn sync_grab_state(&mut self, gui_open: bool) {
-        if !self.allow_x11_grab {
-            if self.pointer_grabbed || self.keyboard_grabbed {
-                self.release_grabs();
-            }
-            return;
-        }
-        if gui_open {
-            self.pending_ungrab = false;
-            let Some(win) = self.resolve_grab_window() else {
-                return;
-            };
-            let need_ptr = !self.pointer_grabbed;
-            let need_kbd = !self.keyboard_grabbed;
-            if !need_ptr && !need_kbd {
-                return;
-            }
-            if self.grab_retry_frames > 0 {
-                self.grab_retry_frames -= 1;
-                return;
-            }
-            if let Some(drv) = self.x11.as_mut() {
-                if need_ptr {
-                    match drv.grab_pointer(win) {
-                        X11GrabResult::Success => {
-                            self.pointer_grabbed = true;
-                            self.pointer_already_grabbed = false;
-                        }
-                        X11GrabResult::AlreadyGrabbed => {
-                            self.pointer_grabbed = false;
-                            self.pointer_already_grabbed = true;
-                            self.grab_retry_frames = 15;
-                        }
-                        X11GrabResult::Failed => {
-                            self.pointer_grabbed = false;
-                            self.grab_retry_frames = 15;
-                        }
-                    }
-                }
-                if need_kbd {
-                    match drv.grab_keyboard(win) {
-                        X11GrabResult::Success => {
-                            self.keyboard_grabbed = true;
-                        }
-                        X11GrabResult::AlreadyGrabbed | X11GrabResult::Failed => {
-                            self.keyboard_grabbed = false;
-                            self.grab_retry_frames = 15;
-                        }
-                    }
-                }
-            }
-        } else if self.pointer_grabbed || self.keyboard_grabbed {
-            if self.mouse_buttons_mask != 0 {
-                // Review Focus #3: keep grab active until all mouse buttons are released so the
-                // mouse click/release never leaks into the game.
-                self.pending_ungrab = true;
-            } else {
-                self.release_grabs();
-            }
-        } else {
-            self.pending_ungrab = false;
-            self.pointer_already_grabbed = false;
-            self.grab_retry_frames = 0;
-        }
-    }
-
-    fn release_grabs(&mut self) {
-        if let Some(drv) = self.x11.as_mut() {
-            if self.pointer_grabbed {
-                drv.ungrab_pointer();
-            }
-            if self.keyboard_grabbed {
-                drv.ungrab_keyboard();
-            }
-        }
-        self.pointer_grabbed = false;
-        self.keyboard_grabbed = false;
-        self.pointer_already_grabbed = false;
-        self.pending_ungrab = false;
-        self.grab_retry_frames = 0;
     }
 
     fn handle_key_press(
@@ -787,7 +606,7 @@ impl<X: X11Driver> InputController<X> {
         }
     }
 
-    /// Polls X11 and/or `evdev` input for one frame using the live monotonic clock.
+    /// Polls X11/interposer/evdev input for one frame using the live monotonic clock.
     pub fn poll_frame(
         &mut self,
         cfg: &mut HudConfig,
@@ -796,8 +615,9 @@ impl<X: X11Driver> InputController<X> {
         self.poll_frame_at(cfg, viewport, os::monotonic_ns())
     }
 
-    /// Polls X11 and/or `evdev` input for one frame at monotonic timestamp `now_ns`, manages
-    /// grab/pending-ungrab state, and returns `(InputActions, UiInputFrame)`.
+    /// Polls X11/interposer/evdev input for one frame at monotonic timestamp `now_ns`, keeps
+    /// cross-process blocking & native OS cursor overrides synchronized, and returns
+    /// `(InputActions, UiInputFrame)`.
     pub fn poll_frame_at(
         &mut self,
         cfg: &mut HudConfig,
@@ -886,9 +706,7 @@ impl<X: X11Driver> InputController<X> {
             }
         }
 
-        // 1. Poll X11 events & pointer/keymap if an X11 driver is present.
-        let mut x11_events = [X11PolledEvent::Motion { x: 0, y: 0 }; 32];
-        let mut x11_count = 0usize;
+        // 1. Poll authoritative X11 pointer coordinates & keymap if an X11 driver is present.
         let mut x11_polled_ptr = None;
         let mut x11_win_size = None;
         let mut x11_keymap = [0u8; 32];
@@ -899,10 +717,9 @@ impl<X: X11Driver> InputController<X> {
             || now_ns.saturating_sub(self.last_keymap_poll_ns) >= KEYMAP_POLL_INTERVAL_NS;
 
         if self.x11.is_some() {
-            let win = self.resolve_grab_window().unwrap_or(0);
+            let win = self.resolve_target_window().unwrap_or(0);
             if let Some(drv) = self.x11.as_mut() {
-                x11_count = drv.poll_events(&mut x11_events);
-                if win != 0 && (cfg.gui_open || self.pending_ungrab) {
+                if win != 0 && cfg.gui_open {
                     x11_polled_ptr = drv.query_pointer(win);
                     x11_win_size = drv.window_size(win);
                 }
@@ -910,51 +727,15 @@ impl<X: X11Driver> InputController<X> {
                     has_keymap = drv.query_keymap(&mut x11_keymap);
                     self.last_keymap_poll_ns = now_ns;
                 }
-            }
-        }
-
-        for &ev in &x11_events[..x11_count] {
-            match ev {
-                X11PolledEvent::KeyPress {
-                    evdev_code,
-                    mod_mask,
-                } => {
-                    self.mod_mask = mod_mask;
-                    self.handle_key_press(cfg, evdev_code, mod_mask, &mut actions, &mut ui.nav_key);
-                }
-                X11PolledEvent::KeyRelease {
-                    evdev_code,
-                    mod_mask,
-                } => {
-                    self.mod_mask = mod_mask;
-                    let bit = modifier_bit_for_evdev(evdev_code);
-                    self.mod_mask &= !bit;
-                }
-                X11PolledEvent::ButtonPress { button, x, y } => {
-                    self.mouse_x = clamp_f32(x as f32, 0.0, viewport[0].max(1.0));
-                    self.mouse_y = clamp_f32(y as f32, 0.0, viewport[1].max(1.0));
-                    match button {
-                        1 => self.mouse_buttons_mask |= 1 << 0,
-                        3 => self.mouse_buttons_mask |= 1 << 1,
-                        2 => self.mouse_buttons_mask |= 1 << 2,
-                        4 => ui.scroll_y += 1.0,
-                        5 => ui.scroll_y -= 1.0,
-                        _ => {}
+                // If a peer process (e.g. Wine `explorer.exe`) mapped or updated a `clip_window`
+                // while the menu is open, immediately re-apply the native OS arrow cursor to it.
+                if cfg.gui_open {
+                    let cur_gen = input_filter::cursor_windows_generation();
+                    if !self.cursor_forced_visible || cur_gen != self.last_cursor_windows_gen {
+                        drv.force_os_cursor_visible(win);
+                        self.cursor_forced_visible = true;
+                        self.last_cursor_windows_gen = cur_gen;
                     }
-                }
-                X11PolledEvent::ButtonRelease { button, x, y } => {
-                    self.mouse_x = clamp_f32(x as f32, 0.0, viewport[0].max(1.0));
-                    self.mouse_y = clamp_f32(y as f32, 0.0, viewport[1].max(1.0));
-                    match button {
-                        1 => self.mouse_buttons_mask &= !(1 << 0),
-                        3 => self.mouse_buttons_mask &= !(1 << 1),
-                        2 => self.mouse_buttons_mask &= !(1 << 2),
-                        _ => {}
-                    }
-                }
-                X11PolledEvent::Motion { x, y } => {
-                    self.mouse_x = clamp_f32(x as f32, 0.0, viewport[0].max(1.0));
-                    self.mouse_y = clamp_f32(y as f32, 0.0, viewport[1].max(1.0));
                 }
             }
         }
@@ -973,30 +754,14 @@ impl<X: X11Driver> InputController<X> {
             };
             self.mouse_x = clamp_f32(sx, 0.0, viewport[0].max(1.0));
             self.mouse_y = clamp_f32(sy, 0.0, viewport[1].max(1.0));
-            // Only overwrite button state from query_pointer when no explicit button event
-            // (from interposed X11 or grabbed queue) already updated it this frame.
-            let had_btn_event = had_interposed_btn
-                || x11_events[..x11_count].iter().any(|e| {
-                    matches!(
-                        e,
-                        X11PolledEvent::ButtonPress { .. } | X11PolledEvent::ButtonRelease { .. }
-                    )
-                });
-            if !had_btn_event {
+            if !had_interposed_btn {
                 self.mouse_buttons_mask = btn_mask;
             }
         }
 
-        // X11 keymap polling detects global hotkeys even when menu is closed & not grabbed,
-        // and drives keyboard navigation fallback when pointer/keyboard grab is denied.
-        let had_key_event = had_interposed_key
-            || x11_events[..x11_count].iter().any(|e| {
-                matches!(
-                    e,
-                    X11PolledEvent::KeyPress { .. } | X11PolledEvent::KeyRelease { .. }
-                )
-            });
-        if has_keymap && !had_key_event {
+        // X11 keymap polling detects global hotkeys when menu is closed and drives keyboard
+        // navigation / keybind capture cleanly without ever grabbing the keyboard.
+        if has_keymap && !had_interposed_key {
             let km_mods = x11_keymap_mod_mask(&x11_keymap);
             if self.capturing_keybind {
                 for code in 1u16..=247u16 {
@@ -1051,8 +816,8 @@ impl<X: X11Driver> InputController<X> {
             self.prev_keymap = x11_keymap;
         }
 
-        // 2. Poll raw Linux evdev (used on pure Wayland or when X11 is absent/ungrabbed).
-        if self.x11.is_none() || self.pointer_already_grabbed {
+        // 2. Poll raw Linux evdev fallback (pure Wayland when X11 is absent).
+        if self.x11.is_none() {
             let mut ev_buf = [EvdevEvent::default(); 32];
             let n = self.evdev.poll_events(&mut ev_buf);
             for &ev in &ev_buf[..n] {
@@ -1120,9 +885,7 @@ impl<X: X11Driver> InputController<X> {
             }
         }
 
-        // 3. Synchronize X11 grab / deferred pending-ungrab state with `cfg.gui_open`, and keep the
-        // cross-process shared blocking heartbeat fresh for Wine helper processes (`explorer.exe`).
-        self.sync_grab_state(cfg.gui_open);
+        // 3. Keep the cross-process shared blocking heartbeat fresh for Wine helper processes.
         if cfg.gui_open {
             input_filter::refresh_shared_blocking_heartbeat(now_ns);
         }
@@ -1149,7 +912,6 @@ impl<X: X11Driver> Drop for InputController<X> {
             }
             self.cursor_forced_visible = false;
         }
-        self.release_grabs();
     }
 }
 

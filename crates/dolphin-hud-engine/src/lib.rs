@@ -6,9 +6,7 @@ pub mod opengl;
 pub mod runtime;
 pub mod vulkan;
 
-pub use input::{
-    InputActions, InputController, LiveX11Driver, X11Driver, X11GrabResult, X11PolledEvent,
-};
+pub use input::{InputActions, InputController, LiveX11Driver, X11Driver};
 pub use input_filter::wl_hooks::{hook_wl_proxy_add_listener, hook_wl_proxy_destroy};
 pub use input_filter::x11_hooks::{
     hook_x_check_if_event, hook_x_check_mask_event, hook_x_check_typed_window_event,

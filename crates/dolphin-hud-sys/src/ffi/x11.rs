@@ -254,35 +254,16 @@ pub struct XWindowAttributes {
     pub screen: *mut c_void,
 }
 
-/// Lazy `dlopen("libX11.so.6")` (+ optional `libXi.so.6`) wrapper for X11/XWayland menu input
-/// and pointer/keyboard grabs.
+/// Lazy `dlopen("libX11.so.6")` (+ optional `libXi.so.6`, `libXcursor.so.1`, `libXfixes.so.3`)
+/// wrapper for X11/XWayland pointer/keymap polling and native OS cursor visibility.
 pub struct X11Api {
     _xi_lib: Option<DynLib>,
+    _xcursor_lib: Option<DynLib>,
+    _xfixes_lib: Option<DynLib>,
     _lib: DynLib,
     pub open_display: unsafe extern "C" fn(display_name: *const c_char) -> *mut Display,
     pub close_display: unsafe extern "C" fn(display: *mut Display) -> c_int,
     pub default_root_window: unsafe extern "C" fn(display: *mut Display) -> Window,
-    pub grab_pointer: unsafe extern "C" fn(
-        display: *mut Display,
-        grab_window: Window,
-        owner_events: Bool,
-        event_mask: c_uint,
-        pointer_mode: c_int,
-        keyboard_mode: c_int,
-        confine_to: Window,
-        cursor: Cursor,
-        time: Time,
-    ) -> c_int,
-    pub ungrab_pointer: unsafe extern "C" fn(display: *mut Display, time: Time) -> c_int,
-    pub grab_keyboard: unsafe extern "C" fn(
-        display: *mut Display,
-        grab_window: Window,
-        owner_events: Bool,
-        pointer_mode: c_int,
-        keyboard_mode: c_int,
-        time: Time,
-    ) -> c_int,
-    pub ungrab_keyboard: unsafe extern "C" fn(display: *mut Display, time: Time) -> c_int,
     pub query_pointer: unsafe extern "C" fn(
         display: *mut Display,
         w: Window,
@@ -295,27 +276,13 @@ pub struct X11Api {
         mask_return: *mut c_uint,
     ) -> Bool,
     pub query_keymap: unsafe extern "C" fn(display: *mut Display, keys_return: *mut u8) -> c_int,
-    pub pending: unsafe extern "C" fn(display: *mut Display) -> c_int,
-    pub next_event: unsafe extern "C" fn(display: *mut Display, event_return: *mut XEvent) -> c_int,
-    pub check_mask_event: unsafe extern "C" fn(
-        display: *mut Display,
-        event_mask: c_long,
-        event_return: *mut XEvent,
-    ) -> Bool,
     pub flush: unsafe extern "C" fn(display: *mut Display) -> c_int,
     pub sync: unsafe extern "C" fn(display: *mut Display, discard: Bool) -> c_int,
-    pub get_input_focus: unsafe extern "C" fn(
-        display: *mut Display,
-        focus_return: *mut Window,
-        revert_to_return: *mut c_int,
-    ) -> c_int,
     pub get_window_attributes: unsafe extern "C" fn(
         display: *mut Display,
         w: Window,
         attrs: *mut XWindowAttributes,
     ) -> Status,
-    pub keysym_to_keycode:
-        unsafe extern "C" fn(display: *mut Display, keysym: KeySym) -> KeyCode,
     pub create_font_cursor: unsafe extern "C" fn(display: *mut Display, shape: c_uint) -> Cursor,
     pub free_cursor: unsafe extern "C" fn(display: *mut Display, cursor: Cursor) -> c_int,
     pub define_cursor:
@@ -329,6 +296,16 @@ pub struct X11Api {
         children_return: *mut *mut Window,
         nchildren_return: *mut c_uint,
     ) -> Status,
+    pub send_event: unsafe extern "C" fn(
+        display: *mut Display,
+        w: Window,
+        propagate: Bool,
+        event_mask: c_long,
+        event_send: *mut XEvent,
+    ) -> Status,
+    pub set_error_handler: unsafe extern "C" fn(
+        handler: Option<unsafe extern "C" fn(*mut Display, *mut c_void) -> c_int>,
+    ) -> Option<unsafe extern "C" fn(*mut Display, *mut c_void) -> c_int>,
     pub free: unsafe extern "C" fn(data: *mut c_void) -> c_int,
     pub xi_query_version: Option<
         unsafe extern "C" fn(
@@ -337,10 +314,14 @@ pub struct X11Api {
             minor: *mut c_int,
         ) -> Status,
     >,
+    pub xcursor_library_load_cursor:
+        Option<unsafe extern "C" fn(display: *mut Display, file: *const c_char) -> Cursor>,
+    pub xfixes_show_cursor: Option<unsafe extern "C" fn(display: *mut Display, w: Window)>,
 }
 
 impl X11Api {
-    /// Lazily opens `libX11.so.6` (and optionally `libXi.so.6`) without adding `DT_NEEDED`.
+    /// Lazily opens `libX11.so.6` (and optional `libXi`/`libXcursor`/`libXfixes`) without adding
+    /// `DT_NEEDED`.
     ///
     /// # Safety
     /// Dynamically loads Xlib shared objects into the process.
@@ -350,34 +331,39 @@ impl X11Api {
         let xi_query_version = xi_lib
             .as_ref()
             .and_then(|xi| unsafe { xi.symbol(c"XIQueryVersion") });
+        let xcursor_lib = unsafe { DynLib::open(c"libXcursor.so.1") };
+        let xcursor_library_load_cursor = xcursor_lib
+            .as_ref()
+            .and_then(|xc| unsafe { xc.symbol(c"XcursorLibraryLoadCursor") });
+        let xfixes_lib = unsafe { DynLib::open(c"libXfixes.so.3") };
+        let xfixes_show_cursor = xfixes_lib
+            .as_ref()
+            .and_then(|xf| unsafe { xf.symbol(c"XFixesShowCursor") });
 
         unsafe {
             Some(Self {
                 open_display: lib.symbol(c"XOpenDisplay")?,
                 close_display: lib.symbol(c"XCloseDisplay")?,
                 default_root_window: lib.symbol(c"XDefaultRootWindow")?,
-                grab_pointer: lib.symbol(c"XGrabPointer")?,
-                ungrab_pointer: lib.symbol(c"XUngrabPointer")?,
-                grab_keyboard: lib.symbol(c"XGrabKeyboard")?,
-                ungrab_keyboard: lib.symbol(c"XUngrabKeyboard")?,
                 query_pointer: lib.symbol(c"XQueryPointer")?,
                 query_keymap: lib.symbol(c"XQueryKeymap")?,
-                pending: lib.symbol(c"XPending")?,
-                next_event: lib.symbol(c"XNextEvent")?,
-                check_mask_event: lib.symbol(c"XCheckMaskEvent")?,
                 flush: lib.symbol(c"XFlush")?,
                 sync: lib.symbol(c"XSync")?,
-                get_input_focus: lib.symbol(c"XGetInputFocus")?,
                 get_window_attributes: lib.symbol(c"XGetWindowAttributes")?,
-                keysym_to_keycode: lib.symbol(c"XKeysymToKeycode")?,
                 create_font_cursor: lib.symbol(c"XCreateFontCursor")?,
                 free_cursor: lib.symbol(c"XFreeCursor")?,
                 define_cursor: lib.symbol(c"XDefineCursor")?,
                 undefine_cursor: lib.symbol(c"XUndefineCursor")?,
                 query_tree: lib.symbol(c"XQueryTree")?,
+                send_event: lib.symbol(c"XSendEvent")?,
+                set_error_handler: lib.symbol(c"XSetErrorHandler")?,
                 free: lib.symbol(c"XFree")?,
                 xi_query_version,
+                xcursor_library_load_cursor,
+                xfixes_show_cursor,
                 _xi_lib: xi_lib,
+                _xcursor_lib: xcursor_lib,
+                _xfixes_lib: xfixes_lib,
                 _lib: lib,
             })
         }

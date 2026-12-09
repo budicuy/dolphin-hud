@@ -37,7 +37,7 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
     dolphin_hud_sys::os::abort()
 }
 
-/// Export 1/8: Vulkan loader implicit layer interface negotiation.
+/// Export 1/24: Vulkan loader implicit layer interface negotiation.
 ///
 /// # Safety
 /// Called by the Vulkan loader with a valid `VkNegotiateLayerInterface` pointer.
@@ -48,7 +48,7 @@ pub unsafe extern "system" fn vkNegotiateLoaderLayerInterfaceVersion(
     unsafe { negotiate_loader_layer_interface_version(p_version_struct) }
 }
 
-/// Export 2/8: Vulkan instance entrypoint resolver.
+/// Export 2/24: Vulkan instance entrypoint resolver.
 ///
 /// # Safety
 /// Called by the Vulkan loader/application with a valid NUL-terminated function name.
@@ -60,7 +60,7 @@ pub unsafe extern "system" fn vkGetInstanceProcAddr(
     unsafe { lookup_instance_proc(instance, p_name) }
 }
 
-/// Export 3/8: Vulkan device entrypoint resolver.
+/// Export 3/24: Vulkan device entrypoint resolver.
 ///
 /// # Safety
 /// Called by the Vulkan loader/application with a valid NUL-terminated function name.
@@ -72,7 +72,7 @@ pub unsafe extern "system" fn vkGetDeviceProcAddr(
     unsafe { lookup_device_proc(device, p_name) }
 }
 
-/// Export 4/8: GLX swap buffers hook.
+/// Export 4/24: GLX swap buffers hook.
 ///
 /// # Safety
 /// Called by OpenGL applications via `LD_PRELOAD` with valid X11/GLX handles.
@@ -81,7 +81,7 @@ pub unsafe extern "C" fn glXSwapBuffers(dpy: *mut c_void, drawable: *mut c_void)
     unsafe { hook_glx_swap_buffers(dpy, drawable) }
 }
 
-/// Export 5/8: GLX entrypoint resolver hook.
+/// Export 5/24: GLX entrypoint resolver hook.
 ///
 /// # Safety
 /// `name` must be a valid NUL-terminated C string.
@@ -90,7 +90,7 @@ pub unsafe extern "C" fn glXGetProcAddress(name: *const u8) -> *const c_void {
     unsafe { hook_glx_get_proc_address(name, false) }
 }
 
-/// Export 6/8: GLX ARB entrypoint resolver hook.
+/// Export 6/24: GLX ARB entrypoint resolver hook.
 ///
 /// # Safety
 /// `name` must be a valid NUL-terminated C string.
@@ -99,7 +99,7 @@ pub unsafe extern "C" fn glXGetProcAddressARB(name: *const u8) -> *const c_void 
     unsafe { hook_glx_get_proc_address(name, true) }
 }
 
-/// Export 7/8: EGL swap buffers hook.
+/// Export 7/24: EGL swap buffers hook.
 ///
 /// # Safety
 /// Called by EGL/OpenGL applications via `LD_PRELOAD` with valid EGL handles.
@@ -108,7 +108,7 @@ pub unsafe extern "C" fn eglSwapBuffers(dpy: *mut c_void, surface: *mut c_void) 
     unsafe { hook_egl_swap_buffers(dpy, surface) }
 }
 
-/// Export 8/22: EGL entrypoint resolver hook.
+/// Export 8/24: EGL entrypoint resolver hook.
 ///
 /// # Safety
 /// `name` must be a valid NUL-terminated C string.
@@ -117,7 +117,7 @@ pub unsafe extern "C" fn eglGetProcAddress(name: *const c_char) -> *const c_void
     unsafe { hook_egl_get_proc_address(name) }
 }
 
-/// Export 9/22: X11 `XCheckIfEvent` input interposer (primary Wine `winex11.so` loop).
+/// Export 9/24: X11 `XCheckIfEvent` input interposer (primary Wine `winex11.so` loop).
 ///
 /// # Safety
 /// Called by Xlib applications via `LD_PRELOAD` with valid X11 pointers.
@@ -131,7 +131,7 @@ pub unsafe extern "C" fn XCheckIfEvent(
     unsafe { hook_x_check_if_event(dpy, event_return, predicate, arg) }
 }
 
-/// Export 10/22: X11 `XNextEvent` input interposer.
+/// Export 10/24: X11 `XNextEvent` input interposer.
 ///
 /// # Safety
 /// Called by Xlib applications via `LD_PRELOAD` with valid X11 pointers.
@@ -140,7 +140,7 @@ pub unsafe extern "C" fn XNextEvent(dpy: *mut Display, event_return: *mut XEvent
     unsafe { hook_x_next_event(dpy, event_return) }
 }
 
-/// Export 11/22: X11 `XPeekEvent` input interposer.
+/// Export 11/24: X11 `XPeekEvent` input interposer.
 ///
 /// # Safety
 /// Called by Xlib applications via `LD_PRELOAD` with valid X11 pointers.
@@ -149,7 +149,7 @@ pub unsafe extern "C" fn XPeekEvent(dpy: *mut Display, event_return: *mut XEvent
     unsafe { hook_x_peek_event(dpy, event_return) }
 }
 
-/// Export 12/22: X11 `XCheckMaskEvent` input interposer.
+/// Export 12/24: X11 `XCheckMaskEvent` input interposer.
 ///
 /// # Safety
 /// Called by Xlib applications via `LD_PRELOAD` with valid X11 pointers.
@@ -162,7 +162,7 @@ pub unsafe extern "C" fn XCheckMaskEvent(
     unsafe { hook_x_check_mask_event(dpy, event_mask, event_return) }
 }
 
-/// Export 13/22: X11 `XCheckWindowEvent` input interposer.
+/// Export 13/24: X11 `XCheckWindowEvent` input interposer.
 ///
 /// # Safety
 /// Called by Xlib applications via `LD_PRELOAD` with valid X11 pointers.
@@ -176,7 +176,7 @@ pub unsafe extern "C" fn XCheckWindowEvent(
     unsafe { hook_x_check_window_event(dpy, w, event_mask, event_return) }
 }
 
-/// Export 14/22: X11 `XCheckTypedWindowEvent` input interposer.
+/// Export 14/24: X11 `XCheckTypedWindowEvent` input interposer.
 ///
 /// # Safety
 /// Called by Xlib applications via `LD_PRELOAD` with valid X11 pointers.
@@ -190,7 +190,7 @@ pub unsafe extern "C" fn XCheckTypedWindowEvent(
     unsafe { hook_x_check_typed_window_event(dpy, w, event_type, event_return) }
 }
 
-/// Export 15/22: X11 `XWindowEvent` input interposer.
+/// Export 15/24: X11 `XWindowEvent` input interposer.
 ///
 /// # Safety
 /// Called by Xlib applications via `LD_PRELOAD` with valid X11 pointers.
@@ -204,7 +204,7 @@ pub unsafe extern "C" fn XWindowEvent(
     unsafe { hook_x_window_event(dpy, w, event_mask, event_return) }
 }
 
-/// Export 16/22: X11 `XQueryPointer` input interposer.
+/// Export 16/24: X11 `XQueryPointer` input interposer.
 ///
 /// # Safety
 /// Called by Xlib applications via `LD_PRELOAD` with valid X11 pointers.
@@ -236,7 +236,7 @@ pub unsafe extern "C" fn XQueryPointer(
     }
 }
 
-/// Export 17/22: X11 `XQueryKeymap` input interposer.
+/// Export 17/24: X11 `XQueryKeymap` input interposer.
 ///
 /// # Safety
 /// Called by Xlib applications via `LD_PRELOAD` with a valid 32-byte keymap buffer.
@@ -245,7 +245,7 @@ pub unsafe extern "C" fn XQueryKeymap(dpy: *mut Display, keys_return: *mut c_cha
     unsafe { hook_x_query_keymap(dpy, keys_return) }
 }
 
-/// Export 18/22: X11 `XWarpPointer` input interposer.
+/// Export 18/24: X11 `XWarpPointer` input interposer.
 ///
 /// # Safety
 /// Called by Xlib applications via `LD_PRELOAD` with valid X11 handles.
@@ -269,7 +269,7 @@ pub unsafe extern "C" fn XWarpPointer(
     }
 }
 
-/// Export 19/22: X11 `XGrabPointer` input interposer.
+/// Export 19/24: X11 `XGrabPointer` input interposer.
 ///
 /// # Safety
 /// Called by Xlib applications via `LD_PRELOAD` with valid X11 handles.
@@ -342,7 +342,7 @@ pub unsafe extern "C" fn wl_proxy_add_listener(
     unsafe { hook_wl_proxy_add_listener(proxy, implementation, data) }
 }
 
-/// Export 22/22: Wayland `wl_proxy_destroy` slot cleanup interposer.
+/// Export 24/24: Wayland `wl_proxy_destroy` slot cleanup interposer.
 ///
 /// # Safety
 /// Called by Wayland clients via `LD_PRELOAD` with a valid `wl_proxy` pointer.

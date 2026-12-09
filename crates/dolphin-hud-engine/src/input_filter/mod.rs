@@ -672,28 +672,192 @@ static PENDING_GRAB_OPS: AtomicBool = AtomicBool::new(false);
 static BLOCK_GENERATION: AtomicU32 = AtomicU32::new(0);
 
 // ============================================================================
-// Cross-process 64-byte shared atomic block page (Wine explorer.exe /desktop sync)
+// Cross-process shared atomic block & cursor-window page (Wine explorer.exe sync)
 // ============================================================================
 
 const SHM_BLOCK_MAGIC: u32 = 0x4448_4942; // "DHIB"
-const SHM_BLOCK_VERSION: u32 = 1;
+const SHM_BLOCK_VERSION: u32 = 2;
+/// Maximum cross-process tracked X11 windows whose cursor was modified by the game/Wine.
+pub const MAX_SHARED_CURSOR_WINDOWS: usize = 16;
 /// If the owner process crashes while menu is open, peers automatically expire the lock after 3 s.
 const SHM_HEARTBEAT_STALE_NS: u64 = 3_000_000_000;
 const SHM_HEARTBEAT_REFRESH_NS: u64 = 500_000_000;
 
-/// 64-byte cache-line-aligned shared atomic header mapped at `$XDG_RUNTIME_DIR/dolphin_hud_block.shm`
-/// (fallback `/dev/shm/dolphin_hud_block_<uid>`), so Wine helper processes (`explorer.exe /desktop`)
-/// that also preload `libdolphin_hud.so` observe `F12` menu blocking within <100 ns.
+/// One cross-process tracked X11 window cursor slot in [`SharedBlockPage`].
+#[repr(C)]
+pub struct SharedCursorWindowSlot {
+    pub window: AtomicU64,
+    pub game_cursor: AtomicU64,
+    pub deferred_cursor: AtomicU64,
+    pub has_deferred: AtomicU32,
+    pub _pad: AtomicU32,
+}
+
+impl SharedCursorWindowSlot {
+    pub const fn empty() -> Self {
+        Self {
+            window: AtomicU64::new(0),
+            game_cursor: AtomicU64::new(0),
+            deferred_cursor: AtomicU64::new(0),
+            has_deferred: AtomicU32::new(0),
+            _pad: AtomicU32::new(0),
+        }
+    }
+}
+
+/// Shared atomic header + cross-process cursor/clip-window table mapped at
+/// `$XDG_RUNTIME_DIR/dolphin_hud_block.shm` (fallback `/dev/shm/dolphin_hud_block_<uid>`), so
+/// Wine helper processes (`explorer.exe /desktop`) that preload `libdolphin_hud.so` synchronize
+/// `F12` blocking, `XGrabPointer` `clip_window` release, and native OS cursor overrides cleanly.
 #[repr(C, align(64))]
-pub(crate) struct SharedBlockPage {
+pub struct SharedBlockPage {
     pub magic: AtomicU32,
     pub version: AtomicU32,
     pub menu_blocking: AtomicU32,
     pub owner_pid: AtomicI32,
     pub generation: AtomicU32,
-    pub _pad: AtomicU32,
+    pub cursor_generation: AtomicU32,
     pub heartbeat_ns: AtomicU64,
+    pub grab_window: AtomicU64,
+    pub confine_window: AtomicU64,
+    pub cursor_windows: [SharedCursorWindowSlot; MAX_SHARED_CURSOR_WINDOWS],
 }
+
+impl SharedBlockPage {
+    pub const fn new_zeroed() -> Self {
+        Self {
+            magic: AtomicU32::new(SHM_BLOCK_MAGIC),
+            version: AtomicU32::new(SHM_BLOCK_VERSION),
+            menu_blocking: AtomicU32::new(0),
+            owner_pid: AtomicI32::new(0),
+            generation: AtomicU32::new(0),
+            cursor_generation: AtomicU32::new(0),
+            heartbeat_ns: AtomicU64::new(0),
+            grab_window: AtomicU64::new(0),
+            confine_window: AtomicU64::new(0),
+            cursor_windows: [const { SharedCursorWindowSlot::empty() }; MAX_SHARED_CURSOR_WINDOWS],
+        }
+    }
+
+    /// Records the active game `XGrabPointer` target/confinement windows (e.g. Wine `clip_window`).
+    pub fn record_grab_windows(&self, grab_w: u64, confine_w: u64) {
+        let prev_g = self.grab_window.swap(grab_w, Ordering::AcqRel);
+        let prev_c = self.confine_window.swap(confine_w, Ordering::AcqRel);
+        if prev_g != grab_w || prev_c != confine_w {
+            self.cursor_generation.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+
+    /// Clears the recorded active `XGrabPointer` windows when the game explicitly ungrabs.
+    pub fn clear_grab_windows(&self) {
+        self.record_grab_windows(0, 0);
+    }
+
+    /// Records a game `XDefineCursor(w, cursor)` or `XUndefineCursor(w)` (`cursor = 0`) across
+    /// processes so the HUD can force the native OS cursor on `w` (including `clip_window`) and
+    /// restore the game's cursor when the menu closes.
+    pub fn record_window_cursor(&self, window: u64, cursor: u64, menu_blocking: bool) {
+        if window == 0 {
+            return;
+        }
+        for slot in &self.cursor_windows {
+            if slot.window.load(Ordering::Acquire) == window {
+                if menu_blocking {
+                    slot.deferred_cursor.store(cursor, Ordering::Release);
+                    slot.has_deferred.store(1, Ordering::Release);
+                } else {
+                    slot.game_cursor.store(cursor, Ordering::Release);
+                    slot.has_deferred.store(0, Ordering::Release);
+                }
+                return;
+            }
+        }
+        for slot in &self.cursor_windows {
+            if slot
+                .window
+                .compare_exchange(0, window, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                if menu_blocking {
+                    slot.deferred_cursor.store(cursor, Ordering::Release);
+                    slot.has_deferred.store(1, Ordering::Release);
+                } else {
+                    slot.game_cursor.store(cursor, Ordering::Release);
+                    slot.has_deferred.store(0, Ordering::Release);
+                }
+                self.cursor_generation.fetch_add(1, Ordering::AcqRel);
+                return;
+            }
+        }
+        let slot = &self.cursor_windows[0];
+        slot.window.store(window, Ordering::Release);
+        if menu_blocking {
+            slot.deferred_cursor.store(cursor, Ordering::Release);
+            slot.has_deferred.store(1, Ordering::Release);
+        } else {
+            slot.game_cursor.store(cursor, Ordering::Release);
+            slot.has_deferred.store(0, Ordering::Release);
+        }
+        self.cursor_generation.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// Commits deferred cursor updates into `game_cursor` when the menu closes.
+    pub fn commit_deferred_cursors(&self) {
+        for slot in &self.cursor_windows {
+            if slot.window.load(Ordering::Acquire) != 0
+                && slot.has_deferred.swap(0, Ordering::AcqRel) != 0
+            {
+                let cur = slot.deferred_cursor.load(Ordering::Acquire);
+                slot.game_cursor.store(cur, Ordering::Release);
+            }
+        }
+    }
+
+    /// Looks up the saved/deferred game cursor XID for `window`.
+    pub fn saved_cursor_for_window(&self, window: u64) -> Option<u64> {
+        if window == 0 {
+            return None;
+        }
+        for slot in &self.cursor_windows {
+            if slot.window.load(Ordering::Acquire) == window {
+                return Some(if slot.has_deferred.load(Ordering::Acquire) != 0 {
+                    slot.deferred_cursor.load(Ordering::Acquire)
+                } else {
+                    slot.game_cursor.load(Ordering::Acquire)
+                });
+            }
+        }
+        None
+    }
+
+    /// Collects all unique non-zero tracked X11 windows (`grab_window`, `confine_window`, and
+    /// `cursor_windows`) into `out`, returning the count written.
+    pub fn collect_windows(&self, out: &mut [u64]) -> usize {
+        let mut count = 0usize;
+        let mut push_unique = |w: u64| {
+            if w == 0 || count >= out.len() {
+                return;
+            }
+            for &existing in &out[..count] {
+                if existing == w {
+                    return;
+                }
+            }
+            out[count] = w;
+            count += 1;
+        };
+        push_unique(self.grab_window.load(Ordering::Acquire));
+        push_unique(self.confine_window.load(Ordering::Acquire));
+        for slot in &self.cursor_windows {
+            push_unique(slot.window.load(Ordering::Acquire));
+        }
+        count
+    }
+}
+
+/// Process-local cursor-window generation counter (bumped even when cross-process SHM is absent,
+/// e.g. in unit tests or read-only sandboxes).
+static LOCAL_CURSOR_GEN: AtomicU32 = AtomicU32::new(0);
 
 /// 0 = uninitialized, 1 = failed/disabled, otherwise valid `*mut SharedBlockPage`.
 static SHARED_BLOCK_PTR: AtomicUsize = AtomicUsize::new(0);
@@ -811,8 +975,17 @@ fn shared_block_page() -> Option<&'static SharedBlockPage> {
     match SHARED_BLOCK_PTR.compare_exchange(0, addr, Ordering::AcqRel, Ordering::Acquire) {
         Ok(_) => {
             let page = unsafe { &*(addr as *const SharedBlockPage) };
-            page.magic.store(SHM_BLOCK_MAGIC, Ordering::Release);
-            page.version.store(SHM_BLOCK_VERSION, Ordering::Release);
+            let prev_ver = page.version.load(Ordering::Acquire);
+            if page.magic.load(Ordering::Acquire) != SHM_BLOCK_MAGIC
+                || prev_ver != SHM_BLOCK_VERSION
+            {
+                // Cleanly initialize or upgrade an older v1 shm file layout.
+                unsafe {
+                    core::ptr::write_bytes(addr as *mut u8, 0, page_sz);
+                }
+                page.magic.store(SHM_BLOCK_MAGIC, Ordering::Release);
+                page.version.store(SHM_BLOCK_VERSION, Ordering::Release);
+            }
             Some(page)
         }
         Err(existing) => {
@@ -867,8 +1040,9 @@ pub fn refresh_shared_blocking_heartbeat(now_ns: u64) {
 
 /// Evaluates whether a peer process (e.g. Wine `explorer.exe /desktop`) should block input based
 /// on the shared atomic page, expiring stale locks automatically if the owner crashed.
-pub(crate) fn evaluate_shared_peer_blocking(page: &SharedBlockPage, my_pid: i32, now_ns: u64) -> bool {
+pub fn evaluate_shared_peer_blocking(page: &SharedBlockPage, my_pid: i32, now_ns: u64) -> bool {
     if page.magic.load(Ordering::Acquire) != SHM_BLOCK_MAGIC
+        || page.version.load(Ordering::Acquire) != SHM_BLOCK_VERSION
         || page.menu_blocking.load(Ordering::Acquire) == 0
     {
         return false;
@@ -1026,6 +1200,9 @@ pub fn set_menu_blocking(
         if st.cursor.pending_regrab.active {
             PENDING_GRAB_OPS.store(true, Ordering::Release);
         }
+        if let Some(page) = shared_block_page() {
+            page.commit_deferred_cursors();
+        }
     }
     drop(st);
     recompute_blocking_flag();
@@ -1066,11 +1243,122 @@ pub fn drain_events(out: &mut [InterposedEvent]) -> usize {
     st.ring.drain(out)
 }
 
-/// Returns the tracked game X11 cursor for `window` (if previously set via `XDefineCursor`),
-/// used by `LiveX11Driver` to restore the game's cursor when closing the in-game menu.
-pub fn saved_cursor_for_window(window: u64) -> Option<u64> {
+/// Records active game `XGrabPointer` windows into the cross-process SHM page so the HUD can
+/// override `clip_window`'s cursor and wake the grab owner immediately on `F12`.
+pub fn publish_shared_grab_windows(grab_window: u64, confine_to: u64) {
+    LOCAL_CURSOR_GEN.fetch_add(1, Ordering::Relaxed);
+    if let Some(page) = shared_block_page() {
+        page.record_grab_windows(grab_window, confine_to);
+    }
+}
+
+/// Clears active game `XGrabPointer` windows in the cross-process SHM page on explicit ungrab.
+pub fn clear_shared_grab_windows() {
+    LOCAL_CURSOR_GEN.fetch_add(1, Ordering::Relaxed);
+    if let Some(page) = shared_block_page() {
+        page.clear_grab_windows();
+    }
+}
+
+/// Publishes a game `XDefineCursor`/`XUndefineCursor` call into the cross-process SHM page.
+pub fn publish_shared_window_cursor(window: u64, cursor: u64, menu_blocking: bool) {
+    LOCAL_CURSOR_GEN.fetch_add(1, Ordering::Relaxed);
+    if let Some(page) = shared_block_page() {
+        page.record_window_cursor(window, cursor, menu_blocking);
+    }
+}
+
+/// Returns a monotonic generation counter that advances whenever any local or peer process
+/// registers a new `clip_window`/`grab_window` or cursor-overridden window.
+#[inline]
+pub fn cursor_windows_generation() -> u32 {
+    let local = LOCAL_CURSOR_GEN.load(Ordering::Acquire);
+    let shared = shared_block_page()
+        .map(|p| p.cursor_generation.load(Ordering::Acquire))
+        .unwrap_or(0);
+    local.wrapping_add(shared)
+}
+
+/// Returns `(grab_window, confine_window)` currently tracked in local or cross-process state,
+/// used to send a harmless `NoExpose` wake-up so `explorer.exe` releases/restores `XGrabPointer`
+/// immediately without waiting for mouse motion.
+pub fn active_grab_wake_windows() -> (u64, u64) {
+    if let Some(page) = shared_block_page() {
+        let g = page.grab_window.load(Ordering::Acquire);
+        let c = page.confine_window.load(Ordering::Acquire);
+        if g != 0 || c != 0 {
+            return (g, c);
+        }
+    }
     let st = FILTER_STATE.lock();
-    st.cursor.saved_cursor_for_window(window as c_ulong)
+    let g = if st.cursor.saved_grab.active {
+        st.cursor.saved_grab.grab_window
+    } else if st.cursor.pending_regrab.active {
+        st.cursor.pending_regrab.grab_window
+    } else {
+        0
+    };
+    let c = if st.cursor.saved_grab.active {
+        st.cursor.saved_grab.confine_to
+    } else if st.cursor.pending_regrab.active {
+        st.cursor.pending_regrab.confine_to
+    } else {
+        0
+    };
+    (g, c)
+}
+
+/// Collects all unique non-zero X11 windows tracked across BOTH local `.bss` and cross-process
+/// SHM (`clip_window`, `grab_window`, `confine_window`, and `XDefineCursor` windows).
+pub fn collect_cursor_override_windows(out: &mut [u64]) -> usize {
+    let mut count = 0usize;
+    let mut push_unique = |w: u64| {
+        if w == 0 || count >= out.len() {
+            return;
+        }
+        for &existing in &out[..count] {
+            if existing == w {
+                return;
+            }
+        }
+        out[count] = w;
+        count += 1;
+    };
+
+    if let Some(page) = shared_block_page() {
+        let mut shared_buf = [0u64; MAX_SHARED_CURSOR_WINDOWS + 2];
+        let n = page.collect_windows(&mut shared_buf);
+        for &w in &shared_buf[..n] {
+            push_unique(w);
+        }
+    }
+
+    let st = FILTER_STATE.lock();
+    if st.cursor.saved_grab.active {
+        push_unique(st.cursor.saved_grab.grab_window);
+        push_unique(st.cursor.saved_grab.confine_to);
+    }
+    if st.cursor.deferred_grab.active {
+        push_unique(st.cursor.deferred_grab.grab_window);
+        push_unique(st.cursor.deferred_grab.confine_to);
+    }
+    for slot in &st.cursor.tracked_cursors {
+        push_unique(slot.window);
+    }
+    count
+}
+
+/// Returns the tracked game X11 cursor for `window` (checking both local and cross-process SHM
+/// tables), used by `LiveX11Driver` to restore the game's cursor when closing the in-game menu.
+pub fn saved_cursor_for_window(window: u64) -> Option<u64> {
+    if let Some(cur) = FILTER_STATE
+        .lock()
+        .cursor
+        .saved_cursor_for_window(window as c_ulong)
+    {
+        return Some(cur);
+    }
+    shared_block_page().and_then(|p| p.saved_cursor_for_window(window))
 }
 
 /// Clears all blocking flags and restores pending state cleanly during `RuntimeHub::shutdown_all`.

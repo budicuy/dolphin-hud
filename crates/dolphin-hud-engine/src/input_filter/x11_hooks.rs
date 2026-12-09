@@ -1,4 +1,4 @@
-//! 12 X11/XInput2 ELF input interposers (`RTLD_NEXT`) modeled after OptiScaler `OptiInput`.
+//! 14 X11/XInput2 ELF input & cursor interposers (`RTLD_NEXT`) modeled after OptiScaler `OptiInput`.
 //!
 //! - Fast-path when menu is closed: 1 atomic load (`is_menu_blocking()`) -> direct `RTLD_NEXT` call.
 //! - Zero `XGrabKeyboard`/focus-steal: never injects `FocusOut` into Wine/Proton/KuroSDK.
@@ -8,8 +8,9 @@
 //!   `NoExpose` (`type = 14`) if the X11 queue empties after swallowing input events.
 
 use crate::input_filter::{
-    FILTER_STATE, InterposedEvent, SavedGameGrab, TidBypassGuard, has_pending_grab_ops,
-    is_current_thread_bypassed, is_hud_x11_display, is_menu_blocking, mark_interposer_seen_game,
+    FILTER_STATE, InterposedEvent, SavedGameGrab, TidBypassGuard, clear_shared_grab_windows,
+    has_pending_grab_ops, is_current_thread_bypassed, is_hud_x11_display, is_menu_blocking,
+    mark_interposer_seen_game, publish_shared_grab_windows, publish_shared_window_cursor,
     set_pending_grab_ops_flag,
 };
 use core::ffi::{CStr, c_char, c_int, c_long, c_uint, c_void};
@@ -987,8 +988,11 @@ pub unsafe fn hook_x_grab_pointer(
         cursor,
     };
     if is_menu_blocking() {
-        let mut st = FILTER_STATE.lock();
-        st.cursor.record_game_grab(grab, true);
+        {
+            let mut st = FILTER_STATE.lock();
+            st.cursor.record_game_grab(grab, true);
+        }
+        publish_shared_grab_windows(grab_window, confine_to);
         return GRAB_SUCCESS;
     }
     let rc = {
@@ -1008,8 +1012,11 @@ pub unsafe fn hook_x_grab_pointer(
         }
     };
     if rc == GRAB_SUCCESS {
-        let mut st = FILTER_STATE.lock();
-        st.cursor.record_game_grab(grab, false);
+        {
+            let mut st = FILTER_STATE.lock();
+            st.cursor.record_game_grab(grab, false);
+        }
+        publish_shared_grab_windows(grab_window, confine_to);
     }
     rc
 }
@@ -1028,14 +1035,18 @@ pub unsafe fn hook_x_ungrab_pointer(dpy: *mut Display, time: Time) -> c_int {
         return unsafe { real_fn(dpy, time) };
     }
     if is_menu_blocking() {
-        let mut st = FILTER_STATE.lock();
-        st.cursor.record_game_ungrab(true);
+        {
+            let mut st = FILTER_STATE.lock();
+            st.cursor.record_game_ungrab(true);
+        }
+        clear_shared_grab_windows();
         return 1;
     }
     {
         let mut st = FILTER_STATE.lock();
         st.cursor.record_game_ungrab(false);
     }
+    clear_shared_grab_windows();
     let _b = TidBypassGuard::enter();
     unsafe { real_fn(dpy, time) }
 }
@@ -1060,6 +1071,7 @@ pub unsafe fn hook_x_define_cursor(dpy: *mut Display, w: Window, cursor: Cursor)
         let mut st = FILTER_STATE.lock();
         st.cursor.record_window_cursor(w, cursor, blocking);
     }
+    publish_shared_window_cursor(w, cursor, blocking);
     if blocking {
         return 1;
     }
@@ -1086,6 +1098,7 @@ pub unsafe fn hook_x_undefine_cursor(dpy: *mut Display, w: Window) -> c_int {
         let mut st = FILTER_STATE.lock();
         st.cursor.record_window_cursor(w, 0, blocking);
     }
+    publish_shared_window_cursor(w, 0, blocking);
     if blocking {
         return 1;
     }

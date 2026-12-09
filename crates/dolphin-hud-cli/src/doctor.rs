@@ -396,7 +396,7 @@ pub fn run_doctor() -> DoctorReport {
     let lib_status = if lib_present {
         let mut det = StackString::<160>::new();
         let _ = det.push_str(lib_path.as_str());
-        let _ = det.push_str(" (no_std, 22 ABI symbols)");
+        let _ = det.push_str(" (no_std, 24 ABI symbols)");
         report.push("layer_library", CheckCategory::Layer, CheckStatus::Ok, "Library", det.as_str(), "");
         CheckStatus::Ok
     } else {

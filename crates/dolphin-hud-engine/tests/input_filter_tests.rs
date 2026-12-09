@@ -465,3 +465,54 @@ fn test_cursor_block_state_tracks_and_defers_xdefine_cursor() {
     cbs.record_window_cursor(win, 0, false);
     assert_eq!(cbs.saved_cursor_for_window(win), Some(0));
 }
+
+#[test]
+fn test_shared_block_page_v2_tracks_clip_window_and_defers_cursor_across_processes() {
+    use core::sync::atomic::Ordering;
+    use dolphin_hud_engine::input_filter::{SharedBlockPage, evaluate_shared_peer_blocking};
+
+    let page = SharedBlockPage::new_zeroed();
+    let clip_win = 0x00C1_1F01u64;
+    let whole_win = 0x0040_0002u64;
+    let empty_cursor = 0x0020_0001u64;
+    let game_cursor = 0x0020_0002u64;
+
+    // 1. Peer (explorer.exe) grabs & hides cursor on clip_window + whole_window.
+    page.record_grab_windows(clip_win, clip_win);
+    page.record_window_cursor(clip_win, empty_cursor, false);
+    page.record_window_cursor(whole_win, empty_cursor, false);
+    assert!(page.cursor_generation.load(Ordering::Acquire) >= 2);
+    assert_eq!(page.saved_cursor_for_window(clip_win), Some(empty_cursor));
+    assert_eq!(page.saved_cursor_for_window(whole_win), Some(empty_cursor));
+
+    // Collect deduplicated override windows: must contain both clip_window and whole_window.
+    let mut wins = [0u64; 8];
+    let n = page.collect_windows(&mut wins);
+    assert_eq!(n, 2);
+    assert!(wins[..n].contains(&clip_win));
+    assert!(wins[..n].contains(&whole_win));
+
+    // 2. Owner process opens F12 menu -> peer sees blocking active (non-stale heartbeat).
+    page.owner_pid.store(1001, Ordering::Release);
+    page.heartbeat_ns.store(10_000_000_000, Ordering::Release);
+    page.menu_blocking.store(1, Ordering::Release);
+    assert!(evaluate_shared_peer_blocking(&page, 2002, 10_500_000_000));
+    assert!(!evaluate_shared_peer_blocking(&page, 1001, 10_500_000_000));
+
+    // 3. While menu open, game attempts XDefineCursor(clip_win, game_cursor) -> deferred.
+    page.record_window_cursor(clip_win, game_cursor, true);
+    assert_eq!(page.saved_cursor_for_window(clip_win), Some(game_cursor));
+
+    // 4. Menu closes -> commit deferred cursors; restore sees latest cursor.
+    page.commit_deferred_cursors();
+    assert_eq!(page.saved_cursor_for_window(clip_win), Some(game_cursor));
+
+    // 5. Stale heartbeat (> 3s) auto-clears blocking so peer never deadlocks if owner crashes.
+    assert!(!evaluate_shared_peer_blocking(&page, 2002, 14_000_000_000));
+    assert_eq!(page.menu_blocking.load(Ordering::Acquire), 0);
+
+    // 6. Explicit ungrab clears grab/confine windows.
+    page.clear_grab_windows();
+    assert_eq!(page.grab_window.load(Ordering::Acquire), 0);
+    assert_eq!(page.confine_window.load(Ordering::Acquire), 0);
+}

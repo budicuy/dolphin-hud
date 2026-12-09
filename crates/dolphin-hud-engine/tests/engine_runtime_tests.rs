@@ -1,8 +1,8 @@
 use core::ffi::c_void;
 use dolphin_hud_core::{HudConfig, KEY_F12, Keybind, MOD_CTRL};
-use dolphin_hud_engine::input::{InputController, X11Driver, X11GrabResult, X11PolledEvent};
+use dolphin_hud_engine::input::{InputController, X11Driver};
 use dolphin_hud_engine::opengl::{GlStateGuard, is_gl33_core_compatible};
-use dolphin_hud_sys::evdev::{EvdevHub, KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_TAB};
+use dolphin_hud_sys::evdev::{EvdevHub, KEY_ESC};
 use dolphin_hud_sys::ffi::gl::{
     self, GL_ACTIVE_TEXTURE, GL_ARRAY_BUFFER, GL_ARRAY_BUFFER_BINDING, GL_BLEND,
     GL_BLEND_DST_ALPHA, GL_BLEND_DST_RGB, GL_BLEND_EQUATION_ALPHA, GL_BLEND_EQUATION_RGB,
@@ -16,49 +16,34 @@ use dolphin_hud_sys::ffi::gl::{
     GlFns,
 };
 use dolphin_hud_ui::NavKey;
-use std::collections::VecDeque;
 use std::sync::Mutex;
 
 struct MockX11 {
     root_window: u64,
-    pointer_grab_result: X11GrabResult,
-    keyboard_grab_result: X11GrabResult,
-    last_grab_window: u64,
-    pointer_ungrab_count: usize,
-    keyboard_ungrab_count: usize,
-    events: VecDeque<X11PolledEvent>,
     pointer_state: Option<(i32, i32, u8)>,
     keymap_query_count: usize,
     keymap_bits: [u8; 32],
     keymap_ok: bool,
-    pointer_grab_calls: usize,
-    keyboard_grab_calls: usize,
     win_size: Option<(i32, i32)>,
     force_cursor_calls: usize,
     restore_cursor_calls: usize,
     last_cursor_window: u64,
+    last_query_window: u64,
 }
 
 impl MockX11 {
-    fn new(ptr_res: X11GrabResult, kbd_res: X11GrabResult) -> Self {
+    fn new() -> Self {
         Self {
             root_window: 0xDEAD_BEEF,
-            pointer_grab_result: ptr_res,
-            keyboard_grab_result: kbd_res,
-            last_grab_window: 0,
-            pointer_ungrab_count: 0,
-            keyboard_ungrab_count: 0,
-            events: VecDeque::new(),
             pointer_state: None,
             keymap_query_count: 0,
             keymap_bits: [0u8; 32],
             keymap_ok: false,
-            pointer_grab_calls: 0,
-            keyboard_grab_calls: 0,
             win_size: None,
             force_cursor_calls: 0,
             restore_cursor_calls: 0,
             last_cursor_window: 0,
+            last_query_window: 0,
         }
     }
 
@@ -82,27 +67,8 @@ impl X11Driver for MockX11 {
         self.root_window
     }
 
-    fn grab_pointer(&mut self, window: u64) -> X11GrabResult {
-        self.pointer_grab_calls += 1;
-        self.last_grab_window = window;
-        self.pointer_grab_result
-    }
-
-    fn ungrab_pointer(&mut self) {
-        self.pointer_ungrab_count += 1;
-    }
-
-    fn grab_keyboard(&mut self, window: u64) -> X11GrabResult {
-        self.keyboard_grab_calls += 1;
-        self.last_grab_window = window;
-        self.keyboard_grab_result
-    }
-
-    fn ungrab_keyboard(&mut self) {
-        self.keyboard_ungrab_count += 1;
-    }
-
-    fn query_pointer(&mut self, _window: u64) -> Option<(i32, i32, u8)> {
+    fn query_pointer(&mut self, window: u64) -> Option<(i32, i32, u8)> {
+        self.last_query_window = window;
         self.pointer_state
     }
 
@@ -114,18 +80,6 @@ impl X11Driver for MockX11 {
         } else {
             false
         }
-    }
-
-    fn poll_events(&mut self, out: &mut [X11PolledEvent]) -> usize {
-        let mut n = 0;
-        while n < out.len() {
-            let Some(ev) = self.events.pop_front() else {
-                break;
-            };
-            out[n] = ev;
-            n += 1;
-        }
-        n
     }
 
     fn window_size(&mut self, _window: u64) -> Option<(i32, i32)> {
@@ -144,92 +98,13 @@ impl X11Driver for MockX11 {
 }
 
 #[test]
-fn test_x11_already_grabbed_falls_back_to_keyboard() {
-    let mock = MockX11::new(X11GrabResult::AlreadyGrabbed, X11GrabResult::Success);
-    let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
-    ctrl.set_x11_grab_enabled(true);
-    let mut cfg = HudConfig {
-        gui_open: true,
-        ..Default::default()
-    };
+fn test_input_keybind_capture_and_cancel_via_interposer() {
+    use dolphin_hud_engine::input_filter::{InterposedEvent, push_event, reset_on_shutdown};
 
-    // Frame 1: pointer grab returns AlreadyGrabbed; Tab key must still deliver NavKey::Tab.
-    ctrl.driver_mut().unwrap().events.push_back(X11PolledEvent::KeyPress {
-        evdev_code: KEY_TAB,
-        mod_mask: 0,
-    });
-    let (_act, ui1) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
-    assert!(!ctrl.is_pointer_grabbed());
-    assert!(ctrl.is_keyboard_fallback_active());
-    assert_eq!(ui1.nav_key, Some(NavKey::Tab));
-    // EGL+X11 root window fallback was used since target_window == 0.
-    assert_eq!(ctrl.driver_mut().unwrap().last_grab_window, 0xDEAD_BEEF);
+    let _guard = INTERPOSER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_on_shutdown();
 
-    // Frame 2: Down key -> NavKey::Down.
-    ctrl.driver_mut().unwrap().events.push_back(X11PolledEvent::KeyPress {
-        evdev_code: KEY_DOWN,
-        mod_mask: 0,
-    });
-    let (_act, ui2) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
-    assert_eq!(ui2.nav_key, Some(NavKey::Down));
-
-    // Frame 3: Enter key -> NavKey::Enter.
-    ctrl.driver_mut().unwrap().events.push_back(X11PolledEvent::KeyPress {
-        evdev_code: KEY_ENTER,
-        mod_mask: 0,
-    });
-    let (_act, ui3) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
-    assert_eq!(ui3.nav_key, Some(NavKey::Enter));
-}
-
-#[test]
-fn test_ungrab_waits_for_mouse_release() {
-    let mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
-    let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
-    ctrl.set_x11_grab_enabled(true);
-    ctrl.set_target_window(0x1234);
-    let mut cfg = HudConfig {
-        gui_open: true,
-        ..Default::default()
-    };
-
-    // Frame 1: menu open + left mouse button pressed.
-    ctrl.driver_mut().unwrap().events.push_back(X11PolledEvent::ButtonPress {
-        button: 1,
-        x: 300,
-        y: 200,
-    });
-    let (_act, ui1) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
-    assert!(ctrl.is_pointer_grabbed());
-    assert!(ui1.left_down && ui1.left_pressed);
-    assert!(!ctrl.is_pending_ungrab());
-
-    // Frame 2: user closes menu while left mouse button is STILL held.
-    cfg.gui_open = false;
-    let (_act, ui2) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
-    assert!(ui2.left_down);
-    assert!(ctrl.is_pending_ungrab());
-    assert!(ctrl.is_pointer_grabbed());
-    assert_eq!(ctrl.driver_mut().unwrap().pointer_ungrab_count, 0);
-
-    // Frame 3: user releases left mouse button -> grab is finally released cleanly.
-    ctrl.driver_mut().unwrap().events.push_back(X11PolledEvent::ButtonRelease {
-        button: 1,
-        x: 300,
-        y: 200,
-    });
-    let (_act, ui3) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
-    assert!(!ui3.left_down && ui3.left_released);
-    assert!(!ctrl.is_pending_ungrab());
-    assert!(!ctrl.is_pointer_grabbed());
-    assert_eq!(ctrl.driver_mut().unwrap().pointer_ungrab_count, 1);
-    assert_eq!(ctrl.driver_mut().unwrap().keyboard_ungrab_count, 1);
-}
-
-#[test]
-fn test_input_keybind_capture_and_cancel() {
-    let mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
-    let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
+    let mut ctrl = InputController::with_backends(Some(MockX11::new()), EvdevHub::empty());
     let mut cfg = HudConfig {
         gui_open: true,
         ..Default::default()
@@ -237,7 +112,7 @@ fn test_input_keybind_capture_and_cancel() {
 
     // Start capture, press ESC -> cancelled.
     ctrl.set_keybind_capture(true);
-    ctrl.driver_mut().unwrap().events.push_back(X11PolledEvent::KeyPress {
+    push_event(InterposedEvent::KeyPress {
         evdev_code: KEY_ESC,
         mod_mask: 0,
     });
@@ -247,37 +122,48 @@ fn test_input_keybind_capture_and_cancel() {
 
     // Start capture again, press Ctrl+F12 -> captured.
     ctrl.set_keybind_capture(true);
-    ctrl.driver_mut().unwrap().events.push_back(X11PolledEvent::KeyPress {
+    push_event(InterposedEvent::KeyPress {
         evdev_code: KEY_F12,
         mod_mask: MOD_CTRL,
     });
     let (act2, _) = ctrl.poll_frame(&mut cfg, [1280.0, 720.0]);
     assert_eq!(act2.captured_keybind, Some(Keybind::new(MOD_CTRL, KEY_F12)));
+
+    reset_on_shutdown();
 }
 
 #[test]
-fn test_clear_target_window_prevents_stale_x11_window_grab() {
-    let mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
-    let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
-    ctrl.set_x11_grab_enabled(true);
+fn test_clear_target_window_restores_cursor_and_falls_back_to_root() {
+    let _guard = INTERPOSER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    dolphin_hud_engine::input_filter::reset_on_shutdown();
+
+    let mut ctrl = InputController::with_backends(Some(MockX11::new()), EvdevHub::empty());
     ctrl.set_target_window(0xCAFE);
-    // Unrelated window destroy must not clear active window.
+    ctrl.sync_blocking_state(true);
+    assert_eq!(ctrl.driver_mut().unwrap().force_cursor_calls, 1);
+
+    // Unrelated window destroy must not clear active window or restore cursor.
     ctrl.clear_target_window_if_matches(0x9999);
-    // Matching window destroy clears target_window back to root fallback.
+    assert_eq!(ctrl.driver_mut().unwrap().restore_cursor_calls, 0);
+
+    // Matching window destroy restores cursor & clears target_window back to root fallback.
     ctrl.clear_target_window_if_matches(0xCAFE);
+    assert_eq!(ctrl.driver_mut().unwrap().restore_cursor_calls, 1);
 
     let mut cfg = HudConfig {
         gui_open: true,
         ..Default::default()
     };
     let _ = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
-    assert_eq!(ctrl.driver_mut().unwrap().last_grab_window, 0xDEAD_BEEF);
+    assert_eq!(ctrl.driver_mut().unwrap().last_query_window, 0xDEAD_BEEF);
+
+    dolphin_hud_engine::input_filter::reset_on_shutdown();
 }
 
 #[test]
 fn test_x11_keymap_polling_throttled_when_menu_closed() {
-    let mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
-    let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
+    let _guard = INTERPOSER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut ctrl = InputController::with_backends(Some(MockX11::new()), EvdevHub::empty());
     let mut cfg = HudConfig {
         gui_open: false,
         ..Default::default()
@@ -296,34 +182,48 @@ fn test_x11_keymap_polling_throttled_when_menu_closed() {
 }
 
 #[test]
-fn test_default_passive_x11_mode_never_grabs_and_supports_mouse_and_keybind_capture() {
-    let mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
+fn test_x11_cursor_reapplied_when_peer_clip_window_changes_while_menu_open() {
+    use dolphin_hud_engine::input_filter::{
+        publish_shared_grab_windows, reset_on_shutdown,
+    };
+
+    let _guard = INTERPOSER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_on_shutdown();
+
+    let mut mock = MockX11::new();
+    mock.pointer_state = Some((420, 310, 1));
     let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
     ctrl.set_target_window(0x1234);
-    assert!(!ctrl.is_x11_grab_enabled());
 
     let mut cfg = HudConfig {
         gui_open: true,
         ..Default::default()
     };
+    ctrl.sync_blocking_state(true);
+    assert_eq!(ctrl.driver_mut().unwrap().force_cursor_calls, 1);
 
-    // Frame 1: mouse click polled via XQueryPointer without ever calling XGrabPointer/XGrabKeyboard.
-    ctrl.driver_mut().unwrap().pointer_state = Some((420, 310, 1));
+    // Frame 1: no new clip_window -> no redundant force_os_cursor_visible calls.
     let (_act, ui) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
-    assert_eq!(ctrl.driver_mut().unwrap().pointer_grab_calls, 0);
-    assert_eq!(ctrl.driver_mut().unwrap().keyboard_grab_calls, 0);
-    assert!(!ctrl.is_pointer_grabbed());
-    assert!(!ctrl.is_keyboard_grabbed());
     assert_eq!(ui.mouse_x, 420.0);
     assert_eq!(ui.mouse_y, 310.0);
     assert!(ui.left_down && ui.left_pressed);
+    assert_eq!(ctrl.driver_mut().unwrap().force_cursor_calls, 1);
 
-    // Frame 2: passive XQueryKeymap supports keybind capture without keyboard grab.
+    // Peer process (e.g. Wine explorer.exe) registers a new clip_window -> generation bumps ->
+    // next frame immediately re-applies native OS cursor override!
+    publish_shared_grab_windows(0xC11F, 0xC11F);
+    let _ = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    assert_eq!(ctrl.driver_mut().unwrap().force_cursor_calls, 2);
+
+    // Keymap capture works cleanly without any X11 keyboard grab.
     ctrl.set_keybind_capture(true);
     ctrl.driver_mut().unwrap().set_keymap_evdev(KEY_F12, true);
     let (act2, _) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert_eq!(act2.captured_keybind, Some(Keybind::new(0, KEY_F12)));
-    assert_eq!(ctrl.driver_mut().unwrap().keyboard_grab_calls, 0);
+
+    ctrl.sync_blocking_state(false);
+    assert_eq!(ctrl.driver_mut().unwrap().restore_cursor_calls, 1);
+    reset_on_shutdown();
 }
 
 // --- Mock OpenGL state machine for testing GlStateGuard and version gate ---
@@ -753,8 +653,7 @@ fn test_input_controller_consumes_interposed_events_when_interposer_active() {
     reset_on_shutdown();
     mark_interposer_seen_game();
 
-    let mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
-    let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
+    let mut ctrl = InputController::with_backends(Some(MockX11::new()), EvdevHub::empty());
     assert!(ctrl.is_interposer_active());
 
     let mut cfg = HudConfig {
@@ -782,9 +681,6 @@ fn test_input_controller_consumes_interposed_events_when_interposer_active() {
     assert!(ui.left_down && ui.left_pressed);
     assert_eq!(ui.scroll_y, 1.0);
     assert_eq!(ui.nav_key, Some(NavKey::Down));
-    // Must never trigger XGrabPointer/XGrabKeyboard
-    assert_eq!(ctrl.driver_mut().unwrap().pointer_grab_calls, 0);
-    assert_eq!(ctrl.driver_mut().unwrap().keyboard_grab_calls, 0);
 
     ctrl.sync_blocking_state(false);
     reset_on_shutdown();
@@ -800,7 +696,7 @@ fn test_x11_query_pointer_overrides_interposed_subwindow_and_raw_motion() {
     reset_on_shutdown();
     mark_interposer_seen_game();
 
-    let mut mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
+    let mut mock = MockX11::new();
     mock.pointer_state = Some((500, 320, 0));
     let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
     ctrl.set_target_window(0x1234);
@@ -835,7 +731,8 @@ fn test_x11_query_pointer_overrides_interposed_subwindow_and_raw_motion() {
 
 #[test]
 fn test_x11_hidpi_window_size_scales_pointer_to_swapchain_viewport() {
-    let mut mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
+    let _guard = INTERPOSER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut mock = MockX11::new();
     mock.pointer_state = Some((480, 270, 0));
     mock.win_size = Some((960, 540)); // e.g. 200% logical window size for 1920x1080 swapchain
     let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
