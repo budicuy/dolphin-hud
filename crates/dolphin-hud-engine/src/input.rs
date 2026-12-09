@@ -11,7 +11,8 @@ use dolphin_hud_sys::ffi::x11::{
     self, ALREADY_GRABBED, BUTTON_PRESS, BUTTON_PRESS_MASK, BUTTON_RELEASE, BUTTON_RELEASE_MASK,
     BUTTON1_MASK, BUTTON2_MASK, BUTTON3_MASK, CONTROL_MASK, CURRENT_TIME, GRAB_MODE_ASYNC,
     GRAB_SUCCESS, KEY_PRESS, KEY_PRESS_MASK, KEY_RELEASE, KEY_RELEASE_MASK, MOD1_MASK,
-    MOTION_NOTIFY, POINTER_MOTION_MASK, SHIFT_MASK, X11Api, XEvent,
+    MOTION_NOTIFY, POINTER_MOTION_MASK, SHIFT_MASK, X11Api, XC_LEFT_PTR, XEvent,
+    XWindowAttributes,
 };
 use dolphin_hud_sys::os;
 use dolphin_hud_ui::{NavKey, UiInputFrame};
@@ -62,6 +63,11 @@ pub trait X11Driver {
     fn query_pointer(&mut self, window: u64) -> Option<(i32, i32, u8)>;
     fn query_keymap(&mut self, out_bits: &mut [u8; 32]) -> bool;
     fn poll_events(&mut self, out: &mut [X11PolledEvent]) -> usize;
+    fn window_size(&mut self, _window: u64) -> Option<(i32, i32)> {
+        None
+    }
+    fn force_os_cursor_visible(&mut self, _window: u64) {}
+    fn restore_game_cursor(&mut self, _window: u64) {}
 }
 
 /// Live X11/XWayland driver using lazy `dlopen("libX11.so.6")` (+ optional `libXi.so.6`).
@@ -69,6 +75,9 @@ pub struct LiveX11Driver {
     api: X11Api,
     display: *mut x11::Display,
     root: x11::Window,
+    arrow_cursor: x11::Cursor,
+    overridden_cursor_windows: [u64; 4],
+    overridden_cursor_count: usize,
 }
 
 // SAFETY: Access is serialized inside `RuntimeHub`'s `FutexMutex`.
@@ -85,7 +94,15 @@ impl LiveX11Driver {
         }
         input_filter::register_hud_x11_display(display as usize);
         let root = unsafe { (api.default_root_window)(display) };
-        Some(Self { api, display, root })
+        let arrow_cursor = unsafe { (api.create_font_cursor)(display, XC_LEFT_PTR) };
+        Some(Self {
+            api,
+            display,
+            root,
+            arrow_cursor,
+            overridden_cursor_windows: [0; 4],
+            overridden_cursor_count: 0,
+        })
     }
 
     #[inline]
@@ -97,6 +114,15 @@ impl LiveX11Driver {
 impl Drop for LiveX11Driver {
     fn drop(&mut self) {
         if !self.display.is_null() {
+            if self.overridden_cursor_count > 0 {
+                self.restore_game_cursor(0);
+            }
+            if self.arrow_cursor != 0 {
+                unsafe {
+                    let _ = (self.api.free_cursor)(self.display, self.arrow_cursor);
+                }
+                self.arrow_cursor = 0;
+            }
             input_filter::register_hud_x11_display(0);
             unsafe {
                 let _ = (self.api.close_display)(self.display);
@@ -298,6 +324,85 @@ impl X11Driver for LiveX11Driver {
         }
         count
     }
+
+    fn window_size(&mut self, window: u64) -> Option<(i32, i32)> {
+        if window == 0 || self.display.is_null() {
+            return None;
+        }
+        let mut attrs = unsafe { core::mem::zeroed::<XWindowAttributes>() };
+        let ok = unsafe { (self.api.get_window_attributes)(self.display, window, &mut attrs) };
+        if ok != 0 && attrs.width > 0 && attrs.height > 0 {
+            Some((attrs.width, attrs.height))
+        } else {
+            None
+        }
+    }
+
+    fn force_os_cursor_visible(&mut self, window: u64) {
+        if window == 0 || self.display.is_null() || self.arrow_cursor == 0 {
+            return;
+        }
+        self.overridden_cursor_count = 0;
+        let mut cur = window;
+        while cur != 0 && cur != self.root && self.overridden_cursor_count < self.overridden_cursor_windows.len() {
+            self.overridden_cursor_windows[self.overridden_cursor_count] = cur;
+            self.overridden_cursor_count += 1;
+            unsafe {
+                let _ = (self.api.define_cursor)(self.display, cur, self.arrow_cursor);
+            }
+            let mut root_ret = 0;
+            let mut parent_ret = 0;
+            let mut children: *mut x11::Window = ptr::null_mut();
+            let mut nchildren = 0u32;
+            let ok = unsafe {
+                (self.api.query_tree)(
+                    self.display,
+                    cur,
+                    &mut root_ret,
+                    &mut parent_ret,
+                    &mut children,
+                    &mut nchildren,
+                )
+            };
+            if !children.is_null() {
+                unsafe {
+                    let _ = (self.api.free)(children.cast());
+                }
+            }
+            if ok == 0 || parent_ret == 0 || parent_ret == root_ret || parent_ret == cur {
+                break;
+            }
+            cur = parent_ret;
+        }
+        unsafe {
+            let _ = (self.api.flush)(self.display);
+        }
+    }
+
+    fn restore_game_cursor(&mut self, _window: u64) {
+        if self.display.is_null() || self.overridden_cursor_count == 0 {
+            self.overridden_cursor_count = 0;
+            return;
+        }
+        for i in 0..self.overridden_cursor_count {
+            let w = self.overridden_cursor_windows[i];
+            if w == 0 {
+                continue;
+            }
+            match input_filter::saved_cursor_for_window(w) {
+                Some(cur) if cur != 0 => unsafe {
+                    let _ = (self.api.define_cursor)(self.display, w, cur);
+                },
+                _ => unsafe {
+                    let _ = (self.api.undefine_cursor)(self.display, w);
+                },
+            }
+        }
+        self.overridden_cursor_count = 0;
+        unsafe {
+            let _ = (self.api.flush)(self.display);
+        }
+    }
 }
 
 #[inline]
@@ -391,6 +496,7 @@ pub struct InputController<X: X11Driver = LiveX11Driver> {
     prev_hotkey_down: [bool; 4],
     prev_keymap: [u8; 32],
     last_keymap_poll_ns: u64,
+    cursor_forced_visible: bool,
 }
 
 impl InputController<LiveX11Driver> {
@@ -430,6 +536,7 @@ impl<X: X11Driver> InputController<X> {
             prev_hotkey_down: [false; 4],
             prev_keymap: [0u8; 32],
             last_keymap_poll_ns: 0,
+            cursor_forced_visible: false,
         }
     }
 
@@ -456,26 +563,43 @@ impl<X: X11Driver> InputController<X> {
     }
 
     /// Synchronizes the ELF input interposer blocking policy with `gui_open`, snapshotting
-    /// currently held X11 keys/buttons and cursor position on open for owed-release symmetry.
+    /// currently held X11 keys/buttons and cursor position on open for owed-release symmetry,
+    /// and forcing the native OS arrow cursor visible while the menu is open (OptiScaler parity).
     pub fn sync_blocking_state(&mut self, gui_open: bool) {
         if gui_open {
             let mut km = [0u8; 32];
             let mut has_km = false;
             let mut cursor_snap = None;
-            if self.x11.is_some() {
-                let win = self.resolve_grab_window().unwrap_or(0);
-                if let Some(drv) = self.x11.as_mut() {
-                    has_km = drv.query_keymap(&mut km);
-                    if win != 0
-                        && let Some((wx, wy, btn_mask)) = drv.query_pointer(win)
-                    {
-                        cursor_snap = Some((wx, wy, wx, wy, btn_mask));
-                    }
+            let win = if self.x11.is_some() {
+                self.resolve_grab_window().unwrap_or(0)
+            } else {
+                0
+            };
+            if let Some(drv) = self.x11.as_mut() {
+                has_km = drv.query_keymap(&mut km);
+                if win != 0
+                    && let Some((wx, wy, btn_mask)) = drv.query_pointer(win)
+                {
+                    cursor_snap = Some((wx, wy, wx, wy, btn_mask));
                 }
             }
             input_filter::set_menu_blocking(true, has_km.then_some(&km), cursor_snap);
+            if !self.cursor_forced_visible
+                && win != 0
+                && let Some(drv) = self.x11.as_mut()
+            {
+                drv.force_os_cursor_visible(win);
+                self.cursor_forced_visible = true;
+            }
         } else {
             input_filter::set_menu_blocking(false, None, None);
+            if self.cursor_forced_visible {
+                let win = self.target_window;
+                if let Some(drv) = self.x11.as_mut() {
+                    drv.restore_game_cursor(win);
+                }
+                self.cursor_forced_visible = false;
+            }
         }
     }
 
@@ -668,18 +792,18 @@ impl<X: X11Driver> InputController<X> {
         &mut self,
         cfg: &mut HudConfig,
         viewport: [f32; 2],
-    ) -> (InputActions, UiInputFrame, bool) {
+    ) -> (InputActions, UiInputFrame) {
         self.poll_frame_at(cfg, viewport, os::monotonic_ns())
     }
 
     /// Polls X11 and/or `evdev` input for one frame at monotonic timestamp `now_ns`, manages
-    /// grab/pending-ungrab state, and returns `(InputActions, UiInputFrame, draw_soft_cursor)`.
+    /// grab/pending-ungrab state, and returns `(InputActions, UiInputFrame)`.
     pub fn poll_frame_at(
         &mut self,
         cfg: &mut HudConfig,
         viewport: [f32; 2],
         now_ns: u64,
-    ) -> (InputActions, UiInputFrame, bool) {
+    ) -> (InputActions, UiInputFrame) {
         let mut actions = InputActions::default();
         let mut ui = UiInputFrame {
             mouse_x: self.mouse_x,
@@ -766,6 +890,7 @@ impl<X: X11Driver> InputController<X> {
         let mut x11_events = [X11PolledEvent::Motion { x: 0, y: 0 }; 32];
         let mut x11_count = 0usize;
         let mut x11_polled_ptr = None;
+        let mut x11_win_size = None;
         let mut x11_keymap = [0u8; 32];
         let mut has_keymap = false;
 
@@ -779,6 +904,7 @@ impl<X: X11Driver> InputController<X> {
                 x11_count = drv.poll_events(&mut x11_events);
                 if win != 0 && (cfg.gui_open || self.pending_ungrab) {
                     x11_polled_ptr = drv.query_pointer(win);
+                    x11_win_size = drv.window_size(win);
                 }
                 if should_poll_keymap {
                     has_keymap = drv.query_keymap(&mut x11_keymap);
@@ -835,11 +961,18 @@ impl<X: X11Driver> InputController<X> {
 
         if let Some((px, py, btn_mask)) = x11_polled_ptr {
             // On X11/XWayland, `XQueryPointer(target_window)` is the single authoritative cursor
-            // position in target-window coordinates (1:1 with the native OS cursor). Always
-            // preferring it over interposed `Motion`/`RelMotion` prevents cursor jumping caused by
-            // Wine child-window offsets or unscaled XI2 raw deltas alternating with `XQueryPointer`.
-            self.mouse_x = clamp_f32(px as f32, 0.0, viewport[0].max(1.0));
-            self.mouse_y = clamp_f32(py as f32, 0.0, viewport[1].max(1.0));
+            // position in target-window coordinates (1:1 with the native OS cursor). When the X11
+            // window dimensions differ from the Vulkan swapchain viewport (e.g. HiDPI fractional
+            // scaling), scale cleanly into swapchain pixel space.
+            let (sx, sy) = match x11_win_size {
+                Some((ww, wh)) if ww > 0 && wh > 0 => (
+                    (px as f32) * (viewport[0] / (ww as f32)),
+                    (py as f32) * (viewport[1] / (wh as f32)),
+                ),
+                _ => (px as f32, py as f32),
+            };
+            self.mouse_x = clamp_f32(sx, 0.0, viewport[0].max(1.0));
+            self.mouse_y = clamp_f32(sy, 0.0, viewport[1].max(1.0));
             // Only overwrite button state from query_pointer when no explicit button event
             // (from interposed X11 or grabbed queue) already updated it this frame.
             let had_btn_event = had_interposed_btn
@@ -1003,15 +1136,19 @@ impl<X: X11Driver> InputController<X> {
         ui.left_released = !left_down && self.prev_left_down;
         self.prev_left_down = left_down;
 
-        // Always use the native OS cursor; never draw a custom software cursor over it.
-        let draw_soft_cursor = false;
-
-        (actions, ui, draw_soft_cursor)
+        (actions, ui)
     }
 }
 
 impl<X: X11Driver> Drop for InputController<X> {
     fn drop(&mut self) {
+        if self.cursor_forced_visible {
+            let win = self.target_window;
+            if let Some(drv) = self.x11.as_mut() {
+                drv.restore_game_cursor(win);
+            }
+            self.cursor_forced_visible = false;
+        }
         self.release_grabs();
     }
 }

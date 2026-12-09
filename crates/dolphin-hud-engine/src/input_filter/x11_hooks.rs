@@ -83,6 +83,8 @@ type PfnXGrabPointer = unsafe extern "C" fn(
     Time,
 ) -> c_int;
 type PfnXUngrabPointer = unsafe extern "C" fn(*mut Display, Time) -> c_int;
+type PfnXDefineCursor = unsafe extern "C" fn(*mut Display, Window, Cursor) -> c_int;
+type PfnXUndefineCursor = unsafe extern "C" fn(*mut Display, Window) -> c_int;
 type PfnXPending = unsafe extern "C" fn(*mut Display) -> c_int;
 type PfnXFlush = unsafe extern "C" fn(*mut Display) -> c_int;
 type PfnXGetEventData = unsafe extern "C" fn(*mut Display, *mut XGenericEventCookie) -> Bool;
@@ -100,6 +102,8 @@ static REAL_X_QUERY_KEYMAP: AtomicUsize = AtomicUsize::new(0);
 static REAL_X_WARP_POINTER: AtomicUsize = AtomicUsize::new(0);
 static REAL_X_GRAB_POINTER: AtomicUsize = AtomicUsize::new(0);
 static REAL_X_UNGRAB_POINTER: AtomicUsize = AtomicUsize::new(0);
+static REAL_X_DEFINE_CURSOR: AtomicUsize = AtomicUsize::new(0);
+static REAL_X_UNDEFINE_CURSOR: AtomicUsize = AtomicUsize::new(0);
 static REAL_X_PENDING: AtomicUsize = AtomicUsize::new(0);
 static REAL_X_FLUSH: AtomicUsize = AtomicUsize::new(0);
 static REAL_X_GET_EVENT_DATA: AtomicUsize = AtomicUsize::new(0);
@@ -480,8 +484,9 @@ pub unsafe fn hook_x_check_if_event(
     if !should_intercept(dpy) {
         return unsafe { real_fn(dpy, event_return, predicate, arg) };
     }
+    let blocking = is_menu_blocking();
     unsafe { service_pending_grab_ops(dpy) };
-    if !is_menu_blocking() || event_return.is_null() {
+    if !blocking || event_return.is_null() {
         return unsafe { real_fn(dpy, event_return, predicate, arg) };
     }
 
@@ -514,8 +519,9 @@ pub unsafe fn hook_x_next_event(dpy: *mut Display, event_return: *mut XEvent) ->
     if !should_intercept(dpy) {
         return unsafe { real_fn(dpy, event_return) };
     }
+    let blocking = is_menu_blocking();
     unsafe { service_pending_grab_ops(dpy) };
-    if !is_menu_blocking() || event_return.is_null() {
+    if !blocking || event_return.is_null() {
         return unsafe { real_fn(dpy, event_return) };
     }
 
@@ -559,8 +565,9 @@ pub unsafe fn hook_x_peek_event(dpy: *mut Display, event_return: *mut XEvent) ->
     if !should_intercept(dpy) {
         return unsafe { real_peek(dpy, event_return) };
     }
+    let blocking = is_menu_blocking();
     unsafe { service_pending_grab_ops(dpy) };
-    if !is_menu_blocking() || event_return.is_null() {
+    if !blocking || event_return.is_null() {
         return unsafe { real_peek(dpy, event_return) };
     }
 
@@ -614,8 +621,9 @@ pub unsafe fn hook_x_check_mask_event(
     if !should_intercept(dpy) {
         return unsafe { real_fn(dpy, event_mask, event_return) };
     }
+    let blocking = is_menu_blocking();
     unsafe { service_pending_grab_ops(dpy) };
-    if !is_menu_blocking() || event_return.is_null() {
+    if !blocking || event_return.is_null() {
         return unsafe { real_fn(dpy, event_mask, event_return) };
     }
     for _ in 0..MAX_DRAIN_ITERS {
@@ -652,8 +660,9 @@ pub unsafe fn hook_x_check_window_event(
     if !should_intercept(dpy) {
         return unsafe { real_fn(dpy, w, event_mask, event_return) };
     }
+    let blocking = is_menu_blocking();
     unsafe { service_pending_grab_ops(dpy) };
-    if !is_menu_blocking() || event_return.is_null() {
+    if !blocking || event_return.is_null() {
         return unsafe { real_fn(dpy, w, event_mask, event_return) };
     }
     for _ in 0..MAX_DRAIN_ITERS {
@@ -693,8 +702,9 @@ pub unsafe fn hook_x_check_typed_window_event(
     if !should_intercept(dpy) {
         return unsafe { real_fn(dpy, w, event_type, event_return) };
     }
+    let blocking = is_menu_blocking();
     unsafe { service_pending_grab_ops(dpy) };
-    if !is_menu_blocking() || event_return.is_null() {
+    if !blocking || event_return.is_null() {
         return unsafe { real_fn(dpy, w, event_type, event_return) };
     }
     for _ in 0..MAX_DRAIN_ITERS {
@@ -731,8 +741,9 @@ pub unsafe fn hook_x_window_event(
     if !should_intercept(dpy) {
         return unsafe { real_fn(dpy, w, event_mask, event_return) };
     }
+    let blocking = is_menu_blocking();
     unsafe { service_pending_grab_ops(dpy) };
-    if !is_menu_blocking() || event_return.is_null() {
+    if !blocking || event_return.is_null() {
         return unsafe { real_fn(dpy, w, event_mask, event_return) };
     }
     let pending_fn = unsafe { resolve_cached::<PfnXPending>(&REAL_X_PENDING, c"XPending") };
@@ -798,6 +809,7 @@ pub unsafe fn hook_x_query_pointer(
             )
         };
     }
+    let blocking = is_menu_blocking();
     unsafe { service_pending_grab_ops(dpy) };
     let ok = {
         let _b = TidBypassGuard::enter();
@@ -815,7 +827,7 @@ pub unsafe fn hook_x_query_pointer(
             )
         }
     };
-    if ok != 0 && is_menu_blocking() {
+    if ok != 0 && blocking {
         let mut rx = if !root_x_return.is_null() {
             unsafe { *root_x_return }
         } else {
@@ -874,12 +886,13 @@ pub unsafe fn hook_x_query_keymap(dpy: *mut Display, keys_return: *mut c_char) -
     if !should_intercept(dpy) {
         return unsafe { real_fn(dpy, keys_return) };
     }
+    let blocking = is_menu_blocking();
     unsafe { service_pending_grab_ops(dpy) };
     let rc = {
         let _b = TidBypassGuard::enter();
         unsafe { real_fn(dpy, keys_return) }
     };
-    if is_menu_blocking() && !keys_return.is_null() {
+    if blocking && !keys_return.is_null() {
         let bits = unsafe { &mut *(keys_return as *mut [u8; 32]) };
         mask_query_keymap_for_game(bits);
     }
@@ -914,8 +927,9 @@ pub unsafe fn hook_x_warp_pointer(
             )
         };
     }
+    let blocking = is_menu_blocking();
     unsafe { service_pending_grab_ops(dpy) };
-    if is_menu_blocking() {
+    if blocking {
         return 1;
     }
     unsafe {
@@ -1024,4 +1038,57 @@ pub unsafe fn hook_x_ungrab_pointer(dpy: *mut Display, time: Time) -> c_int {
     }
     let _b = TidBypassGuard::enter();
     unsafe { real_fn(dpy, time) }
+}
+
+/// Hook 13/14: `XDefineCursor` (tracks game cursor per window; blocks hiding/changing cursor
+/// while the Dolphin HUD menu is open so the native OS arrow cursor stays visible).
+///
+/// # Safety
+/// Must only be called with valid Xlib `Display`, `Window`, and `Cursor` handles.
+pub unsafe fn hook_x_define_cursor(dpy: *mut Display, w: Window, cursor: Cursor) -> c_int {
+    let Some(real_fn) =
+        (unsafe { resolve_cached::<PfnXDefineCursor>(&REAL_X_DEFINE_CURSOR, c"XDefineCursor") })
+    else {
+        return 1;
+    };
+    if !should_intercept(dpy) {
+        return unsafe { real_fn(dpy, w, cursor) };
+    }
+    let blocking = is_menu_blocking();
+    unsafe { service_pending_grab_ops(dpy) };
+    {
+        let mut st = FILTER_STATE.lock();
+        st.cursor.record_window_cursor(w, cursor, blocking);
+    }
+    if blocking {
+        return 1;
+    }
+    let _b = TidBypassGuard::enter();
+    unsafe { real_fn(dpy, w, cursor) }
+}
+
+/// Hook 14/14: `XUndefineCursor` (tracks game cursor reset; defers while menu is open).
+///
+/// # Safety
+/// Must only be called with valid Xlib `Display` and `Window` handles.
+pub unsafe fn hook_x_undefine_cursor(dpy: *mut Display, w: Window) -> c_int {
+    let Some(real_fn) = (unsafe {
+        resolve_cached::<PfnXUndefineCursor>(&REAL_X_UNDEFINE_CURSOR, c"XUndefineCursor")
+    }) else {
+        return 1;
+    };
+    if !should_intercept(dpy) {
+        return unsafe { real_fn(dpy, w) };
+    }
+    let blocking = is_menu_blocking();
+    unsafe { service_pending_grab_ops(dpy) };
+    {
+        let mut st = FILTER_STATE.lock();
+        st.cursor.record_window_cursor(w, 0, blocking);
+    }
+    if blocking {
+        return 1;
+    }
+    let _b = TidBypassGuard::enter();
+    unsafe { real_fn(dpy, w) }
 }

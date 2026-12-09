@@ -33,6 +33,10 @@ struct MockX11 {
     keymap_ok: bool,
     pointer_grab_calls: usize,
     keyboard_grab_calls: usize,
+    win_size: Option<(i32, i32)>,
+    force_cursor_calls: usize,
+    restore_cursor_calls: usize,
+    last_cursor_window: u64,
 }
 
 impl MockX11 {
@@ -51,6 +55,10 @@ impl MockX11 {
             keymap_ok: false,
             pointer_grab_calls: 0,
             keyboard_grab_calls: 0,
+            win_size: None,
+            force_cursor_calls: 0,
+            restore_cursor_calls: 0,
+            last_cursor_window: 0,
         }
     }
 
@@ -119,6 +127,20 @@ impl X11Driver for MockX11 {
         }
         n
     }
+
+    fn window_size(&mut self, _window: u64) -> Option<(i32, i32)> {
+        self.win_size
+    }
+
+    fn force_os_cursor_visible(&mut self, window: u64) {
+        self.force_cursor_calls += 1;
+        self.last_cursor_window = window;
+    }
+
+    fn restore_game_cursor(&mut self, window: u64) {
+        self.restore_cursor_calls += 1;
+        self.last_cursor_window = window;
+    }
 }
 
 #[test]
@@ -136,7 +158,7 @@ fn test_x11_already_grabbed_falls_back_to_keyboard() {
         evdev_code: KEY_TAB,
         mod_mask: 0,
     });
-    let (_act, ui1, _soft) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    let (_act, ui1) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert!(!ctrl.is_pointer_grabbed());
     assert!(ctrl.is_keyboard_fallback_active());
     assert_eq!(ui1.nav_key, Some(NavKey::Tab));
@@ -148,7 +170,7 @@ fn test_x11_already_grabbed_falls_back_to_keyboard() {
         evdev_code: KEY_DOWN,
         mod_mask: 0,
     });
-    let (_act, ui2, _soft) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    let (_act, ui2) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert_eq!(ui2.nav_key, Some(NavKey::Down));
 
     // Frame 3: Enter key -> NavKey::Enter.
@@ -156,7 +178,7 @@ fn test_x11_already_grabbed_falls_back_to_keyboard() {
         evdev_code: KEY_ENTER,
         mod_mask: 0,
     });
-    let (_act, ui3, _soft) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    let (_act, ui3) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert_eq!(ui3.nav_key, Some(NavKey::Enter));
 }
 
@@ -177,15 +199,14 @@ fn test_ungrab_waits_for_mouse_release() {
         x: 300,
         y: 200,
     });
-    let (_act, ui1, soft1) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    let (_act, ui1) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert!(ctrl.is_pointer_grabbed());
-    assert!(!soft1);
     assert!(ui1.left_down && ui1.left_pressed);
     assert!(!ctrl.is_pending_ungrab());
 
     // Frame 2: user closes menu while left mouse button is STILL held.
     cfg.gui_open = false;
-    let (_act, ui2, _soft2) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    let (_act, ui2) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert!(ui2.left_down);
     assert!(ctrl.is_pending_ungrab());
     assert!(ctrl.is_pointer_grabbed());
@@ -197,7 +218,7 @@ fn test_ungrab_waits_for_mouse_release() {
         x: 300,
         y: 200,
     });
-    let (_act, ui3, _soft3) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    let (_act, ui3) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert!(!ui3.left_down && ui3.left_released);
     assert!(!ctrl.is_pending_ungrab());
     assert!(!ctrl.is_pointer_grabbed());
@@ -220,7 +241,7 @@ fn test_input_keybind_capture_and_cancel() {
         evdev_code: KEY_ESC,
         mod_mask: 0,
     });
-    let (act1, _, _) = ctrl.poll_frame(&mut cfg, [1280.0, 720.0]);
+    let (act1, _) = ctrl.poll_frame(&mut cfg, [1280.0, 720.0]);
     assert!(act1.cancelled_capture);
     assert!(act1.captured_keybind.is_none());
 
@@ -230,7 +251,7 @@ fn test_input_keybind_capture_and_cancel() {
         evdev_code: KEY_F12,
         mod_mask: MOD_CTRL,
     });
-    let (act2, _, _) = ctrl.poll_frame(&mut cfg, [1280.0, 720.0]);
+    let (act2, _) = ctrl.poll_frame(&mut cfg, [1280.0, 720.0]);
     assert_eq!(act2.captured_keybind, Some(Keybind::new(MOD_CTRL, KEY_F12)));
 }
 
@@ -288,12 +309,11 @@ fn test_default_passive_x11_mode_never_grabs_and_supports_mouse_and_keybind_capt
 
     // Frame 1: mouse click polled via XQueryPointer without ever calling XGrabPointer/XGrabKeyboard.
     ctrl.driver_mut().unwrap().pointer_state = Some((420, 310, 1));
-    let (_act, ui, soft_cursor) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    let (_act, ui) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert_eq!(ctrl.driver_mut().unwrap().pointer_grab_calls, 0);
     assert_eq!(ctrl.driver_mut().unwrap().keyboard_grab_calls, 0);
     assert!(!ctrl.is_pointer_grabbed());
     assert!(!ctrl.is_keyboard_grabbed());
-    assert!(!soft_cursor);
     assert_eq!(ui.mouse_x, 420.0);
     assert_eq!(ui.mouse_y, 310.0);
     assert!(ui.left_down && ui.left_pressed);
@@ -301,7 +321,7 @@ fn test_default_passive_x11_mode_never_grabs_and_supports_mouse_and_keybind_capt
     // Frame 2: passive XQueryKeymap supports keybind capture without keyboard grab.
     ctrl.set_keybind_capture(true);
     ctrl.driver_mut().unwrap().set_keymap_evdev(KEY_F12, true);
-    let (act2, _, _) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    let (act2, _) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert_eq!(act2.captured_keybind, Some(Keybind::new(0, KEY_F12)));
     assert_eq!(ctrl.driver_mut().unwrap().keyboard_grab_calls, 0);
 }
@@ -756,8 +776,7 @@ fn test_input_controller_consumes_interposed_events_when_interposer_active() {
         mod_mask: 0,
     });
 
-    let (_act, ui, soft_cursor) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
-    assert!(!soft_cursor);
+    let (_act, ui) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert_eq!(ui.mouse_x, 640.0);
     assert_eq!(ui.mouse_y, 360.0);
     assert!(ui.left_down && ui.left_pressed);
@@ -802,14 +821,33 @@ fn test_x11_query_pointer_overrides_interposed_subwindow_and_raw_motion() {
         has_pos: true,
     });
 
-    let (_act, ui, soft_cursor) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
-    assert!(!soft_cursor);
+    let (_act, ui) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert_eq!(ui.mouse_x, 500.0);
     assert_eq!(ui.mouse_y, 320.0);
     assert!(ui.left_down && ui.left_pressed);
+    assert_eq!(ctrl.driver_mut().unwrap().force_cursor_calls, 1);
+    assert_eq!(ctrl.driver_mut().unwrap().last_cursor_window, 0x1234);
 
     ctrl.sync_blocking_state(false);
+    assert_eq!(ctrl.driver_mut().unwrap().restore_cursor_calls, 1);
     reset_on_shutdown();
+}
+
+#[test]
+fn test_x11_hidpi_window_size_scales_pointer_to_swapchain_viewport() {
+    let mut mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
+    mock.pointer_state = Some((480, 270, 0));
+    mock.win_size = Some((960, 540)); // e.g. 200% logical window size for 1920x1080 swapchain
+    let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
+    ctrl.set_target_window(0x4321);
+    let mut cfg = HudConfig {
+        gui_open: true,
+        ..Default::default()
+    };
+
+    let (_act, ui) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    assert_eq!(ui.mouse_x, 960.0);
+    assert_eq!(ui.mouse_y, 540.0);
 }
 
 #[test]
@@ -832,7 +870,7 @@ fn test_input_controller_wayland_interposed_hotkey_toggles_menu_when_closed() {
         evdev_code: KEY_F12,
         mod_mask: 0,
     });
-    let (act, _ui, _soft) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    let (act, _ui) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert!(act.toggle_menu);
 
     reset_on_shutdown();

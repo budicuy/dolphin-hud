@@ -293,7 +293,7 @@ impl RuntimeHub {
 
         // 4. Poll input (X11 / evdev)
         let viewport = [viewport_w as f32, viewport_h as f32];
-        let (in_actions, ui_input, draw_soft_cursor) =
+        let (in_actions, ui_input) =
             state.input.poll_frame_at(&mut state.cfg, viewport, now_ns);
 
         if in_actions.cancelled_capture {
@@ -361,7 +361,6 @@ impl RuntimeHub {
                 &ui_rec_status,
                 viewport,
                 &ui_input,
-                draw_soft_cursor,
                 &mut dl,
             );
             (act, !dl.indices().is_empty() && !dl.cmds().is_empty())

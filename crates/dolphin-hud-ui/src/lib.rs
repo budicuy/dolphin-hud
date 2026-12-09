@@ -49,7 +49,7 @@ impl UiState {
         self.toasts.push(text, level, now_ns, duration_ns);
     }
 
-    /// Builds a complete frame of HUD + optional 5-tab menu + optional software cursor into `out`.
+    /// Builds a complete frame of HUD + optional 5-tab menu into `out`.
     #[allow(clippy::too_many_arguments)]
     pub fn build_frame(
         &mut self,
@@ -61,7 +61,6 @@ impl UiState {
         rec_status: &RecorderUiStatus,
         viewport: [f32; 2],
         input: &UiInputFrame,
-        draw_soft_cursor: bool,
         out: &mut DrawList,
     ) -> UiAction {
         out.clear();
@@ -93,9 +92,6 @@ impl UiState {
             action = self
                 .menu
                 .draw_menu(out, &atlas, cfg, diag, rec_status, viewport, input);
-            if draw_soft_cursor {
-                widgets::draw_soft_cursor(out, input.mouse_x, input.mouse_y, cfg.colors.accent);
-            }
         }
 
         action

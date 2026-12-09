@@ -22,6 +22,9 @@ pub const GRAB_MODE_SYNC: c_int = 0;
 pub const GRAB_MODE_ASYNC: c_int = 1;
 pub const CURRENT_TIME: Time = 0;
 
+// Standard X11 cursor font glyph (`<X11/cursorfont.h>`)
+pub const XC_LEFT_PTR: c_uint = 68;
+
 // Event masks
 pub const KEY_PRESS_MASK: c_long = 1 << 0;
 pub const KEY_RELEASE_MASK: c_long = 1 << 1;
@@ -313,6 +316,20 @@ pub struct X11Api {
     ) -> Status,
     pub keysym_to_keycode:
         unsafe extern "C" fn(display: *mut Display, keysym: KeySym) -> KeyCode,
+    pub create_font_cursor: unsafe extern "C" fn(display: *mut Display, shape: c_uint) -> Cursor,
+    pub free_cursor: unsafe extern "C" fn(display: *mut Display, cursor: Cursor) -> c_int,
+    pub define_cursor:
+        unsafe extern "C" fn(display: *mut Display, w: Window, cursor: Cursor) -> c_int,
+    pub undefine_cursor: unsafe extern "C" fn(display: *mut Display, w: Window) -> c_int,
+    pub query_tree: unsafe extern "C" fn(
+        display: *mut Display,
+        w: Window,
+        root_return: *mut Window,
+        parent_return: *mut Window,
+        children_return: *mut *mut Window,
+        nchildren_return: *mut c_uint,
+    ) -> Status,
+    pub free: unsafe extern "C" fn(data: *mut c_void) -> c_int,
     pub xi_query_version: Option<
         unsafe extern "C" fn(
             display: *mut Display,
@@ -353,6 +370,12 @@ impl X11Api {
                 get_input_focus: lib.symbol(c"XGetInputFocus")?,
                 get_window_attributes: lib.symbol(c"XGetWindowAttributes")?,
                 keysym_to_keycode: lib.symbol(c"XKeysymToKeycode")?,
+                create_font_cursor: lib.symbol(c"XCreateFontCursor")?,
+                free_cursor: lib.symbol(c"XFreeCursor")?,
+                define_cursor: lib.symbol(c"XDefineCursor")?,
+                undefine_cursor: lib.symbol(c"XUndefineCursor")?,
+                query_tree: lib.symbol(c"XQueryTree")?,
+                free: lib.symbol(c"XFree")?,
                 xi_query_version,
                 _xi_lib: xi_lib,
                 _lib: lib,

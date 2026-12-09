@@ -15,6 +15,8 @@ use dolphin_hud_sys::{FutexMutex, os};
 const MAX_BYPASS_TIDS: usize = 16;
 /// Capacity of the static `.bss` interposed event ring buffer.
 pub const INTERPOSED_RING_CAP: usize = 256;
+/// Maximum tracked X11 windows for game cursor save/restore (`XDefineCursor`).
+pub const MAX_TRACKED_CURSORS: usize = 16;
 
 /// Decoded input event captured by the X11/Wayland interposer for Dolphin HUD's UI.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -313,8 +315,30 @@ impl SavedGameGrab {
     }
 }
 
-/// Manages game pointer confinement (`XGrabPointer` / `XUngrabPointer`) and frozen cursor
-/// coordinates while the Dolphin HUD menu is open (OptiScaler `ClipCursor` equivalent).
+/// Captured cursor state for an X11 window modified by the game via `XDefineCursor`/`XUndefineCursor`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TrackedWindowCursor {
+    pub window: c_ulong,
+    pub saved_cursor: c_ulong,
+    pub deferred_cursor: c_ulong,
+    pub has_deferred: bool,
+}
+
+impl TrackedWindowCursor {
+    #[inline]
+    pub const fn empty() -> Self {
+        Self {
+            window: 0,
+            saved_cursor: 0,
+            deferred_cursor: 0,
+            has_deferred: false,
+        }
+    }
+}
+
+/// Manages game pointer confinement (`XGrabPointer` / `XUngrabPointer`), window cursor overrides
+/// (`XDefineCursor` / `XUndefineCursor`), and frozen cursor coordinates while the Dolphin HUD
+/// menu is open (OptiScaler `ClipCursor` + `ShowCursor`/`SetCursor` equivalent).
 pub struct CursorBlockState {
     saved_grab: SavedGameGrab,
     deferred_grab: SavedGameGrab,
@@ -323,6 +347,7 @@ pub struct CursorBlockState {
     grab_released_for_menu: bool,
     pending_ungrab_display: usize,
     pending_regrab: SavedGameGrab,
+    tracked_cursors: [TrackedWindowCursor; MAX_TRACKED_CURSORS],
     frozen_root_x: i32,
     frozen_root_y: i32,
     frozen_win_x: i32,
@@ -348,6 +373,7 @@ impl CursorBlockState {
             grab_released_for_menu: false,
             pending_ungrab_display: 0,
             pending_regrab: SavedGameGrab::empty(),
+            tracked_cursors: [TrackedWindowCursor::empty(); MAX_TRACKED_CURSORS],
             frozen_root_x: 0,
             frozen_root_y: 0,
             frozen_win_x: 0,
@@ -379,6 +405,57 @@ impl CursorBlockState {
         }
     }
 
+    /// Records a game `XDefineCursor(w, cursor)` or `XUndefineCursor(w)` (`cursor = 0`).
+    /// While the menu is open, the requested cursor is stored as deferred so it cannot hide the
+    /// native OS cursor and is restored automatically when the menu closes.
+    pub fn record_window_cursor(&mut self, window: c_ulong, cursor: c_ulong, menu_blocking: bool) {
+        if window == 0 {
+            return;
+        }
+        let mut target_idx = None;
+        for (i, slot) in self.tracked_cursors.iter().enumerate() {
+            if slot.window == window {
+                target_idx = Some(i);
+                break;
+            }
+        }
+        let idx = target_idx.unwrap_or_else(|| {
+            self.tracked_cursors
+                .iter()
+                .position(|s| s.window == 0)
+                .unwrap_or(0)
+        });
+        let slot = &mut self.tracked_cursors[idx];
+        if slot.window != window {
+            *slot = TrackedWindowCursor::empty();
+            slot.window = window;
+        }
+        if menu_blocking {
+            slot.deferred_cursor = cursor;
+            slot.has_deferred = true;
+        } else {
+            slot.saved_cursor = cursor;
+            slot.has_deferred = false;
+        }
+    }
+
+    /// Returns the game's tracked X11 cursor XID for `window` (`0` = `None`/`XUndefineCursor`).
+    pub fn saved_cursor_for_window(&self, window: c_ulong) -> Option<c_ulong> {
+        if window == 0 {
+            return None;
+        }
+        for slot in &self.tracked_cursors {
+            if slot.window == window {
+                return Some(if slot.has_deferred {
+                    slot.deferred_cursor
+                } else {
+                    slot.saved_cursor
+                });
+            }
+        }
+        None
+    }
+
     pub fn on_menu_open(&mut self, frozen_cursor: Option<(i32, i32, i32, i32)>) {
         if let Some((rx, ry, wx, wy)) = frozen_cursor {
             self.frozen_root_x = rx;
@@ -392,6 +469,9 @@ impl CursorBlockState {
         self.deferred_explicit_ungrab = false;
         self.deferred_grab = SavedGameGrab::empty();
         self.pending_regrab = SavedGameGrab::empty();
+        for slot in &mut self.tracked_cursors {
+            slot.has_deferred = false;
+        }
 
         if self.saved_grab.active && self.saved_grab.display != 0 && !self.grab_released_for_menu {
             self.grab_released_for_menu = true;
@@ -424,6 +504,12 @@ impl CursorBlockState {
         self.has_deferred_grab = false;
         self.deferred_explicit_ungrab = false;
         self.deferred_grab = SavedGameGrab::empty();
+        for slot in &mut self.tracked_cursors {
+            if slot.has_deferred {
+                slot.saved_cursor = slot.deferred_cursor;
+                slot.has_deferred = false;
+            }
+        }
     }
 
     /// Returns `true` iff `dpy` matches the display whose game grab must be released now.
@@ -978,6 +1064,13 @@ pub fn push_event(ev: InterposedEvent) {
 pub fn drain_events(out: &mut [InterposedEvent]) -> usize {
     let mut st = FILTER_STATE.lock();
     st.ring.drain(out)
+}
+
+/// Returns the tracked game X11 cursor for `window` (if previously set via `XDefineCursor`),
+/// used by `LiveX11Driver` to restore the game's cursor when closing the in-game menu.
+pub fn saved_cursor_for_window(window: u64) -> Option<u64> {
+    let st = FILTER_STATE.lock();
+    st.cursor.saved_cursor_for_window(window as c_ulong)
 }
 
 /// Clears all blocking flags and restores pending state cleanly during `RuntimeHub::shutdown_all`.

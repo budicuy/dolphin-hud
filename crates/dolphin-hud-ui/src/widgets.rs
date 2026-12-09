@@ -348,12 +348,3 @@ pub fn draw_keybind_row(
         text_color,
     ) != 0
 }
-
-/// Draws a crisp software crosshair/pointer cursor when the game hides the OS cursor.
-pub fn draw_soft_cursor(dl: &mut DrawList, x: f32, y: f32, accent: u32) {
-    let outline = pack_rgba8(8, 12, 20, 255);
-    dl.push_rect([x - 1.0, y - 1.0, 4.0, 14.0], outline);
-    dl.push_rect([x - 1.0, y - 1.0, 14.0, 4.0], outline);
-    dl.push_rect([x, y, 2.0, 12.0], accent);
-    dl.push_rect([x, y, 12.0, 2.0], accent);
-}

@@ -6,10 +6,10 @@ use dolphin_hud_engine::{
     hook_egl_get_proc_address, hook_egl_swap_buffers, hook_glx_get_proc_address,
     hook_glx_swap_buffers, hook_wl_proxy_add_listener, hook_wl_proxy_destroy,
     hook_x_check_if_event, hook_x_check_mask_event, hook_x_check_typed_window_event,
-    hook_x_check_window_event, hook_x_grab_pointer, hook_x_next_event, hook_x_peek_event,
-    hook_x_query_keymap, hook_x_query_pointer, hook_x_ungrab_pointer, hook_x_warp_pointer,
-    hook_x_window_event, lookup_device_proc, lookup_instance_proc,
-    negotiate_loader_layer_interface_version,
+    hook_x_check_window_event, hook_x_define_cursor, hook_x_grab_pointer, hook_x_next_event,
+    hook_x_peek_event, hook_x_query_keymap, hook_x_query_pointer, hook_x_undefine_cursor,
+    hook_x_ungrab_pointer, hook_x_warp_pointer, hook_x_window_event, lookup_device_proc,
+    lookup_instance_proc, negotiate_loader_layer_interface_version,
 };
 use dolphin_hud_sys::ffi::vulkan_abi::VkNegotiateLayerInterface;
 use dolphin_hud_sys::ffi::wayland::WlProxy;
@@ -301,7 +301,7 @@ pub unsafe extern "C" fn XGrabPointer(
     }
 }
 
-/// Export 20/22: X11 `XUngrabPointer` input interposer.
+/// Export 20/24: X11 `XUngrabPointer` input interposer.
 ///
 /// # Safety
 /// Called by Xlib applications via `LD_PRELOAD` with a valid X11 `Display`.
@@ -310,7 +310,26 @@ pub unsafe extern "C" fn XUngrabPointer(dpy: *mut Display, time: Time) -> c_int 
     unsafe { hook_x_ungrab_pointer(dpy, time) }
 }
 
-/// Export 21/22: Wayland `wl_proxy_add_listener` input interposer.
+/// Export 21/24: X11 `XDefineCursor` cursor-visibility interposer (keeps native OS cursor visible
+/// while the Dolphin HUD menu is open and restores the game's cursor on close).
+///
+/// # Safety
+/// Called by Xlib applications via `LD_PRELOAD` with valid X11 handles.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn XDefineCursor(dpy: *mut Display, w: Window, cursor: Cursor) -> c_int {
+    unsafe { hook_x_define_cursor(dpy, w, cursor) }
+}
+
+/// Export 22/24: X11 `XUndefineCursor` cursor-visibility interposer.
+///
+/// # Safety
+/// Called by Xlib applications via `LD_PRELOAD` with valid X11 handles.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn XUndefineCursor(dpy: *mut Display, w: Window) -> c_int {
+    unsafe { hook_x_undefine_cursor(dpy, w) }
+}
+
+/// Export 23/24: Wayland `wl_proxy_add_listener` input interposer.
 ///
 /// # Safety
 /// Called by Wayland clients via `LD_PRELOAD` with valid proxy and listener pointers.

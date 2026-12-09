@@ -20,6 +20,8 @@
         XWarpPointer;
         XGrabPointer;
         XUngrabPointer;
+        XDefineCursor;
+        XUndefineCursor;
         wl_proxy_add_listener;
         wl_proxy_destroy;
     local:

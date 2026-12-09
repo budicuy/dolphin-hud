@@ -7,7 +7,7 @@ use dolphin_hud_ui::atlas::font_atlas_r8;
 use dolphin_hud_ui::draw::{DrawList, MAX_DRAW_CMDS, MAX_INDICES, MAX_VERTICES};
 use dolphin_hud_ui::toast::{MAX_TOASTS, ToastLevel, ToastQueue};
 use dolphin_hud_ui::widgets::{
-    NavKey, UiAction, UiInputFrame, draw_checkbox, draw_slider, draw_soft_cursor, draw_tab_bar,
+    NavKey, UiAction, UiInputFrame, draw_checkbox, draw_slider, draw_tab_bar,
 };
 use dolphin_hud_ui::{MENU_TAB_COUNT, RecorderUiStatus, UiState};
 
@@ -140,7 +140,6 @@ fn test_widgets_and_text_emit_geometry() {
         0xFF15_CCFA,
         0xAA10_141C,
     );
-    draw_soft_cursor(&mut dl, 100.0, 100.0, 0xFFF8_BD38);
     assert!(!dl.vertices().is_empty());
     assert!(!dl.cmds().is_empty());
 }
@@ -196,7 +195,6 @@ fn test_menu_five_tabs_keyboard_and_mouse_navigation() {
                 nav_key: Some(NavKey::Tab),
                 ..UiInputFrame::default()
             },
-            true,
             &mut dl,
         );
         assert_eq!(act, UiAction::None);
@@ -221,7 +219,6 @@ fn test_menu_five_tabs_keyboard_and_mouse_navigation() {
             nav_key: Some(NavKey::Enter),
             ..UiInputFrame::default()
         },
-        false,
         &mut dl,
     );
     assert_eq!(cfg.is_metric_enabled(MetricType::Fps), !was_fps);
@@ -239,7 +236,6 @@ fn test_menu_five_tabs_keyboard_and_mouse_navigation() {
             nav_key: Some(NavKey::Tab),
             ..UiInputFrame::default()
         },
-        false,
         &mut dl,
     );
     assert_eq!(ui.menu.active_tab, 1);
@@ -257,7 +253,6 @@ fn test_menu_five_tabs_keyboard_and_mouse_navigation() {
             nav_key: Some(NavKey::Right),
             ..UiInputFrame::default()
         },
-        false,
         &mut dl,
     );
     assert!(cfg.paper_white_nits > before_nits);
@@ -277,7 +272,6 @@ fn test_menu_five_tabs_keyboard_and_mouse_navigation() {
             nav_key: Some(NavKey::Enter),
             ..UiInputFrame::default()
         },
-        false,
         &mut dl,
     );
     assert_eq!(save_act, UiAction::SaveConfig);
@@ -295,7 +289,6 @@ fn test_menu_five_tabs_keyboard_and_mouse_navigation() {
             nav_key: Some(NavKey::Esc),
             ..UiInputFrame::default()
         },
-        false,
         &mut dl,
     );
     assert_eq!(esc_act, UiAction::CloseMenu);
@@ -354,7 +347,6 @@ fn test_hud_vertical_horizontal_corners_and_toasts() {
                 &rec,
                 [1920.0, 1080.0],
                 &UiInputFrame::default(),
-                false,
                 &mut dl,
             );
             assert!(!dl.vertices().is_empty());

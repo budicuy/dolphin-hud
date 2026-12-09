@@ -440,3 +440,28 @@ fn test_wayland_listener_preserves_user_data_and_gates_pointer_version() {
     unregister_wl_proxy_slot(fake_rel);
     reset_on_shutdown();
 }
+
+#[test]
+fn test_cursor_block_state_tracks_and_defers_xdefine_cursor() {
+    let mut cbs = CursorBlockState::new();
+    let win = 0x7777u64;
+    let empty_cursor = 0x0010_0001u64;
+    let rpg_cursor = 0x0010_0002u64;
+
+    // Game hides cursor before menu opens.
+    cbs.record_window_cursor(win, empty_cursor, false);
+    assert_eq!(cbs.saved_cursor_for_window(win), Some(empty_cursor));
+
+    // Menu opens; game tries to re-set cursor to rpg_cursor -> deferred, not lost.
+    cbs.on_menu_open(None);
+    cbs.record_window_cursor(win, rpg_cursor, true);
+    assert_eq!(cbs.saved_cursor_for_window(win), Some(rpg_cursor));
+
+    // Menu closes -> deferred cursor is promoted so LiveX11Driver restores the latest game cursor.
+    cbs.on_menu_close();
+    assert_eq!(cbs.saved_cursor_for_window(win), Some(rpg_cursor));
+
+    // XUndefineCursor while menu closed clears back to 0 (None).
+    cbs.record_window_cursor(win, 0, false);
+    assert_eq!(cbs.saved_cursor_for_window(win), Some(0));
+}
