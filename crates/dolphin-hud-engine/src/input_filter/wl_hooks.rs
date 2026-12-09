@@ -40,7 +40,23 @@ static REAL_WL_PROXY_GET_VERSION: AtomicUsize = AtomicUsize::new(0);
 unsafe fn resolve_cached<T: Copy>(slot: &AtomicUsize, name: &CStr) -> Option<T> {
     let mut ptr = slot.load(Ordering::Acquire);
     if ptr == 0 {
-        let resolved = unsafe { dlsym_next(name) } as usize;
+        let mut resolved = unsafe { dlsym_next(name) } as usize;
+        if resolved == 0 {
+            // Fallback when `libwayland-client.so.0` was loaded with `RTLD_LOCAL` (e.g. `vkcube`),
+            // where `RTLD_NEXT` cannot see `RTLD_LOCAL` symbols.
+            let handle = unsafe {
+                libc::dlopen(
+                    c"libwayland-client.so.0".as_ptr(),
+                    libc::RTLD_LAZY | libc::RTLD_NOLOAD,
+                )
+            };
+            if !handle.is_null() {
+                resolved = unsafe { libc::dlsym(handle, name.as_ptr()) } as usize;
+                unsafe {
+                    let _ = libc::dlclose(handle);
+                }
+            }
+        }
         if resolved == 0 {
             return None;
         }
@@ -151,9 +167,13 @@ impl WlSlotTable {
 static WL_TABLES: FutexMutex<WlSlotTable> = FutexMutex::new(WlSlotTable::new());
 
 /// Returns `true` iff a Wayland proxy bound at `version` includes callbacks requiring `min_version`.
+///
+/// Legacy proxies created with `wl_proxy_marshal_constructor` report `version == 0`, which
+/// corresponds to protocol v1.
 #[inline]
 pub const fn wl_pointer_version_allows(version: u32, min_version: u32) -> bool {
-    version >= min_version
+    let eff = if version == 0 { 1 } else { version };
+    eff >= min_version
 }
 
 /// Registers an original `wl_pointer` listener slot (exposed for unit tests & live hook).

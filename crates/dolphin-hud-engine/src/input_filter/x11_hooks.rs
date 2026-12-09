@@ -109,7 +109,17 @@ static REAL_X_FREE_EVENT_DATA: AtomicUsize = AtomicUsize::new(0);
 unsafe fn resolve_cached<T: Copy>(slot: &AtomicUsize, name: &CStr) -> Option<T> {
     let mut ptr = slot.load(Ordering::Acquire);
     if ptr == 0 {
-        let resolved = unsafe { dlsym_next(name) } as usize;
+        let mut resolved = unsafe { dlsym_next(name) } as usize;
+        if resolved == 0 {
+            // Fallback when `libX11.so.6` was loaded with `RTLD_LOCAL` (invisible to `RTLD_NEXT`).
+            let handle = unsafe { libc::dlopen(c"libX11.so.6".as_ptr(), libc::RTLD_LAZY | libc::RTLD_NOLOAD) };
+            if !handle.is_null() {
+                resolved = unsafe { libc::dlsym(handle, name.as_ptr()) } as usize;
+                unsafe {
+                    let _ = libc::dlclose(handle);
+                }
+            }
+        }
         if resolved == 0 {
             return None;
         }

@@ -331,6 +331,8 @@ fn test_wayland_listener_preserves_user_data_and_gates_pointer_version() {
     REL_MOTION_CALLS.store(0, Ordering::Relaxed);
     KBD_KEY_CALLS.store(0, Ordering::Relaxed);
 
+    assert!(wl_pointer_version_allows(0, 1));
+    assert!(!wl_pointer_version_allows(0, 5));
     assert!(wl_pointer_version_allows(4, 1));
     assert!(!wl_pointer_version_allows(4, 5));
     assert!(!wl_pointer_version_allows(4, 8));
