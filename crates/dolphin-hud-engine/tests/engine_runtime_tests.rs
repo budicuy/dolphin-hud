@@ -719,3 +719,80 @@ fn test_gl_state_snapshot_restores_all_bindings() {
     }
     assert!(!unsafe { is_gl33_core_compatible(&gl) });
 }
+
+static INTERPOSER_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn test_input_controller_consumes_interposed_events_when_interposer_active() {
+    use dolphin_hud_engine::input_filter::{
+        InterposedEvent, mark_interposer_seen_game, push_event, reset_on_shutdown,
+    };
+    use dolphin_hud_sys::evdev::KEY_DOWN;
+
+    let _guard = INTERPOSER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_on_shutdown();
+    mark_interposer_seen_game();
+
+    let mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
+    let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
+    assert!(ctrl.is_interposer_active());
+
+    let mut cfg = HudConfig {
+        gui_open: true,
+        ..Default::default()
+    };
+    ctrl.sync_blocking_state(true);
+
+    push_event(InterposedEvent::Motion { x: 640, y: 360 });
+    push_event(InterposedEvent::ButtonPress {
+        button: 1,
+        x: 640,
+        y: 360,
+        has_pos: true,
+    });
+    push_event(InterposedEvent::Scroll { delta_y: 1.0 });
+    push_event(InterposedEvent::KeyPress {
+        evdev_code: KEY_DOWN,
+        mod_mask: 0,
+    });
+
+    let (_act, ui, soft_cursor) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    assert!(soft_cursor);
+    assert_eq!(ui.mouse_x, 640.0);
+    assert_eq!(ui.mouse_y, 360.0);
+    assert!(ui.left_down && ui.left_pressed);
+    assert_eq!(ui.scroll_y, 1.0);
+    assert_eq!(ui.nav_key, Some(NavKey::Down));
+    // Must never trigger XGrabPointer/XGrabKeyboard
+    assert_eq!(ctrl.driver_mut().unwrap().pointer_grab_calls, 0);
+    assert_eq!(ctrl.driver_mut().unwrap().keyboard_grab_calls, 0);
+
+    ctrl.sync_blocking_state(false);
+    reset_on_shutdown();
+}
+
+#[test]
+fn test_input_controller_wayland_interposed_hotkey_toggles_menu_when_closed() {
+    use dolphin_hud_engine::input_filter::{
+        InterposedEvent, mark_interposer_seen_game, push_event, reset_on_shutdown,
+    };
+
+    let _guard = INTERPOSER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_on_shutdown();
+    mark_interposer_seen_game();
+
+    let mut ctrl = InputController::<MockX11>::with_backends(None, EvdevHub::empty());
+    let mut cfg = HudConfig {
+        gui_open: false,
+        ..Default::default()
+    };
+
+    push_event(InterposedEvent::KeyPress {
+        evdev_code: KEY_F12,
+        mod_mask: 0,
+    });
+    let (act, _ui, _soft) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    assert!(act.toggle_menu);
+
+    reset_on_shutdown();
+}

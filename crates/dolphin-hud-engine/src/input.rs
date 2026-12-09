@@ -1,3 +1,4 @@
+use crate::input_filter::{self, InterposedEvent};
 use core::ptr;
 use dolphin_hud_core::math::clamp_f32;
 use dolphin_hud_core::{HudConfig, KEY_ESC, Keybind, MOD_ALT, MOD_CTRL, MOD_SHIFT, MOD_SUPER};
@@ -82,6 +83,7 @@ impl LiveX11Driver {
         if display.is_null() {
             return None;
         }
+        input_filter::register_hud_x11_display(display as usize);
         let root = unsafe { (api.default_root_window)(display) };
         Some(Self { api, display, root })
     }
@@ -95,6 +97,7 @@ impl LiveX11Driver {
 impl Drop for LiveX11Driver {
     fn drop(&mut self) {
         if !self.display.is_null() {
+            input_filter::register_hud_x11_display(0);
             unsafe {
                 let _ = (self.api.close_display)(self.display);
             }
@@ -445,6 +448,37 @@ impl<X: X11Driver> InputController<X> {
         self.allow_x11_grab
     }
 
+    /// Returns `true` when the ELF X11/Wayland interposer (`LD_PRELOAD`) has intercepted game
+    /// input in this process (full OptiScaler-style input isolation active).
+    #[inline]
+    pub fn is_interposer_active(&self) -> bool {
+        input_filter::is_interposer_active()
+    }
+
+    /// Synchronizes the ELF input interposer blocking policy with `gui_open`, snapshotting
+    /// currently held X11 keys/buttons and cursor position on open for owed-release symmetry.
+    pub fn sync_blocking_state(&mut self, gui_open: bool) {
+        if gui_open {
+            let mut km = [0u8; 32];
+            let mut has_km = false;
+            let mut cursor_snap = None;
+            if self.x11.is_some() {
+                let win = self.resolve_grab_window().unwrap_or(0);
+                if let Some(drv) = self.x11.as_mut() {
+                    has_km = drv.query_keymap(&mut km);
+                    if win != 0
+                        && let Some((wx, wy, btn_mask)) = drv.query_pointer(win)
+                    {
+                        cursor_snap = Some((wx, wy, wx, wy, btn_mask));
+                    }
+                }
+            }
+            input_filter::set_menu_blocking(true, has_km.then_some(&km), cursor_snap);
+        } else {
+            input_filter::set_menu_blocking(false, None, None);
+        }
+    }
+
     #[inline]
     pub fn set_target_window(&mut self, window: u64) {
         self.target_window = window;
@@ -653,6 +687,86 @@ impl<X: X11Driver> InputController<X> {
             ..Default::default()
         };
 
+        // 0. Drain events captured directly by the ELF X11/Wayland input interposer (if active).
+        let mut interposed = [InterposedEvent::None; 64];
+        let interposed_count = input_filter::drain_events(&mut interposed);
+        let mut had_interposed_pos = false;
+        let mut had_interposed_btn = false;
+        let mut had_interposed_key = false;
+        for &ev in &interposed[..interposed_count] {
+            match ev {
+                InterposedEvent::None | InterposedEvent::FocusChanged { .. } => {}
+                InterposedEvent::KeyPress {
+                    evdev_code,
+                    mod_mask,
+                } => {
+                    had_interposed_key = true;
+                    self.mod_mask = mod_mask;
+                    self.handle_key_press(cfg, evdev_code, mod_mask, &mut actions, &mut ui.nav_key);
+                }
+                InterposedEvent::KeyRelease {
+                    evdev_code,
+                    mod_mask,
+                } => {
+                    had_interposed_key = true;
+                    self.mod_mask = mod_mask;
+                    let bit = modifier_bit_for_evdev(evdev_code);
+                    self.mod_mask &= !bit;
+                }
+                InterposedEvent::ButtonPress {
+                    button,
+                    x,
+                    y,
+                    has_pos,
+                } => {
+                    had_interposed_btn = true;
+                    if has_pos {
+                        had_interposed_pos = true;
+                        self.mouse_x = clamp_f32(x as f32, 0.0, viewport[0].max(1.0));
+                        self.mouse_y = clamp_f32(y as f32, 0.0, viewport[1].max(1.0));
+                    }
+                    match button {
+                        1 => self.mouse_buttons_mask |= 1 << 0,
+                        3 => self.mouse_buttons_mask |= 1 << 1,
+                        2 => self.mouse_buttons_mask |= 1 << 2,
+                        _ => {}
+                    }
+                }
+                InterposedEvent::ButtonRelease {
+                    button,
+                    x,
+                    y,
+                    has_pos,
+                } => {
+                    had_interposed_btn = true;
+                    if has_pos {
+                        had_interposed_pos = true;
+                        self.mouse_x = clamp_f32(x as f32, 0.0, viewport[0].max(1.0));
+                        self.mouse_y = clamp_f32(y as f32, 0.0, viewport[1].max(1.0));
+                    }
+                    match button {
+                        1 => self.mouse_buttons_mask &= !(1 << 0),
+                        3 => self.mouse_buttons_mask &= !(1 << 1),
+                        2 => self.mouse_buttons_mask &= !(1 << 2),
+                        _ => {}
+                    }
+                }
+                InterposedEvent::Motion { x, y } => {
+                    had_interposed_pos = true;
+                    self.mouse_x = clamp_f32(x as f32, 0.0, viewport[0].max(1.0));
+                    self.mouse_y = clamp_f32(y as f32, 0.0, viewport[1].max(1.0));
+                }
+                InterposedEvent::RelMotion { dx, dy } => {
+                    had_interposed_pos = true;
+                    self.mouse_x = clamp_f32(self.mouse_x + dx, 0.0, viewport[0].max(1.0));
+                    self.mouse_y = clamp_f32(self.mouse_y + dy, 0.0, viewport[1].max(1.0));
+                }
+                InterposedEvent::Scroll { delta_y } => {
+                    ui.scroll_y += delta_y;
+                }
+            }
+        }
+
         // 1. Poll X11 events & pointer/keymap if an X11 driver is present.
         let mut x11_events = [X11PolledEvent::Motion { x: 0, y: 0 }; 32];
         let mut x11_count = 0usize;
@@ -725,16 +839,19 @@ impl<X: X11Driver> InputController<X> {
         }
 
         if let Some((px, py, btn_mask)) = x11_polled_ptr {
-            // Only overwrite button state from query_pointer when no explicit ButtonPress/Release
-            // event already updated it this frame.
-            let had_btn_event = x11_events[..x11_count].iter().any(|e| {
-                matches!(
-                    e,
-                    X11PolledEvent::ButtonPress { .. } | X11PolledEvent::ButtonRelease { .. }
-                )
-            });
-            self.mouse_x = clamp_f32(px as f32, 0.0, viewport[0].max(1.0));
-            self.mouse_y = clamp_f32(py as f32, 0.0, viewport[1].max(1.0));
+            // Only overwrite pointer/button state from query_pointer when no explicit event
+            // (from interposed X11 or grabbed queue) already updated it this frame.
+            let had_btn_event = had_interposed_btn
+                || x11_events[..x11_count].iter().any(|e| {
+                    matches!(
+                        e,
+                        X11PolledEvent::ButtonPress { .. } | X11PolledEvent::ButtonRelease { .. }
+                    )
+                });
+            if !had_interposed_pos {
+                self.mouse_x = clamp_f32(px as f32, 0.0, viewport[0].max(1.0));
+                self.mouse_y = clamp_f32(py as f32, 0.0, viewport[1].max(1.0));
+            }
             if !had_btn_event {
                 self.mouse_buttons_mask = btn_mask;
             }
@@ -742,13 +859,14 @@ impl<X: X11Driver> InputController<X> {
 
         // X11 keymap polling detects global hotkeys even when menu is closed & not grabbed,
         // and drives keyboard navigation fallback when pointer/keyboard grab is denied.
-        let had_key_event = x11_events[..x11_count].iter().any(|e| {
-            matches!(
-                e,
-                X11PolledEvent::KeyPress { .. } | X11PolledEvent::KeyRelease { .. }
-            )
-        });
-        if has_keymap && (!self.keyboard_grabbed || !had_key_event) {
+        let had_key_event = had_interposed_key
+            || x11_events[..x11_count].iter().any(|e| {
+                matches!(
+                    e,
+                    X11PolledEvent::KeyPress { .. } | X11PolledEvent::KeyRelease { .. }
+                )
+            });
+        if has_keymap && !had_key_event {
             let km_mods = x11_keymap_mod_mask(&x11_keymap);
             if self.capturing_keybind {
                 for code in 1u16..=247u16 {

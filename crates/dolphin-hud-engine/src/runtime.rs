@@ -326,6 +326,7 @@ impl RuntimeHub {
                 state.ui.menu.capturing_keybind = None;
                 state.input.set_keybind_capture(false);
             }
+            state.input.sync_blocking_state(state.cfg.gui_open);
         }
         if in_actions.toggle_hud {
             state.cfg.hud_visible = !state.cfg.hud_visible;
@@ -415,6 +416,7 @@ impl RuntimeHub {
                 state.cfg.gui_open = false;
                 state.capturing_slot = None;
                 state.input.set_keybind_capture(false);
+                state.input.sync_blocking_state(false);
             }
         }
 
@@ -540,6 +542,7 @@ impl RuntimeHub {
     /// the X11 connection cleanly when the last `VkInstance` in the process is destroyed, so the
     /// Vulkan loader can safely `dlclose(libdolphin_hud.so)` without unmapping live thread code.
     pub fn shutdown_all() {
+        crate::input_filter::reset_on_shutdown();
         let state_opt = { RUNTIME.lock().take() };
         if let Some(mut state) = state_opt {
             if let Some(mut sess) = state.recorder.take() {

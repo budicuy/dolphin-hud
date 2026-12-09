@@ -28,8 +28,20 @@ if [ -n "$C_FILES" ]; then
 fi
 echo "[✓] Pure-Rust source gate PASSED: 0 .c/.cc/.cxx/.cpp/.h/.hpp files in repository."
 
-# 1. Exact 8 exported C-ABI symbols matching manifest/libdolphin_hud.version
+# 1. Exact 22 exported C-ABI symbols matching manifest/libdolphin_hud.version
 EXPECTED_EXPORTS=(
+    "XCheckIfEvent"
+    "XCheckMaskEvent"
+    "XCheckTypedWindowEvent"
+    "XCheckWindowEvent"
+    "XGrabPointer"
+    "XNextEvent"
+    "XPeekEvent"
+    "XQueryKeymap"
+    "XQueryPointer"
+    "XUngrabPointer"
+    "XWarpPointer"
+    "XWindowEvent"
     "eglGetProcAddress"
     "eglSwapBuffers"
     "glXGetProcAddress"
@@ -38,6 +50,8 @@ EXPECTED_EXPORTS=(
     "vkGetDeviceProcAddr"
     "vkGetInstanceProcAddr"
     "vkNegotiateLoaderLayerInterfaceVersion"
+    "wl_proxy_add_listener"
+    "wl_proxy_destroy"
 )
 
 ACTUAL_EXPORTS="$(nm -D --defined-only "$LIB_SO" | awk '$2 == "T" || $2 == "W" { print $3 }' | LC_ALL=C sort)"
@@ -51,7 +65,7 @@ if [ "$ACTUAL_EXPORTS" != "$EXPECTED_SORTED" ]; then
     printf '%s\n' "$ACTUAL_EXPORTS" >&2
     exit 1
 fi
-echo "[✓] ABI symbol gate PASSED: exactly 8 expected Vulkan/GLX/EGL entrypoints exported."
+echo "[✓] ABI symbol gate PASSED: exactly 22 expected Vulkan/GLX/EGL + X11/Wayland entrypoints exported."
 
 # 2. Zero banned DT_NEEDED graphics/X11/Wayland/font/vendor/C++ runtime libraries
 BANNED_NEEDED='lib(GL|GLX|EGL|OpenGL|X11|xcb|wayland-client|fontconfig|freetype|xkbcommon|nvidia-ml|ze_loader|stdc\+\+)(\.|$)'
