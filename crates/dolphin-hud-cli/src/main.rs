@@ -20,7 +20,7 @@ static ALLOC: NoAlloc = NoAlloc;
 #[cfg(not(any(test, debug_assertions)))]
 #[unsafe(no_mangle)]
 extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
-    const MAX_ARGS: usize = 16;
+    const MAX_ARGS: usize = 128;
     let mut slices = [""; MAX_ARGS];
     let mut count = 0usize;
 

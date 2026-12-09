@@ -76,6 +76,12 @@ if grep -q "/target/release/" "${TEST_HOME}/.local/share/vulkan/implicit_layer.d
     exit 1
 fi
 
+WRAP_OUT="$("${TEST_HOME}/.local/bin/dolphin-hud" -- /bin/sh -c 'printf "%s|%s" "${DOLPHIN_HUD:-}" "${LD_PRELOAD:-}"')"
+if [ "${WRAP_OUT}" != "1|${TEST_HOME}/.local/share/dolphin-hud/libdolphin_hud.so" ]; then
+    echo "FAIL: dolphin-hud -- wrapper env mismatch: ${WRAP_OUT}"
+    exit 1
+fi
+
 echo "[5/5] Running uninstall.sh and verifying zero residue..."
 "${TEST_HOME}/.local/share/dolphin-hud/uninstall.sh" >/dev/null
 test ! -d "${TEST_HOME}/.local/share/dolphin-hud" || { echo "FAIL: install dir residue remains"; exit 1; }

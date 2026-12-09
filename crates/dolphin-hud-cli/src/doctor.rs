@@ -396,7 +396,7 @@ pub fn run_doctor() -> DoctorReport {
     let lib_status = if lib_present {
         let mut det = StackString::<160>::new();
         let _ = det.push_str(lib_path.as_str());
-        let _ = det.push_str(" (no_std, 8 ABI symbols)");
+        let _ = det.push_str(" (no_std, 22 ABI symbols)");
         report.push("layer_library", CheckCategory::Layer, CheckStatus::Ok, "Library", det.as_str(), "");
         CheckStatus::Ok
     } else {
@@ -571,7 +571,7 @@ pub fn run_doctor() -> DoctorReport {
             CheckCategory::Input,
             CheckStatus::Ok,
             "X11/XWayland",
-            "libX11.so.6 loadable — pointer/keyboard menu grab ready",
+            "libX11.so.6 loadable — ELF input isolation ready via `dolphin-hud -- <cmd>`",
             "",
         );
         CheckStatus::Ok
@@ -581,8 +581,8 @@ pub fn run_doctor() -> DoctorReport {
             CheckCategory::Input,
             CheckStatus::Warn,
             "X11/XWayland",
-            "libX11.so.6 not found — X11/XWayland menu grab unavailable",
-            "Install libX11 for X11/XWayland in-game menu pointer grab",
+            "libX11.so.6 not found — X11/XWayland input isolation unavailable",
+            "Install libX11 for X11/XWayland in-game menu input isolation",
         );
         CheckStatus::Warn
     };

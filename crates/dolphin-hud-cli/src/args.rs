@@ -7,6 +7,7 @@ pub enum CliCmd {
     Version,
     ConfigPath,
     ConfigReset,
+    Run { cmd_start: usize },
     Help,
 }
 
@@ -16,6 +17,7 @@ pub enum ArgError {
     UnknownCommand,
     UnknownFlag,
     MissingConfigFlag,
+    MissingRunCommand,
     TooManyArgs,
 }
 
@@ -26,6 +28,9 @@ impl ArgError {
             Self::UnknownFlag => "error: unknown flag (run `dolphin-hud --help`)\n",
             Self::MissingConfigFlag => {
                 "error: `config` requires `--path` or `--reset` (run `dolphin-hud --help`)\n"
+            }
+            Self::MissingRunCommand => {
+                "error: missing command after `run` / `--` (run `dolphin-hud --help`)\n"
             }
             Self::TooManyArgs => "error: too many arguments (run `dolphin-hud --help`)\n",
         }
@@ -68,6 +73,26 @@ pub fn parse_cli_args(args: &[&str]) -> Result<CliCmd, ArgError> {
                     "--reset" => Ok(CliCmd::ConfigReset),
                     _ => Err(ArgError::UnknownFlag),
                 }
+            }
+        }
+        "run" => {
+            if args.len() <= 2 {
+                Err(ArgError::MissingRunCommand)
+            } else if args[2] == "--" {
+                if args.len() <= 3 {
+                    Err(ArgError::MissingRunCommand)
+                } else {
+                    Ok(CliCmd::Run { cmd_start: 3 })
+                }
+            } else {
+                Ok(CliCmd::Run { cmd_start: 2 })
+            }
+        }
+        "--" => {
+            if args.len() <= 2 {
+                Err(ArgError::MissingRunCommand)
+            } else {
+                Ok(CliCmd::Run { cmd_start: 2 })
             }
         }
         "help" | "--help" | "-h" => Ok(CliCmd::Help),

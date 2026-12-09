@@ -85,3 +85,59 @@ fn test_live_doctor_report_human_and_json_format() {
     assert!(!j.contains('\n'));
     assert!(j.contains("\"schema_version\":1"));
 }
+
+#[test]
+fn test_cli_run_wrapper_args_and_ld_preload_builder() {
+    use dolphin_hud_cli::args::ArgError;
+    use dolphin_hud_cli::build_ld_preload;
+
+    assert_eq!(
+        parse_cli_args(&["dolphin-hud", "run", "vkcube", "--c", "60"]),
+        Ok(CliCmd::Run { cmd_start: 2 })
+    );
+    assert_eq!(
+        parse_cli_args(&["dolphin-hud", "run", "--", "vkcube", "--c", "60"]),
+        Ok(CliCmd::Run { cmd_start: 3 })
+    );
+    assert_eq!(
+        parse_cli_args(&["dolphin-hud", "--", "vkcube", "--c", "60"]),
+        Ok(CliCmd::Run { cmd_start: 2 })
+    );
+    assert_eq!(
+        parse_cli_args(&["dolphin-hud", "run"]),
+        Err(ArgError::MissingRunCommand)
+    );
+    assert_eq!(
+        parse_cli_args(&["dolphin-hud", "run", "--"]),
+        Err(ArgError::MissingRunCommand)
+    );
+    assert_eq!(
+        parse_cli_args(&["dolphin-hud", "--"]),
+        Err(ArgError::MissingRunCommand)
+    );
+
+    let mut out = StackString::<1024>::new();
+    build_ld_preload(None, "/home/u/.local/share/dolphin-hud/libdolphin_hud.so", &mut out);
+    assert_eq!(out.as_str(), "/home/u/.local/share/dolphin-hud/libdolphin_hud.so");
+
+    build_ld_preload(
+        Some("/usr/lib/libfoo.so"),
+        "/home/u/.local/share/dolphin-hud/libdolphin_hud.so",
+        &mut out,
+    );
+    assert_eq!(
+        out.as_str(),
+        "/home/u/.local/share/dolphin-hud/libdolphin_hud.so:/usr/lib/libfoo.so"
+    );
+
+    // Idempotent: already present -> no duplicate
+    build_ld_preload(
+        Some("/usr/lib/libfoo.so:/home/u/.local/share/dolphin-hud/libdolphin_hud.so"),
+        "/home/u/.local/share/dolphin-hud/libdolphin_hud.so",
+        &mut out,
+    );
+    assert_eq!(
+        out.as_str(),
+        "/usr/lib/libfoo.so:/home/u/.local/share/dolphin-hud/libdolphin_hud.so"
+    );
+}
