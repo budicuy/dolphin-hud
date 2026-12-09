@@ -990,8 +990,12 @@ impl<X: X11Driver> InputController<X> {
             }
         }
 
-        // 3. Synchronize X11 grab / deferred pending-ungrab state with `cfg.gui_open`.
+        // 3. Synchronize X11 grab / deferred pending-ungrab state with `cfg.gui_open`, and keep the
+        // cross-process shared blocking heartbeat fresh for Wine helper processes (`explorer.exe`).
         self.sync_grab_state(cfg.gui_open);
+        if cfg.gui_open {
+            input_filter::refresh_shared_blocking_heartbeat(now_ns);
+        }
 
         // 4. Finalize mouse button edge transitions.
         let left_down = (self.mouse_buttons_mask & 1) != 0;

@@ -8,7 +8,7 @@ pub mod wl_hooks;
 pub mod x11_hooks;
 
 use core::ffi::{c_int, c_uint, c_ulong};
-use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use dolphin_hud_sys::{FutexMutex, os};
 
 /// Number of slots in the lock-free TID re-entrancy guard table.
@@ -585,6 +585,243 @@ static MENU_BLOCKING: AtomicBool = AtomicBool::new(false);
 static PENDING_GRAB_OPS: AtomicBool = AtomicBool::new(false);
 static BLOCK_GENERATION: AtomicU32 = AtomicU32::new(0);
 
+// ============================================================================
+// Cross-process 64-byte shared atomic block page (Wine explorer.exe /desktop sync)
+// ============================================================================
+
+const SHM_BLOCK_MAGIC: u32 = 0x4448_4942; // "DHIB"
+const SHM_BLOCK_VERSION: u32 = 1;
+/// If the owner process crashes while menu is open, peers automatically expire the lock after 3 s.
+const SHM_HEARTBEAT_STALE_NS: u64 = 3_000_000_000;
+const SHM_HEARTBEAT_REFRESH_NS: u64 = 500_000_000;
+
+/// 64-byte cache-line-aligned shared atomic header mapped at `$XDG_RUNTIME_DIR/dolphin_hud_block.shm`
+/// (fallback `/dev/shm/dolphin_hud_block_<uid>`), so Wine helper processes (`explorer.exe /desktop`)
+/// that also preload `libdolphin_hud.so` observe `F12` menu blocking within <100 ns.
+#[repr(C, align(64))]
+pub(crate) struct SharedBlockPage {
+    pub magic: AtomicU32,
+    pub version: AtomicU32,
+    pub menu_blocking: AtomicU32,
+    pub owner_pid: AtomicI32,
+    pub generation: AtomicU32,
+    pub _pad: AtomicU32,
+    pub heartbeat_ns: AtomicU64,
+}
+
+/// 0 = uninitialized, 1 = failed/disabled, otherwise valid `*mut SharedBlockPage`.
+static SHARED_BLOCK_PTR: AtomicUsize = AtomicUsize::new(0);
+static LAST_HEARTBEAT_WRITE_NS: AtomicU64 = AtomicU64::new(0);
+static PEER_WAS_BLOCKING: AtomicBool = AtomicBool::new(false);
+
+fn build_shared_block_path(buf: &mut [u8; 128]) -> Option<usize> {
+    let mut len = 0usize;
+    let push_bytes = |dst: &mut [u8; 128], cur: &mut usize, src: &[u8]| -> bool {
+        if *cur + src.len() >= dst.len() {
+            return false;
+        }
+        dst[*cur..*cur + src.len()].copy_from_slice(src);
+        *cur += src.len();
+        true
+    };
+
+    if let Some(dir) = os::get_env(b"XDG_RUNTIME_DIR")
+        && !dir.is_empty()
+        && push_bytes(buf, &mut len, dir)
+        && push_bytes(buf, &mut len, b"/dolphin_hud_block.shm")
+    {
+        buf[len] = 0;
+        return Some(len);
+    }
+
+    len = 0;
+    if !push_bytes(buf, &mut len, b"/dev/shm/dolphin_hud_block_") {
+        return None;
+    }
+    let uid = unsafe { libc::getuid() };
+    let mut digits = [0u8; 16];
+    let mut n = 0usize;
+    let mut v = uid;
+    loop {
+        digits[n] = b'0' + (v % 10) as u8;
+        n += 1;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    while n > 0 {
+        n -= 1;
+        if !push_bytes(buf, &mut len, &digits[n..=n]) {
+            return None;
+        }
+    }
+    buf[len] = 0;
+    Some(len)
+}
+
+fn shared_block_page() -> Option<&'static SharedBlockPage> {
+    let raw = SHARED_BLOCK_PTR.load(Ordering::Acquire);
+    if raw > 1 {
+        return Some(unsafe { &*(raw as *const SharedBlockPage) });
+    }
+    if raw == 1 {
+        return None;
+    }
+
+    // Disable cross-process shm during `cargo test` unless explicitly enabled, so parallel tests
+    // never interfere with each other or with a live game on the same host.
+    if cfg!(test) {
+        SHARED_BLOCK_PTR.store(1, Ordering::Release);
+        return None;
+    }
+
+    let mut path_buf = [0u8; 128];
+    let Some(_) = build_shared_block_path(&mut path_buf) else {
+        SHARED_BLOCK_PTR.store(1, Ordering::Release);
+        return None;
+    };
+
+    let fd = unsafe {
+        libc::open(
+            path_buf.as_ptr().cast(),
+            libc::O_RDWR | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            0o600 as libc::c_uint,
+        )
+    };
+    if fd < 0 {
+        SHARED_BLOCK_PTR.store(1, Ordering::Release);
+        return None;
+    }
+
+    let page_sz = core::mem::size_of::<SharedBlockPage>();
+    if unsafe { libc::ftruncate(fd, page_sz as libc::off_t) } != 0 {
+        unsafe {
+            libc::close(fd);
+        }
+        SHARED_BLOCK_PTR.store(1, Ordering::Release);
+        return None;
+    }
+
+    let mapped = unsafe {
+        libc::mmap(
+            core::ptr::null_mut(),
+            page_sz,
+            libc::PROT_READ | libc::PROT_WRITE,
+            libc::MAP_SHARED,
+            fd,
+            0,
+        )
+    };
+    unsafe {
+        libc::close(fd);
+    }
+    if mapped == libc::MAP_FAILED || mapped.is_null() {
+        SHARED_BLOCK_PTR.store(1, Ordering::Release);
+        return None;
+    }
+
+    let addr = mapped as usize;
+    match SHARED_BLOCK_PTR.compare_exchange(0, addr, Ordering::AcqRel, Ordering::Acquire) {
+        Ok(_) => {
+            let page = unsafe { &*(addr as *const SharedBlockPage) };
+            page.magic.store(SHM_BLOCK_MAGIC, Ordering::Release);
+            page.version.store(SHM_BLOCK_VERSION, Ordering::Release);
+            Some(page)
+        }
+        Err(existing) => {
+            unsafe {
+                let _ = libc::munmap(mapped, page_sz);
+            }
+            if existing > 1 {
+                Some(unsafe { &*(existing as *const SharedBlockPage) })
+            } else {
+                None
+            }
+        }
+    }
+}
+
+fn publish_shared_blocking(active: bool) {
+    let Some(page) = shared_block_page() else {
+        return;
+    };
+    let my_pid = unsafe { libc::getpid() };
+    let now_ns = os::monotonic_ns();
+    if active {
+        page.owner_pid.store(my_pid, Ordering::Release);
+        page.heartbeat_ns.store(now_ns, Ordering::Release);
+        page.generation.fetch_add(1, Ordering::AcqRel);
+        page.menu_blocking.store(1, Ordering::Release);
+        LAST_HEARTBEAT_WRITE_NS.store(now_ns, Ordering::Relaxed);
+    } else if page.owner_pid.load(Ordering::Acquire) == my_pid {
+        page.menu_blocking.store(0, Ordering::Release);
+        page.owner_pid.store(0, Ordering::Release);
+        page.generation.fetch_add(1, Ordering::AcqRel);
+    }
+}
+
+/// Refreshes the cross-process shared blocking heartbeat while the menu remains open.
+pub fn refresh_shared_blocking_heartbeat(now_ns: u64) {
+    if !MENU_BLOCKING.load(Ordering::Relaxed) {
+        return;
+    }
+    let last = LAST_HEARTBEAT_WRITE_NS.load(Ordering::Relaxed);
+    if now_ns.saturating_sub(last) < SHM_HEARTBEAT_REFRESH_NS {
+        return;
+    }
+    if let Some(page) = shared_block_page() {
+        let my_pid = unsafe { libc::getpid() };
+        if page.owner_pid.load(Ordering::Relaxed) == my_pid {
+            page.heartbeat_ns.store(now_ns, Ordering::Release);
+            LAST_HEARTBEAT_WRITE_NS.store(now_ns, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Evaluates whether a peer process (e.g. Wine `explorer.exe /desktop`) should block input based
+/// on the shared atomic page, expiring stale locks automatically if the owner crashed.
+pub(crate) fn evaluate_shared_peer_blocking(page: &SharedBlockPage, my_pid: i32, now_ns: u64) -> bool {
+    if page.magic.load(Ordering::Acquire) != SHM_BLOCK_MAGIC
+        || page.menu_blocking.load(Ordering::Acquire) == 0
+    {
+        return false;
+    }
+    let owner = page.owner_pid.load(Ordering::Acquire);
+    if owner <= 0 || owner == my_pid {
+        return false;
+    }
+    let hb = page.heartbeat_ns.load(Ordering::Acquire);
+    if hb != 0 && now_ns.saturating_sub(hb) > SHM_HEARTBEAT_STALE_NS {
+        // Stale heartbeat (owner crashed/froze): auto-clear so input never stays stuck.
+        let _ = page
+            .menu_blocking
+            .compare_exchange(1, 0, Ordering::AcqRel, Ordering::Relaxed);
+        return false;
+    }
+    true
+}
+
+fn sync_peer_grab_transition(peer_blocking: bool) {
+    let was = PEER_WAS_BLOCKING.swap(peer_blocking, Ordering::AcqRel);
+    if was == peer_blocking {
+        return;
+    }
+    let mut st = FILTER_STATE.lock();
+    if peer_blocking {
+        st.cursor.on_menu_open(None);
+        if st.cursor.pending_ungrab_display != 0 {
+            PENDING_GRAB_OPS.store(true, Ordering::Release);
+        }
+    } else {
+        st.owed.clear_all_owed();
+        st.cursor.on_menu_close();
+        if st.cursor.pending_regrab.active {
+            PENDING_GRAB_OPS.store(true, Ordering::Release);
+        }
+    }
+}
+
 pub(crate) struct FilterState {
     pub ring: InterposedEventRing,
     pub owed: OwedReleaseState,
@@ -608,6 +845,7 @@ fn recompute_blocking_flag() {
     let active =
         MENU_OPEN_REQUESTED.load(Ordering::Relaxed) && !WINDOW_UNFOCUSED.load(Ordering::Relaxed);
     MENU_BLOCKING.store(active, Ordering::Release);
+    publish_shared_blocking(active);
 }
 
 #[inline]
@@ -635,7 +873,23 @@ pub fn is_interposer_active() -> bool {
 
 #[inline]
 pub fn is_menu_blocking() -> bool {
-    MENU_BLOCKING.load(Ordering::Relaxed)
+    if MENU_BLOCKING.load(Ordering::Relaxed) {
+        return true;
+    }
+    let Some(page) = shared_block_page() else {
+        return false;
+    };
+    if page.menu_blocking.load(Ordering::Acquire) == 0 {
+        if PEER_WAS_BLOCKING.load(Ordering::Relaxed) {
+            sync_peer_grab_transition(false);
+        }
+        return false;
+    }
+    let my_pid = unsafe { libc::getpid() };
+    let now_ns = os::monotonic_ns();
+    let active = evaluate_shared_peer_blocking(page, my_pid, now_ns);
+    sync_peer_grab_transition(active);
+    active
 }
 
 #[inline]
@@ -731,6 +985,7 @@ pub fn reset_on_shutdown() {
     MENU_OPEN_REQUESTED.store(false, Ordering::Release);
     WINDOW_UNFOCUSED.store(false, Ordering::Release);
     MENU_BLOCKING.store(false, Ordering::Release);
+    publish_shared_blocking(false);
     INTERPOSER_SEEN_GAME.store(false, Ordering::Release);
     HUD_X11_DISPLAY.store(0, Ordering::Release);
     let mut st = FILTER_STATE.lock();

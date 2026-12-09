@@ -10,7 +10,7 @@
 use crate::input_filter::{
     FILTER_STATE, InterposedEvent, SavedGameGrab, TidBypassGuard, has_pending_grab_ops,
     is_current_thread_bypassed, is_hud_x11_display, is_menu_blocking, mark_interposer_seen_game,
-    set_pending_grab_ops_flag, set_window_focused,
+    set_pending_grab_ops_flag,
 };
 use core::ffi::{CStr, c_char, c_int, c_long, c_uint, c_void};
 use core::mem::transmute_copy;
@@ -163,14 +163,10 @@ pub fn make_no_expose_event(dpy: *mut Display) -> XEvent {
 pub fn filter_x11_core_event(ev: &XEvent) -> EventDecision {
     let kind = unsafe { ev.type_ };
     match kind {
-        FOCUS_IN => {
-            set_window_focused(true);
-            EventDecision::Pass
-        }
-        FOCUS_OUT => {
-            set_window_focused(false);
-            EventDecision::Pass
-        }
+        // Always pass FocusIn/FocusOut through without latching `WINDOW_UNFOCUSED`:
+        // Wine/Proton dispatches FocusOut on child/helper/IME/SDK windows, which would
+        // permanently disable blocking once hooks return to the closed fast-path.
+        FOCUS_IN | FOCUS_OUT => EventDecision::Pass,
         KEY_PRESS => {
             let k = unsafe { ev.xkey };
             let evdev_code = k.keycode.saturating_sub(8) as u16;
@@ -345,9 +341,11 @@ unsafe fn filter_x11_event_live(dpy: *mut Display, ev: &mut XEvent) -> EventDeci
         }
     };
 
-    // Always free the cookie we fetched: if swallowed, Xlib memory is reclaimed; if passed,
-    // Wine/game will call `XGetEventData` again or inspect it cleanly.
-    unsafe { free_data(dpy, &mut ev.xcookie) };
+    // Free the cookie only when swallowing the event; when passing it through (e.g. owed release
+    // or non-input generic event), leave Xlib's cookie intact so Wine/game can call `XGetEventData`.
+    if decision == EventDecision::Swallow {
+        unsafe { free_data(dpy, &mut ev.xcookie) };
+    }
     decision
 }
 

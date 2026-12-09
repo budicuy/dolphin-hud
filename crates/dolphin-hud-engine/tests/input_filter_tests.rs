@@ -188,7 +188,7 @@ fn test_x11_core_vs_xi2_raw_no_double_click_to_ui() {
 }
 
 #[test]
-fn test_x11_non_input_events_always_pass_and_focus_out_pauses_blocking() {
+fn test_x11_non_input_events_always_pass_and_focus_out_never_latches_blocking_off() {
     use dolphin_hud_engine::input_filter::x11_hooks::{EventDecision, filter_x11_core_event};
     use dolphin_hud_sys::ffi::x11::{FOCUS_IN, FOCUS_OUT, XEvent};
 
@@ -201,13 +201,14 @@ fn test_x11_non_input_events_always_pass_and_focus_out_pauses_blocking() {
     cfg_ev.type_ = 22;
     assert_eq!(filter_x11_core_event(&cfg_ev), EventDecision::Pass);
 
-    // FocusOut always passes AND temporarily pauses menu blocking
+    // FocusOut always passes AND must NOT latch blocking off (Wine/Proton subwindow FocusOut
+    // would otherwise permanently disable blocking once hooks return to the closed fast-path).
     let mut fout = XEvent::default();
     fout.type_ = FOCUS_OUT;
     assert_eq!(filter_x11_core_event(&fout), EventDecision::Pass);
-    assert!(!is_menu_blocking());
+    assert!(is_menu_blocking());
 
-    // FocusIn always passes AND resumes menu blocking
+    // FocusIn always passes and blocking stays active
     let mut fin = XEvent::default();
     fin.type_ = FOCUS_IN;
     assert_eq!(filter_x11_core_event(&fin), EventDecision::Pass);
