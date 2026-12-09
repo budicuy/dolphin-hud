@@ -444,6 +444,32 @@ pub fn getpid() -> i32 {
     rustix::process::getpid().as_raw_nonzero().get()
 }
 
+/// Returns the current Linux thread ID (`gettid`).
+#[inline]
+pub fn gettid() -> i32 {
+    rustix::thread::gettid().as_raw_nonzero().get()
+}
+
+/// Sets an environment variable in the current process (`setenv(key, val, 1)`).
+///
+/// # Safety
+/// Must only be called in single-threaded contexts (e.g. CLI wrapper before `execvp`).
+#[inline]
+pub unsafe fn set_env_c(key: &CStr, val: &CStr) -> bool {
+    unsafe { libc::setenv(key.as_ptr(), val.as_ptr(), 1) == 0 }
+}
+
+/// Replaces the current process image with `file` and NUL-terminated `argv` via `execvp`.
+///
+/// Returns only on failure (returning `-1`).
+///
+/// # Safety
+/// `argv` must be a valid NUL-terminated array of NUL-terminated C strings.
+#[inline]
+pub unsafe fn execvp_c(file: &CStr, argv: &[*const libc::c_char]) -> i32 {
+    unsafe { libc::execvp(file.as_ptr(), argv.as_ptr()) }
+}
+
 /// Returns the current real user ID.
 #[inline]
 pub fn getuid() -> u32 {

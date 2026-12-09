@@ -35,6 +35,22 @@ pub const KEY_RELEASE: c_int = 3;
 pub const BUTTON_PRESS: c_int = 4;
 pub const BUTTON_RELEASE: c_int = 5;
 pub const MOTION_NOTIFY: c_int = 6;
+pub const FOCUS_IN: c_int = 9;
+pub const FOCUS_OUT: c_int = 10;
+pub const NO_EXPOSE: c_int = 14;
+pub const GENERIC_EVENT: c_int = 35;
+
+// XInput2 (`<X11/extensions/XInput2.h>`) event types inside `XGenericEventCookie::evtype`
+pub const XI_KEY_PRESS: c_int = 2;
+pub const XI_KEY_RELEASE: c_int = 3;
+pub const XI_BUTTON_PRESS: c_int = 4;
+pub const XI_BUTTON_RELEASE: c_int = 5;
+pub const XI_MOTION: c_int = 6;
+pub const XI_RAW_KEY_PRESS: c_int = 13;
+pub const XI_RAW_KEY_RELEASE: c_int = 14;
+pub const XI_RAW_BUTTON_PRESS: c_int = 15;
+pub const XI_RAW_BUTTON_RELEASE: c_int = 16;
+pub const XI_RAW_MOTION: c_int = 17;
 
 // Common modifier masks (`state` field)
 pub const SHIFT_MASK: c_uint = 1 << 0;
@@ -121,6 +137,72 @@ pub struct XMotionEvent {
     pub same_screen: Bool,
 }
 
+/// `XGenericEventCookie` C ABI layout on x86_64 Linux (`<X11/Xlib.h>`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XGenericEventCookie {
+    pub type_: c_int,
+    pub serial: c_ulong,
+    pub send_event: Bool,
+    pub display: *mut Display,
+    pub extension: c_int,
+    pub evtype: c_int,
+    pub cookie: c_uint,
+    pub data: *mut c_void,
+}
+
+/// `XIValuatorState` C ABI layout (`<X11/extensions/XInput2.h>`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XIValuatorState {
+    pub mask_len: c_int,
+    pub mask: *mut u8,
+    pub values: *mut f64,
+}
+
+/// Prefix of `XIDeviceEvent` C ABI layout (`<X11/extensions/XInput2.h>`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XIDeviceEvent {
+    pub type_: c_int,
+    pub serial: c_ulong,
+    pub send_event: Bool,
+    pub display: *mut Display,
+    pub extension: c_int,
+    pub evtype: c_int,
+    pub time: Time,
+    pub deviceid: c_int,
+    pub sourceid: c_int,
+    pub detail: c_int,
+    pub root: Window,
+    pub event: Window,
+    pub child: Window,
+    pub root_x: f64,
+    pub root_y: f64,
+    pub event_x: f64,
+    pub event_y: f64,
+    pub flags: c_int,
+}
+
+/// `XIRawEvent` C ABI layout (`<X11/extensions/XInput2.h>`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XIRawEvent {
+    pub type_: c_int,
+    pub serial: c_ulong,
+    pub send_event: Bool,
+    pub display: *mut Display,
+    pub extension: c_int,
+    pub evtype: c_int,
+    pub time: Time,
+    pub deviceid: c_int,
+    pub sourceid: c_int,
+    pub detail: c_int,
+    pub flags: c_int,
+    pub valuators: XIValuatorState,
+    pub raw_values: *mut f64,
+}
+
 /// `XEvent` union on x86_64 Linux (exact size = `24 * sizeof(long)` = 192 bytes).
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -129,6 +211,7 @@ pub union XEvent {
     pub xkey: XKeyEvent,
     pub xbutton: XButtonEvent,
     pub xmotion: XMotionEvent,
+    pub xcookie: XGenericEventCookie,
     pub pad: [c_long; 24],
 }
 
