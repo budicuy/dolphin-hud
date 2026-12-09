@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), no_std)]
 
 pub mod input;
+pub mod input_filter;
 pub mod opengl;
 pub mod runtime;
 pub mod vulkan;
