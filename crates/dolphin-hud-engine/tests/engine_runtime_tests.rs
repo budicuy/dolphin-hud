@@ -179,7 +179,7 @@ fn test_ungrab_waits_for_mouse_release() {
     });
     let (_act, ui1, soft1) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
     assert!(ctrl.is_pointer_grabbed());
-    assert!(soft1);
+    assert!(!soft1);
     assert!(ui1.left_down && ui1.left_pressed);
     assert!(!ctrl.is_pending_ungrab());
 
@@ -293,7 +293,7 @@ fn test_default_passive_x11_mode_never_grabs_and_supports_mouse_and_keybind_capt
     assert_eq!(ctrl.driver_mut().unwrap().keyboard_grab_calls, 0);
     assert!(!ctrl.is_pointer_grabbed());
     assert!(!ctrl.is_keyboard_grabbed());
-    assert!(soft_cursor);
+    assert!(!soft_cursor);
     assert_eq!(ui.mouse_x, 420.0);
     assert_eq!(ui.mouse_y, 310.0);
     assert!(ui.left_down && ui.left_pressed);
@@ -757,7 +757,7 @@ fn test_input_controller_consumes_interposed_events_when_interposer_active() {
     });
 
     let (_act, ui, soft_cursor) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
-    assert!(soft_cursor);
+    assert!(!soft_cursor);
     assert_eq!(ui.mouse_x, 640.0);
     assert_eq!(ui.mouse_y, 360.0);
     assert!(ui.left_down && ui.left_pressed);
@@ -766,6 +766,47 @@ fn test_input_controller_consumes_interposed_events_when_interposer_active() {
     // Must never trigger XGrabPointer/XGrabKeyboard
     assert_eq!(ctrl.driver_mut().unwrap().pointer_grab_calls, 0);
     assert_eq!(ctrl.driver_mut().unwrap().keyboard_grab_calls, 0);
+
+    ctrl.sync_blocking_state(false);
+    reset_on_shutdown();
+}
+
+#[test]
+fn test_x11_query_pointer_overrides_interposed_subwindow_and_raw_motion() {
+    use dolphin_hud_engine::input_filter::{
+        InterposedEvent, mark_interposer_seen_game, push_event, reset_on_shutdown,
+    };
+
+    let _guard = INTERPOSER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_on_shutdown();
+    mark_interposer_seen_game();
+
+    let mut mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
+    mock.pointer_state = Some((500, 320, 0));
+    let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
+    ctrl.set_target_window(0x1234);
+
+    let mut cfg = HudConfig {
+        gui_open: true,
+        ..Default::default()
+    };
+    ctrl.sync_blocking_state(true);
+
+    // Interposed child-window Motion + unscaled XI2 RelMotion must NOT pull cursor away from XQueryPointer.
+    push_event(InterposedEvent::Motion { x: 12, y: 18 });
+    push_event(InterposedEvent::RelMotion { dx: 95.0, dy: -60.0 });
+    push_event(InterposedEvent::ButtonPress {
+        button: 1,
+        x: 12,
+        y: 18,
+        has_pos: true,
+    });
+
+    let (_act, ui, soft_cursor) = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    assert!(!soft_cursor);
+    assert_eq!(ui.mouse_x, 500.0);
+    assert_eq!(ui.mouse_y, 320.0);
+    assert!(ui.left_down && ui.left_pressed);
 
     ctrl.sync_blocking_state(false);
     reset_on_shutdown();

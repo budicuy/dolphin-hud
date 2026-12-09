@@ -690,7 +690,6 @@ impl<X: X11Driver> InputController<X> {
         // 0. Drain events captured directly by the ELF X11/Wayland input interposer (if active).
         let mut interposed = [InterposedEvent::None; 64];
         let interposed_count = input_filter::drain_events(&mut interposed);
-        let mut had_interposed_pos = false;
         let mut had_interposed_btn = false;
         let mut had_interposed_key = false;
         for &ev in &interposed[..interposed_count] {
@@ -721,7 +720,6 @@ impl<X: X11Driver> InputController<X> {
                 } => {
                     had_interposed_btn = true;
                     if has_pos {
-                        had_interposed_pos = true;
                         self.mouse_x = clamp_f32(x as f32, 0.0, viewport[0].max(1.0));
                         self.mouse_y = clamp_f32(y as f32, 0.0, viewport[1].max(1.0));
                     }
@@ -740,7 +738,6 @@ impl<X: X11Driver> InputController<X> {
                 } => {
                     had_interposed_btn = true;
                     if has_pos {
-                        had_interposed_pos = true;
                         self.mouse_x = clamp_f32(x as f32, 0.0, viewport[0].max(1.0));
                         self.mouse_y = clamp_f32(y as f32, 0.0, viewport[1].max(1.0));
                     }
@@ -752,12 +749,10 @@ impl<X: X11Driver> InputController<X> {
                     }
                 }
                 InterposedEvent::Motion { x, y } => {
-                    had_interposed_pos = true;
                     self.mouse_x = clamp_f32(x as f32, 0.0, viewport[0].max(1.0));
                     self.mouse_y = clamp_f32(y as f32, 0.0, viewport[1].max(1.0));
                 }
                 InterposedEvent::RelMotion { dx, dy } => {
-                    had_interposed_pos = true;
                     self.mouse_x = clamp_f32(self.mouse_x + dx, 0.0, viewport[0].max(1.0));
                     self.mouse_y = clamp_f32(self.mouse_y + dy, 0.0, viewport[1].max(1.0));
                 }
@@ -839,7 +834,13 @@ impl<X: X11Driver> InputController<X> {
         }
 
         if let Some((px, py, btn_mask)) = x11_polled_ptr {
-            // Only overwrite pointer/button state from query_pointer when no explicit event
+            // On X11/XWayland, `XQueryPointer(target_window)` is the single authoritative cursor
+            // position in target-window coordinates (1:1 with the native OS cursor). Always
+            // preferring it over interposed `Motion`/`RelMotion` prevents cursor jumping caused by
+            // Wine child-window offsets or unscaled XI2 raw deltas alternating with `XQueryPointer`.
+            self.mouse_x = clamp_f32(px as f32, 0.0, viewport[0].max(1.0));
+            self.mouse_y = clamp_f32(py as f32, 0.0, viewport[1].max(1.0));
+            // Only overwrite button state from query_pointer when no explicit button event
             // (from interposed X11 or grabbed queue) already updated it this frame.
             let had_btn_event = had_interposed_btn
                 || x11_events[..x11_count].iter().any(|e| {
@@ -848,10 +849,6 @@ impl<X: X11Driver> InputController<X> {
                         X11PolledEvent::ButtonPress { .. } | X11PolledEvent::ButtonRelease { .. }
                     )
                 });
-            if !had_interposed_pos {
-                self.mouse_x = clamp_f32(px as f32, 0.0, viewport[0].max(1.0));
-                self.mouse_y = clamp_f32(py as f32, 0.0, viewport[1].max(1.0));
-            }
             if !had_btn_event {
                 self.mouse_buttons_mask = btn_mask;
             }
@@ -1006,9 +1003,8 @@ impl<X: X11Driver> InputController<X> {
         ui.left_released = !left_down && self.prev_left_down;
         self.prev_left_down = left_down;
 
-        // Always draw software cursor while the menu is open (games commonly hide the OS cursor,
-        // including in passive non-grab mode under Wine/Proton/XWayland).
-        let draw_soft_cursor = cfg.gui_open;
+        // Always use the native OS cursor; never draw a custom software cursor over it.
+        let draw_soft_cursor = false;
 
         (actions, ui, draw_soft_cursor)
     }
