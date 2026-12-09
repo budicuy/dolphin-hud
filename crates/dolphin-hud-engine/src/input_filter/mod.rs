@@ -4,6 +4,9 @@
 //! heap allocations (`NoAlloc`). When the in-game menu is closed, every interposed X11 entrypoint
 //! performs a single `AtomicBool::load(Ordering::Relaxed)` fast-path pass-through.
 
+pub mod wl_hooks;
+pub mod x11_hooks;
+
 use core::ffi::{c_int, c_uint, c_ulong};
 use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
 use dolphin_hud_sys::{FutexMutex, os};
@@ -479,6 +482,11 @@ impl CursorBlockState {
     pub const fn has_abs_motion_while_open(&self) -> bool {
         self.seen_abs_motion_while_open
     }
+
+    #[inline]
+    pub const fn has_pending_grab_ops(&self) -> bool {
+        self.pending_ungrab_display != 0 || self.pending_regrab.active
+    }
 }
 
 // ============================================================================
@@ -633,6 +641,11 @@ pub fn is_menu_blocking() -> bool {
 #[inline]
 pub fn has_pending_grab_ops() -> bool {
     PENDING_GRAB_OPS.load(Ordering::Relaxed)
+}
+
+#[inline]
+pub(crate) fn set_pending_grab_ops_flag(val: bool) {
+    PENDING_GRAB_OPS.store(val, Ordering::Release);
 }
 
 #[inline]

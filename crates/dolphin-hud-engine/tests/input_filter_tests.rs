@@ -115,6 +115,7 @@ fn test_tid_bypass_guard_nested_and_cleanup() {
 
 #[test]
 fn test_focus_loss_pauses_menu_blocking_and_focus_gain_resumes() {
+    let _g = GLOBAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     reset_on_shutdown();
     assert!(!is_menu_blocking());
 
@@ -129,5 +130,310 @@ fn test_focus_loss_pauses_menu_blocking_and_focus_gain_resumes() {
 
     set_menu_blocking(false, None, None);
     assert!(!is_menu_blocking());
+    reset_on_shutdown();
+}
+
+static GLOBAL_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn test_x11_core_vs_xi2_raw_no_double_click_to_ui() {
+    use dolphin_hud_engine::input_filter::x11_hooks::{
+        EventDecision, filter_x11_core_event, filter_xi2_raw_event,
+    };
+    use dolphin_hud_sys::ffi::x11::{BUTTON_PRESS, XButtonEvent, XEvent, XI_RAW_BUTTON_PRESS};
+
+    let _g = GLOBAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_on_shutdown();
+    set_menu_blocking(true, Some(&[0; 32]), Some((100, 100, 50, 60, 0)));
+
+    let core_ev = XEvent {
+        xbutton: XButtonEvent {
+            type_: BUTTON_PRESS,
+            serial: 1,
+            send_event: 0,
+            display: core::ptr::null_mut(),
+            window: 1,
+            root: 1,
+            subwindow: 0,
+            time: 0,
+            x: 50,
+            y: 60,
+            x_root: 100,
+            y_root: 100,
+            state: 0,
+            button: 1,
+            same_screen: 1,
+        },
+    };
+    assert_eq!(filter_x11_core_event(&core_ev), EventDecision::Swallow);
+    assert_eq!(
+        filter_xi2_raw_event(XI_RAW_BUTTON_PRESS, 1, 0.0, 0.0),
+        EventDecision::Swallow
+    );
+
+    let mut drained = [InterposedEvent::None; 8];
+    let n = dolphin_hud_engine::input_filter::drain_events(&mut drained);
+    // Review Focus #1: only 1 ButtonPress delivered to HUD UI (no double-click from XI2 raw)
+    assert_eq!(n, 1);
+    assert_eq!(
+        drained[0],
+        InterposedEvent::ButtonPress {
+            button: 1,
+            x: 50,
+            y: 60,
+            has_pos: true
+        }
+    );
+    reset_on_shutdown();
+}
+
+#[test]
+fn test_x11_non_input_events_always_pass_and_focus_out_pauses_blocking() {
+    use dolphin_hud_engine::input_filter::x11_hooks::{EventDecision, filter_x11_core_event};
+    use dolphin_hud_sys::ffi::x11::{FOCUS_IN, FOCUS_OUT, XEvent};
+
+    let _g = GLOBAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_on_shutdown();
+    set_menu_blocking(true, None, None);
+
+    // ConfigureNotify (22) always passes
+    let mut cfg_ev = XEvent::default();
+    cfg_ev.type_ = 22;
+    assert_eq!(filter_x11_core_event(&cfg_ev), EventDecision::Pass);
+
+    // FocusOut always passes AND temporarily pauses menu blocking
+    let mut fout = XEvent::default();
+    fout.type_ = FOCUS_OUT;
+    assert_eq!(filter_x11_core_event(&fout), EventDecision::Pass);
+    assert!(!is_menu_blocking());
+
+    // FocusIn always passes AND resumes menu blocking
+    let mut fin = XEvent::default();
+    fin.type_ = FOCUS_IN;
+    assert_eq!(filter_x11_core_event(&fin), EventDecision::Pass);
+    assert!(is_menu_blocking());
+
+    reset_on_shutdown();
+}
+
+#[test]
+fn test_x11_blocking_next_event_returns_no_expose_when_queue_drained() {
+    use dolphin_hud_engine::input_filter::x11_hooks::make_no_expose_event;
+    use dolphin_hud_sys::ffi::x11::NO_EXPOSE;
+
+    let ev = make_no_expose_event(core::ptr::null_mut());
+    assert_eq!(unsafe { ev.type_ }, NO_EXPOSE);
+}
+
+#[test]
+fn test_x11_query_pointer_and_keymap_masking() {
+    use dolphin_hud_engine::input_filter::x11_hooks::{
+        mask_query_keymap_for_game, mask_query_pointer_for_game,
+    };
+    use dolphin_hud_sys::ffi::x11::{BUTTON1_MASK, BUTTON3_MASK};
+
+    let _g = GLOBAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_on_shutdown();
+
+    let mut initial_km = [0u8; 32];
+    initial_km[25 / 8] |= 1 << (25 % 8); // W held before menu open
+    // LMB held before menu open
+    set_menu_blocking(true, Some(&initial_km), Some((500, 400, 250, 200, 1 << 0)));
+
+    let mut rx = 999;
+    let mut ry = 888;
+    let mut wx = 777;
+    let mut wy = 666;
+    let mut mask = BUTTON1_MASK | BUTTON3_MASK;
+    mask_query_pointer_for_game(&mut rx, &mut ry, &mut wx, &mut wy, &mut mask);
+    assert_eq!((rx, ry, wx, wy), (500, 400, 250, 200));
+    assert_eq!(mask, BUTTON1_MASK); // RMB stripped, owed LMB kept
+
+    let mut live_km = [0xFFu8; 32];
+    mask_query_keymap_for_game(&mut live_km);
+    assert_eq!(live_km, initial_km);
+
+    reset_on_shutdown();
+}
+
+#[test]
+fn test_wayland_listener_preserves_user_data_and_gates_pointer_version() {
+    use core::ffi::c_void;
+    use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+    use dolphin_hud_engine::input_filter::wl_hooks::{
+        WL_KEYBOARD_WRAPPER_IMPL, WL_POINTER_WRAPPER_IMPL, WL_REL_POINTER_WRAPPER_IMPL,
+        register_wl_keyboard_slot, register_wl_pointer_slot, register_wl_rel_pointer_slot,
+        unregister_wl_proxy_slot, wl_pointer_version_allows,
+    };
+    use dolphin_hud_sys::ffi::wayland::{
+        WL_KEYBOARD_KEY_STATE_PRESSED, WL_POINTER_BUTTON_STATE_PRESSED,
+        WL_POINTER_BUTTON_STATE_RELEASED, WlKeyboardListener, WlPointerListener, WlProxy,
+        ZwpRelativePointerV1Listener,
+    };
+
+    static SEEN_USER_DATA: AtomicUsize = AtomicUsize::new(0);
+    static POINTER_BTN_CALLS: AtomicU32 = AtomicU32::new(0);
+    static POINTER_MOTION_CALLS: AtomicU32 = AtomicU32::new(0);
+    static REL_MOTION_CALLS: AtomicU32 = AtomicU32::new(0);
+    static KBD_KEY_CALLS: AtomicU32 = AtomicU32::new(0);
+
+    unsafe extern "C" fn orig_motion(
+        data: *mut c_void,
+        _p: *mut WlProxy,
+        _t: u32,
+        _sx: i32,
+        _sy: i32,
+    ) {
+        SEEN_USER_DATA.store(data as usize, Ordering::Relaxed);
+        POINTER_MOTION_CALLS.fetch_add(1, Ordering::Relaxed);
+    }
+    unsafe extern "C" fn orig_button(
+        data: *mut c_void,
+        _p: *mut WlProxy,
+        _s: u32,
+        _t: u32,
+        _b: u32,
+        _st: u32,
+    ) {
+        SEEN_USER_DATA.store(data as usize, Ordering::Relaxed);
+        POINTER_BTN_CALLS.fetch_add(1, Ordering::Relaxed);
+    }
+    unsafe extern "C" fn orig_rel(
+        data: *mut c_void,
+        _p: *mut WlProxy,
+        _hi: u32,
+        _lo: u32,
+        _dx: i32,
+        _dy: i32,
+        _dxu: i32,
+        _dyu: i32,
+    ) {
+        SEEN_USER_DATA.store(data as usize, Ordering::Relaxed);
+        REL_MOTION_CALLS.fetch_add(1, Ordering::Relaxed);
+    }
+    unsafe extern "C" fn orig_key(
+        data: *mut c_void,
+        _p: *mut WlProxy,
+        _s: u32,
+        _t: u32,
+        _k: u32,
+        _st: u32,
+    ) {
+        SEEN_USER_DATA.store(data as usize, Ordering::Relaxed);
+        KBD_KEY_CALLS.fetch_add(1, Ordering::Relaxed);
+    }
+
+    let _g = GLOBAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    reset_on_shutdown();
+    SEEN_USER_DATA.store(0, Ordering::Relaxed);
+    POINTER_BTN_CALLS.store(0, Ordering::Relaxed);
+    POINTER_MOTION_CALLS.store(0, Ordering::Relaxed);
+    REL_MOTION_CALLS.store(0, Ordering::Relaxed);
+    KBD_KEY_CALLS.store(0, Ordering::Relaxed);
+
+    assert!(wl_pointer_version_allows(4, 1));
+    assert!(!wl_pointer_version_allows(4, 5));
+    assert!(!wl_pointer_version_allows(4, 8));
+    assert!(wl_pointer_version_allows(8, 8));
+
+    let fake_ptr = 0x1001 as *mut WlProxy;
+    let fake_kbd = 0x1002 as *mut WlProxy;
+    let fake_rel = 0x1003 as *mut WlProxy;
+    let user_data = 0xDEAD_BEEF as *mut c_void;
+
+    let ptr_listener = WlPointerListener {
+        enter: None,
+        leave: None,
+        motion: Some(orig_motion),
+        button: Some(orig_button),
+        axis: None,
+        frame: None,
+        axis_source: None,
+        axis_stop: None,
+        axis_discrete: None,
+        axis_value120: None,
+        axis_relative_direction: None,
+    };
+    let kbd_listener = WlKeyboardListener {
+        keymap: None,
+        enter: None,
+        leave: None,
+        key: Some(orig_key),
+        modifiers: None,
+        repeat_info: None,
+    };
+    let rel_listener = ZwpRelativePointerV1Listener {
+        relative_motion: Some(orig_rel),
+    };
+
+    register_wl_pointer_slot(fake_ptr, (&ptr_listener as *const WlPointerListener).cast(), 4);
+    register_wl_keyboard_slot(fake_kbd, (&kbd_listener as *const WlKeyboardListener).cast(), 4);
+    register_wl_rel_pointer_slot(
+        fake_rel,
+        (&rel_listener as *const ZwpRelativePointerV1Listener).cast(),
+        1,
+    );
+
+    // 1. Menu closed: LMB pressed (tracked as held), keyboard F12 pressed (passes AND feeds HUD)
+    unsafe {
+        (WL_POINTER_WRAPPER_IMPL.button.unwrap())(
+            user_data,
+            fake_ptr,
+            1,
+            10,
+            272, // BTN_LEFT
+            WL_POINTER_BUTTON_STATE_PRESSED,
+        );
+        (WL_KEYBOARD_WRAPPER_IMPL.key.unwrap())(
+            user_data,
+            fake_kbd,
+            2,
+            11,
+            88, // KEY_F12
+            WL_KEYBOARD_KEY_STATE_PRESSED,
+        );
+    }
+    assert_eq!(SEEN_USER_DATA.load(Ordering::Relaxed), 0xDEAD_BEEF);
+    assert_eq!(POINTER_BTN_CALLS.load(Ordering::Relaxed), 1);
+    assert_eq!(KBD_KEY_CALLS.load(Ordering::Relaxed), 1);
+
+    // 2. Open menu: motion & rel_motion & new RMB press swallowed; owed LMB release passes!
+    let mut drained = [InterposedEvent::None; 16];
+    let _ = dolphin_hud_engine::input_filter::drain_events(&mut drained);
+    set_menu_blocking(true, None, None);
+
+    unsafe {
+        // v8 callback on v4 proxy must not read out-of-bounds or crash
+        (WL_POINTER_WRAPPER_IMPL.axis_value120.unwrap())(user_data, fake_ptr, 0, 120);
+        (WL_POINTER_WRAPPER_IMPL.motion.unwrap())(user_data, fake_ptr, 12, 100 * 256, 200 * 256);
+        (WL_REL_POINTER_WRAPPER_IMPL.relative_motion.unwrap())(
+            user_data, fake_rel, 0, 13, 10 * 256, -5 * 256, 10 * 256, -5 * 256,
+        );
+        // New RMB press while menu open -> swallowed
+        (WL_POINTER_WRAPPER_IMPL.button.unwrap())(
+            user_data,
+            fake_ptr,
+            3,
+            14,
+            273, // BTN_RIGHT
+            WL_POINTER_BUTTON_STATE_PRESSED,
+        );
+        // Owed LMB release -> passes to game!
+        (WL_POINTER_WRAPPER_IMPL.button.unwrap())(
+            user_data,
+            fake_ptr,
+            4,
+            15,
+            272, // BTN_LEFT
+            WL_POINTER_BUTTON_STATE_RELEASED,
+        );
+    }
+    assert_eq!(POINTER_MOTION_CALLS.load(Ordering::Relaxed), 0);
+    assert_eq!(REL_MOTION_CALLS.load(Ordering::Relaxed), 0);
+    assert_eq!(POINTER_BTN_CALLS.load(Ordering::Relaxed), 2); // initial press + owed release
+
+    unregister_wl_proxy_slot(fake_ptr);
+    unregister_wl_proxy_slot(fake_kbd);
+    unregister_wl_proxy_slot(fake_rel);
     reset_on_shutdown();
 }
