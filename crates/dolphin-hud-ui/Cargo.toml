@@ -6,15 +6,12 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+dolphin-hud-sys = { path = "../dolphin-hud-sys" }
 dolphin-hud-core = { path = "../dolphin-hud-core" }
-dolphin-hud-analytics = { path = "../dolphin-hud-analytics" }
-dolphin-hud-telemetry = { path = "../dolphin-hud-telemetry" }
-dolphin-hud-input = { path = "../dolphin-hud-input" }
-dolphin-hud-ipc = { path = "../dolphin-hud-ipc" }
-swash.workspace = true
+dolphin-hud-sensors = { path = "../dolphin-hud-sensors" }
 
-[dev-dependencies]
-tempfile.workspace = true
+[build-dependencies]
+swash.workspace = true
 
 [lints]
 workspace = true

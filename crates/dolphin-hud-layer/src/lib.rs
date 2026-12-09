@@ -1,53 +1,51 @@
-//! `cdylib libdolphin_hud.so`: Pure-Rust Vulkan & OpenGL implicit overlay layer with strict 8-symbol C-ABI.
+#![cfg_attr(not(any(test, debug_assertions)), no_std)]
 
-pub mod launcher;
-pub mod opengl;
-pub mod runtime;
-pub mod vulkan;
+use ash::vk;
+use core::ffi::{c_char, c_void};
+use dolphin_hud_engine::{
+    hook_egl_get_proc_address, hook_egl_swap_buffers, hook_glx_get_proc_address,
+    hook_glx_swap_buffers, lookup_device_proc, lookup_instance_proc,
+    negotiate_loader_layer_interface_version,
+};
+use dolphin_hud_sys::ffi::vulkan_abi::VkNegotiateLayerInterface;
 
-use ash::vk::{self, Handle};
-use std::ffi::{c_char, c_void};
-use vulkan::hooks::{lookup_device_proc, lookup_instance_proc, negotiate_loader_layer_interface_version};
+#[cfg(not(any(test, debug_assertions)))]
+struct NoAlloc;
 
-/// Safe-ergonomic test wrapper around `lookup_instance_proc`.
-///
-/// # Safety
-/// `p_name` must be null or point to a valid NUL-terminated C string.
-#[must_use]
-pub unsafe fn vk_get_instance_proc_addr(
-    instance: *mut c_void,
-    p_name: *const c_char,
-) -> vk::PFN_vkVoidFunction {
-    unsafe { lookup_instance_proc(vk::Instance::from_raw(instance as u64), p_name) }
+#[cfg(not(any(test, debug_assertions)))]
+unsafe impl core::alloc::GlobalAlloc for NoAlloc {
+    unsafe fn alloc(&self, _layout: core::alloc::Layout) -> *mut u8 {
+        core::ptr::null_mut()
+    }
+
+    unsafe fn dealloc(&self, _ptr: *mut u8, _layout: core::alloc::Layout) {}
 }
 
-/// Safe-ergonomic test wrapper around `lookup_device_proc`.
-///
-/// # Safety
-/// `p_name` must be null or point to a valid NUL-terminated C string.
-#[must_use]
-pub unsafe fn vk_get_device_proc_addr(
-    device: *mut c_void,
-    p_name: *const c_char,
-) -> vk::PFN_vkVoidFunction {
-    unsafe { lookup_device_proc(vk::Device::from_raw(device as u64), p_name) }
+#[cfg(not(any(test, debug_assertions)))]
+#[global_allocator]
+static ALLOC: NoAlloc = NoAlloc;
+
+#[cfg(not(any(test, debug_assertions)))]
+#[panic_handler]
+fn panic(_info: &core::panic::PanicInfo) -> ! {
+    dolphin_hud_sys::os::abort()
 }
 
-/// Vulkan loader negotiation entrypoint exported by `libdolphin_hud.so`.
+/// Export 1/8: Vulkan loader implicit layer interface negotiation.
 ///
 /// # Safety
-/// `p_version_struct` must be null or point to an initialized `VkNegotiateLayerInterface`.
+/// Called by the Vulkan loader with a valid `VkNegotiateLayerInterface` pointer.
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn vkNegotiateLoaderLayerInterfaceVersion(
-    p_version_struct: *mut ash_layer::NegotiateLayerInterface,
+    p_version_struct: *mut VkNegotiateLayerInterface,
 ) -> vk::Result {
     unsafe { negotiate_loader_layer_interface_version(p_version_struct) }
 }
 
-/// Vulkan instance proc lookup entrypoint exported by `libdolphin_hud.so`.
+/// Export 2/8: Vulkan instance entrypoint resolver.
 ///
 /// # Safety
-/// `instance` and `p_name` must satisfy Vulkan's `vkGetInstanceProcAddr` contract.
+/// Called by the Vulkan loader/application with a valid NUL-terminated function name.
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn vkGetInstanceProcAddr(
     instance: vk::Instance,
@@ -56,10 +54,10 @@ pub unsafe extern "system" fn vkGetInstanceProcAddr(
     unsafe { lookup_instance_proc(instance, p_name) }
 }
 
-/// Vulkan device proc lookup entrypoint exported by `libdolphin_hud.so`.
+/// Export 3/8: Vulkan device entrypoint resolver.
 ///
 /// # Safety
-/// `device` and `p_name` must satisfy Vulkan's `vkGetDeviceProcAddr` contract.
+/// Called by the Vulkan loader/application with a valid NUL-terminated function name.
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn vkGetDeviceProcAddr(
     device: vk::Device,
@@ -68,47 +66,47 @@ pub unsafe extern "system" fn vkGetDeviceProcAddr(
     unsafe { lookup_device_proc(device, p_name) }
 }
 
-/// GLX swap buffers hook exported by `libdolphin_hud.so`.
+/// Export 4/8: GLX swap buffers hook.
 ///
 /// # Safety
-/// Arguments must satisfy GLX `glXSwapBuffers(Display*, GLXDrawable)`.
+/// Called by OpenGL applications via `LD_PRELOAD` with valid X11/GLX handles.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn glXSwapBuffers(dpy: *mut c_void, drawable: *mut c_void) {
-    unsafe { opengl::glx::hook_glx_swap_buffers(dpy, drawable) };
+    unsafe { hook_glx_swap_buffers(dpy, drawable) }
 }
 
-/// GLX proc address resolver hook exported by `libdolphin_hud.so`.
+/// Export 5/8: GLX entrypoint resolver hook.
 ///
 /// # Safety
-/// `proc_name` must point to a valid NUL-terminated GLX symbol name.
+/// `name` must be a valid NUL-terminated C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn glXGetProcAddress(proc_name: *const u8) -> *const c_void {
-    unsafe { opengl::glx::hook_glx_get_proc_address(proc_name, false) }
+pub unsafe extern "C" fn glXGetProcAddress(name: *const u8) -> *const c_void {
+    unsafe { hook_glx_get_proc_address(name, false) }
 }
 
-/// GLX ARB proc address resolver hook exported by `libdolphin_hud.so`.
+/// Export 6/8: GLX ARB entrypoint resolver hook.
 ///
 /// # Safety
-/// `proc_name` must point to a valid NUL-terminated GLX symbol name.
+/// `name` must be a valid NUL-terminated C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn glXGetProcAddressARB(proc_name: *const u8) -> *const c_void {
-    unsafe { opengl::glx::hook_glx_get_proc_address(proc_name, true) }
+pub unsafe extern "C" fn glXGetProcAddressARB(name: *const u8) -> *const c_void {
+    unsafe { hook_glx_get_proc_address(name, true) }
 }
 
-/// EGL swap buffers hook exported by `libdolphin_hud.so`.
+/// Export 7/8: EGL swap buffers hook.
 ///
 /// # Safety
-/// Arguments must satisfy EGL `eglSwapBuffers(EGLDisplay, EGLSurface)`.
+/// Called by EGL/OpenGL applications via `LD_PRELOAD` with valid EGL handles.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn eglSwapBuffers(dpy: *mut c_void, surface: *mut c_void) -> u32 {
-    unsafe { opengl::egl::hook_egl_swap_buffers(dpy, surface) }
+    unsafe { hook_egl_swap_buffers(dpy, surface) }
 }
 
-/// EGL proc address resolver hook exported by `libdolphin_hud.so`.
+/// Export 8/8: EGL entrypoint resolver hook.
 ///
 /// # Safety
-/// `proc_name` must point to a valid NUL-terminated EGL symbol name.
+/// `name` must be a valid NUL-terminated C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn eglGetProcAddress(proc_name: *const c_char) -> *const c_void {
-    unsafe { opengl::egl::hook_egl_get_proc_address(proc_name) }
+pub unsafe extern "C" fn eglGetProcAddress(name: *const c_char) -> *const c_void {
+    unsafe { hook_egl_get_proc_address(name) }
 }

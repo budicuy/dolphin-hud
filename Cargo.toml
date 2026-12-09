@@ -1,47 +1,36 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/dolphin-hud-sys",
     "crates/dolphin-hud-core",
-    "crates/dolphin-hud-analytics",
-    "crates/dolphin-hud-telemetry",
-    "crates/dolphin-hud-screenshot",
-    "crates/dolphin-hud-recorder",
-    "crates/dolphin-hud-input",
-    "crates/dolphin-hud-ipc",
+    "crates/dolphin-hud-sensors",
     "crates/dolphin-hud-ui",
-    "crates/dolphin-hud-ui-bin",
+    "crates/dolphin-hud-media",
+    "crates/dolphin-hud-engine",
     "crates/dolphin-hud-layer",
+    "crates/dolphin-hud-cli",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
 
 [workspace.dependencies]
-anyhow = "1.0"
 ash = { version = "0.38", default-features = false }
-ash-layer = { version = "0.0.2", default-features = false }
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
-glow = "0.17"
-libc = "0.2"
-nvml-wrapper = "0.13"
-png = "0.18"
-postcard = { version = "1.1", features = ["use-std"] }
-rustix = { version = "1.1", features = ["fs", "mm", "net", "param", "process", "thread", "time"] }
-serde = { version = "1.0", features = ["derive"] }
+libc = { version = "0.2", default-features = false }
+rustix = { version = "1.1", default-features = false, features = ["fs", "mm", "net", "param", "pipe", "process", "thread", "time"] }
 swash = "0.2"
 tempfile = "3"
-wayland-client = { version = "0.31", default-features = false }
-wayland-protocols = { version = "0.32", default-features = false, features = ["client", "staging", "unstable"] }
-wayland-protocols-wlr = { version = "0.3", default-features = false, features = ["client"] }
-x11rb = { version = "0.14", features = ["xinput"] }
 
 [workspace.lints.clippy]
 all = "warn"
 dbg_macro = "warn"
 todo = "warn"
+
+[profile.dev]
+panic = "abort"
 
 [profile.release]
 opt-level = 3

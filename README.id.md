@@ -1,13 +1,14 @@
-# Dolphin HUD — Overlay In-Game 100% Pure Rust untuk Linux (Vulkan & OpenGL)
+# Dolphin HUD v0.2.0 — Overlay In-Swapchain 100% Pure Rust `#![no_std]` untuk Linux (Vulkan & OpenGL)
 
-Dolphin HUD adalah overlay performa, menu konfigurator in-game, dan perekam gameplay yang dibangun **100% dalam Pure Rust**, **bebas `sudo` sepenuhnya**, untuk game Vulkan dan OpenGL di Linux (termasuk Steam Proton / DXVK / VKD3D).
+Dolphin HUD adalah overlay performa single-process, menu konfigurator 5-tab in-game, pengambil screenshot PNG, dan perekam gameplay berbasis `ffmpeg` host yang dibangun **100% dalam Pure Rust `#![no_std]`** (nol `alloc`, nol `libstd`, nol file `.c`/`.h`), **bebas `sudo` sepenuhnya**, untuk game Vulkan dan OpenGL di Linux (termasuk Steam Proton / DXVK / VKD3D).
 
-## Arsitektur (10 Workspace Crate)
+## Arsitektur (8 Workspace Crate, 0 File `.c`/`.h`)
 
-- **`libdolphin_hud.so` (`dolphin-hud-layer`)**: Shared library Vulkan Implicit Layer (`ash`, `VK_LAYER_DOLPHIN_HUD_overlay`) dan interceptor OpenGL (`glX` / `egl` lewat `dlsym(RTLD_NEXT)`) yang hanya mengekspor tepat 8 simbol C-ABI (`manifest/libdolphin_hud.version`), tanpa dependensi `DT_NEEDED` ke `libGL*`, `libX11*`, `libwayland-client*`, `libfontconfig*`, `libfreetype*`, `libxkbcommon*`, `libnvidia-ml*`, `libze_loader*`, maupun `libstdc++`.
-- **`dolphin-hud-ui` (`dolphin-hud-ui-bin` + `dolphin-hud-ui` + `dolphin-hud-ipc`)**: Daemon CPU UI Pure-Rust headless yang diluncurkan di namespace yang sama dengan game (`DISABLE_DOLPHIN_HUD=1`, `LD_PRELOAD` dibersihkan), merender UI memakai font TTF tertanam (`OpenSans-Bold.ttf` & `VeraMono-Bold.ttf` tanpa `fontconfig` sistem) ke cincin `memfd` atomik 2-slot (`Unix SEQPACKET` + `SO_PEERCRED`, protokol `DHUD`).
-- **31 Sensor Telemetri Bebas `sudo` (`dolphin-hud-telemetry` + `dolphin-hud-core`)**: Membaca `/proc`, `/sys`, `hwmon`, DRM sysfs, baterai, disk I/O & suhu NVMe, tekanan memori PSI, dan daya CPU menggunakan `hwmon` world-readable serta model fisika Multi-Core DVFS + PL1/PL2 tanpa `udev` rule root apa pun.
-- **Input, Screenshot, Analitik & Perekam Pure Rust (`dolphin-hud-input`, `dolphin-hud-screenshot`, `dolphin-hud-analytics`, `dolphin-hud-recorder`)**: Isolasi pointer & keyboard X11/XWayland lewat `x11rb`, dukungan opsional keyboard/mouse `evdev` non-root di Wayland (grup `input`), encoder PNG `png` + `miniz_oxide` (mode *Clean Game* vs *With HUD*), benchmark CSV aman terhadap symlink (`O_NOFOLLOW`), serta perekaman/pemutaran gameplay memakai `dolphin-hud-ffmpeg` bawaan.
+- **`libdolphin_hud.so` (`dolphin-hud-layer` + `dolphin-hud-engine`)**: Shared library `#![no_std]` single-process Vulkan Implicit Layer (`VK_LAYER_DOLPHIN_HUD_overlay`) dan interceptor OpenGL (`glX`/`egl` via `dlsym(RTLD_NEXT)`) yang hanya mengekspor tepat **8 simbol C-ABI** (`manifest/libdolphin_hud.version`), **0 banned `DT_NEEDED`**, dan **0 alokasi heap di jalur render per-frame**.
+- **HUD & Menu 5-Tab In-Swapchain (`dolphin-hud-ui`)**: Digambar langsung di dalam swapchain Vulkan/OpenGL game memakai atlas font `R8_UNORM` pre-baked (`JetBrainsMono`, `Poppins`, `FiraCode`) sehingga otomatis tertutup saat Alt+Tab. Mendukung **HDR10 PQ (`ST.2084` / BT.2020) & scRGB** (`paper_white_nits` 80–500) serta **GPU HDR→SDR tone-mapping pass** untuk screenshot dan rekaman.
+- **31 Sensor Telemetri Bebas `sudo` (`dolphin-hud-sensors`)**: Menggunakan persistent `RawFd` + `pread` ke stack buffer (0 `open`/`close` & 0 alokasi per tick 500 ms) yang dipublikasikan lewat `Seqlock<TelemetrySnapshot>` lock-free, lengkap dengan proteksi **NVIDIA D3cold suspend guard**, DRM sysfs (AMD/Intel), hwmon/RAPL/DVFS daya CPU, RAM/Swap/PSI, Disk/NVMe, Baterai, dan kecepatan Jaringan.
+- **Perekam Host `ffmpeg` & Screenshot PNG `#![no_std]` (`dolphin-hud-media`)**: Nol overhead VRAM/RAM saat idle; capture ring lazy langsung mem-pipe frame ke binary `ffmpeg` host (`h264_nvenc`, `hevc_nvenc`, `h264_vaapi`, `h264_vulkan`, `libx264`) dengan mode *Clean-Game* vs *With-HUD*, audio PulseAudio/PipeWire-Pulse + fallback otomatis *video-only*, serta encoder PNG `#![no_std]` murni.
+- **CLI Diagnostik Mandiri (`dolphin-hud`)**: Binary `#![no_std]` + `#![no_main]` yang menyediakan `dolphin-hud doctor [--json]`, `dolphin-hud version`, dan `dolphin-hud config [--path|--reset]`.
 
 ## Instalasi & Pemakaian Cepat (Tanpa `sudo`)
 
@@ -21,6 +22,13 @@ curl -fsSL https://raw.githubusercontent.com/budicuy/dolphin-hud/main/install.sh
 
 ```bash
 ./scripts/package_release.sh --install
+```
+
+### Cek Kesiapan Hardware & Lingkungan
+
+```bash
+dolphin-hud doctor
+dolphin-hud doctor --json
 ```
 
 ### Opsi Peluncuran Game
@@ -38,10 +46,10 @@ curl -fsSL https://raw.githubusercontent.com/budicuy/dolphin-hud/main/install.sh
 
 | Tombol | Fungsi |
 |---|---|
-| `F12` / `Insert` | Buka / Tutup Dashboard Konfigurator In-Game |
+| `F12` | Buka / Tutup Menu Konfigurator 5-Tab In-Game |
 | `F11` | Tampilkan / Sembunyikan HUD |
-| `F9` | Mulai / Hentikan Rekaman Benchmark CSV |
-| `F10` | Ambil Screenshot PNG (Clean Game atau With HUD) |
+| `Print` (`SYSRQ`) | Ambil Screenshot PNG (*Clean Game* atau *With HUD*) |
+| `Shift + F9` | Mulai / Hentikan Rekaman Video Host FFmpeg |
 
 ### Uninstall
 
@@ -52,8 +60,9 @@ curl -fsSL https://raw.githubusercontent.com/budicuy/dolphin-hud/main/install.sh
 ## Pengujian & Gate Kualitas
 
 ```bash
-VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ./scripts/package_release.sh
+./scripts/verify_rust_abi.sh target/release/libdolphin_hud.so target/release/dolphin-hud
 env -u WAYLAND_DISPLAY -u DISPLAY ./scripts/test_vulkan_headless.sh
 ```

@@ -1,13 +1,106 @@
-use crate::config::Keybind;
+//! Hotkey definitions, Linux evdev key names, and zero-alloc keybind formatting.
 
-pub const MOD_CTRL: u32 = 1 << 0;
-pub const MOD_ALT: u32 = 1 << 1;
-pub const MOD_SHIFT: u32 = 1 << 2;
-pub const MOD_SUPER: u32 = 1 << 3;
+use crate::format::fmt_u32;
+use dolphin_hud_sys::StackString;
+
+pub const MOD_NONE: u8 = 0;
+pub const MOD_CTRL: u8 = 1 << 0;
+pub const MOD_ALT: u8 = 1 << 1;
+pub const MOD_SHIFT: u8 = 1 << 2;
+pub const MOD_SUPER: u8 = 1 << 3;
+pub const MOD_ALL_MASK: u8 = MOD_CTRL | MOD_ALT | MOD_SHIFT | MOD_SUPER;
+
+// Standard Linux evdev keycodes (`linux/input-event-codes.h`)
+pub const KEY_ESC: u16 = 1;
+pub const KEY_F9: u16 = 67;
+pub const KEY_F10: u16 = 68;
+pub const KEY_F11: u16 = 87;
+pub const KEY_F12: u16 = 88;
+pub const KEY_SYSRQ: u16 = 99;
+
+/// Hotkey chord represented as a modifier bitmask (`MOD_*`) plus a Linux evdev keycode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Keybind {
+    pub mod_mask: u8,
+    pub evdev_code: u16,
+}
+
+impl Keybind {
+    #[inline]
+    pub const fn new(mod_mask: u8, evdev_code: u16) -> Self {
+        Self {
+            mod_mask: mod_mask & MOD_ALL_MASK,
+            evdev_code,
+        }
+    }
+
+    #[inline]
+    pub const fn unbound() -> Self {
+        Self {
+            mod_mask: MOD_NONE,
+            evdev_code: 0,
+        }
+    }
+
+    #[inline]
+    pub const fn is_unbound(self) -> bool {
+        self.evdev_code == 0
+    }
+
+    #[inline]
+    pub const fn default_toggle_menu() -> Self {
+        Self::new(MOD_NONE, KEY_F12)
+    }
+
+    #[inline]
+    pub const fn default_toggle_hud() -> Self {
+        Self::new(MOD_NONE, KEY_F11)
+    }
+
+    #[inline]
+    pub const fn default_screenshot() -> Self {
+        Self::new(MOD_NONE, KEY_SYSRQ)
+    }
+
+    #[inline]
+    pub const fn default_record() -> Self {
+        Self::new(MOD_SHIFT, KEY_F9)
+    }
+
+    /// Returns `true` when `mod_mask` and `evdev_code` match this keybind.
+    #[inline]
+    pub const fn matches(self, mod_mask: u8, evdev_code: u16) -> bool {
+        !self.is_unbound()
+            && self.evdev_code == evdev_code
+            && (mod_mask & MOD_ALL_MASK) == (self.mod_mask & MOD_ALL_MASK)
+    }
+
+    /// Formats this keybind into `out` (e.g. `"Shift + F9"`, `"F12"`, `"None"`).
+    #[inline]
+    pub fn format_into<const N: usize>(self, out: &mut StackString<N>) {
+        format_keybind(self, out);
+    }
+}
+
+/// Converts a raw v0.1.0 modifier field (either bitmask `0..=15` or legacy evdev modifier code)
+/// into a normalized `MOD_*` bitmask.
+#[inline]
+pub const fn normalize_mod_mask(raw: u32) -> u8 {
+    if raw <= (MOD_ALL_MASK as u32) {
+        return raw as u8;
+    }
+    match raw {
+        29 | 97 => MOD_CTRL,
+        42 | 54 => MOD_SHIFT,
+        56 | 100 => MOD_ALT,
+        125 | 126 => MOD_SUPER,
+        _ => MOD_NONE,
+    }
+}
 
 /// Maps Linux evdev keycodes (`linux/input-event-codes.h`) to concise UI key names.
 #[must_use]
-pub const fn linux_keycode_name(code: u32) -> &'static str {
+pub const fn evdev_key_name(code: u16) -> &'static str {
     match code {
         0 => "None",
         1 => "ESC",
@@ -98,54 +191,35 @@ pub const fn linux_keycode_name(code: u32) -> &'static str {
     }
 }
 
-fn format_single_keycode(code: u32) -> String {
-    let name = linux_keycode_name(code);
+fn push_single_keycode<const N: usize>(code: u16, out: &mut StackString<N>) {
+    let name = evdev_key_name(code);
     if name == "Key" {
-        format!("Key#{code}")
+        let _ = out.push_str("Key#");
+        fmt_u32(out, code as u32);
     } else {
-        name.to_string()
+        let _ = out.push_str(name);
     }
 }
 
-/// Formats a `Keybind` into human-readable shortcut notation (e.g. `"Ctrl + F10"`, `"F12"`, `"None"`).
-#[must_use]
-pub fn format_keybind(kb: Keybind) -> String {
-    if kb.main_key == 0 {
-        return "None".to_string();
+/// Formats `kb` into human-readable shortcut notation (e.g. `"Shift + F9"`, `"F12"`, `"None"`).
+pub fn format_keybind<const N: usize>(kb: Keybind, out: &mut StackString<N>) {
+    if kb.evdev_code == 0 {
+        let _ = out.push_str("None");
+        return;
     }
 
-    if kb.mod_key == 0 {
-        return format_single_keycode(kb.main_key);
+    let mask = kb.mod_mask & MOD_ALL_MASK;
+    if (mask & MOD_CTRL) != 0 {
+        let _ = out.push_str("Ctrl + ");
     }
-
-    // Support both bitmask modifiers (1..=15) and legacy evdev modifier keycodes
-    if kb.mod_key <= (MOD_CTRL | MOD_ALT | MOD_SHIFT | MOD_SUPER) {
-        let mut parts: Vec<&'static str> = Vec::with_capacity(4);
-        if (kb.mod_key & MOD_CTRL) != 0 {
-            parts.push("Ctrl");
-        }
-        if (kb.mod_key & MOD_ALT) != 0 {
-            parts.push("Alt");
-        }
-        if (kb.mod_key & MOD_SHIFT) != 0 {
-            parts.push("Shift");
-        }
-        if (kb.mod_key & MOD_SUPER) != 0 {
-            parts.push("Super");
-        }
-        if parts.is_empty() {
-            return format_single_keycode(kb.main_key);
-        }
-        return format!("{} + {}", parts.join(" + "), format_single_keycode(kb.main_key));
+    if (mask & MOD_ALT) != 0 {
+        let _ = out.push_str("Alt + ");
     }
-
-    if kb.mod_key != kb.main_key {
-        format!(
-            "{} + {}",
-            format_single_keycode(kb.mod_key),
-            format_single_keycode(kb.main_key)
-        )
-    } else {
-        format_single_keycode(kb.main_key)
+    if (mask & MOD_SHIFT) != 0 {
+        let _ = out.push_str("Shift + ");
     }
+    if (mask & MOD_SUPER) != 0 {
+        let _ = out.push_str("Super + ");
+    }
+    push_single_keycode(kb.evdev_code, out);
 }
