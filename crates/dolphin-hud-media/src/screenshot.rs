@@ -5,6 +5,7 @@ use crate::format_utc_timestamp;
 use crate::png::encode_png_rgb24;
 use core::ffi::c_void;
 use core::ptr;
+use core::sync::atomic::{AtomicU32, Ordering};
 use dolphin_hud_core::ScreenshotQuality;
 use dolphin_hud_core::format::fmt_u32;
 use dolphin_hud_core::paths::pictures_dir;
@@ -53,6 +54,17 @@ static SHOT_SLOTS: FutexMutex<[Option<ScreenshotJob>; MAX_CONCURRENT_SHOTS]> =
     FutexMutex::new([const { None }; MAX_CONCURRENT_SHOTS]);
 static LAST_SHOT_STATUS: Seqlock<ScreenshotStatus> = Seqlock::new(ScreenshotStatus::new());
 static SHOT_TIMESTAMP_SEQ: FutexMutex<(i64, u32)> = FutexMutex::new((i64::MIN, 0));
+static ACTIVE_SHOT_THREADS: AtomicU32 = AtomicU32::new(0);
+
+/// Waits up to `max_ms` for any detached `dhud_shot` background threads to finish before library
+/// unload (`dlclose`) so unmapped code is never executed.
+pub fn wait_active_screenshots(max_ms: u32) {
+    let mut waited = 0u32;
+    while ACTIVE_SHOT_THREADS.load(Ordering::Acquire) > 0 && waited < max_ms {
+        thread::sleep_ms(10);
+        waited = waited.saturating_add(10);
+    }
+}
 
 /// Returns the latest asynchronous screenshot completion status lock-free via `Seqlock`.
 pub fn last_screenshot_status() -> ScreenshotStatus {
@@ -60,6 +72,14 @@ pub fn last_screenshot_status() -> ScreenshotStatus {
 }
 
 extern "C" fn shot_thread_entry(arg: *mut c_void) -> *mut c_void {
+    struct ActiveGuard;
+    impl Drop for ActiveGuard {
+        fn drop(&mut self) {
+            ACTIVE_SHOT_THREADS.fetch_sub(1, Ordering::Release);
+        }
+    }
+    let _active_guard = ActiveGuard;
+
     let slot_idx = arg as usize;
     let job = {
         let mut slots = SHOT_SLOTS.lock();
@@ -142,9 +162,11 @@ pub fn spawn_screenshot_save_to_path(
         return None;
     };
 
+    ACTIVE_SHOT_THREADS.fetch_add(1, Ordering::AcqRel);
     match thread::spawn_named(b"dhud_shot", shot_thread_entry, idx as *mut c_void) {
         Some(handle) => Some(handle),
         None => {
+            ACTIVE_SHOT_THREADS.fetch_sub(1, Ordering::Release);
             // Reclaim and drop `MmapBuf` cleanly if thread creation failed.
             let _ = SHOT_SLOTS.lock()[idx].take();
             LAST_SHOT_STATUS.update(|st| {

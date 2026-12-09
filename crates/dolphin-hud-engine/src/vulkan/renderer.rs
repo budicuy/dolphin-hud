@@ -6,10 +6,12 @@ use core::ffi::{CStr, c_void};
 use core::mem::{size_of, transmute_copy};
 use core::ptr;
 use dolphin_hud_core::FontChoice;
+use dolphin_hud_sys::FutexMutex;
+use dolphin_hud_sys::ffi::vulkan_abi::{PfnVkSetDeviceLoaderData, init_device_loader_data};
 use dolphin_hud_ui::{DrawList, HudVertex, MAX_INDICES, MAX_VERTICES, font_atlas_r8};
 
 pub const MAX_FRAMES_IN_FLIGHT: usize = 3;
-pub const MAX_SWAPCHAIN_IMAGES: usize = 8;
+pub const MAX_SWAPCHAIN_IMAGES: usize = 16;
 
 /// Raw Vulkan device function dispatch table loaded per `VkDevice` via `vkGetDeviceProcAddr`.
 #[derive(Clone, Copy)]
@@ -204,7 +206,6 @@ pub fn find_memory_type(
 struct FrameRingSlot {
     cmd: vk::CommandBuffer,
     fence: vk::Fence,
-    render_done: vk::Semaphore,
     vbo: vk::Buffer,
     vbo_mem: vk::DeviceMemory,
     vbo_ptr: *mut HudVertex,
@@ -217,7 +218,6 @@ impl FrameRingSlot {
     const EMPTY: Self = Self {
         cmd: vk::CommandBuffer::null(),
         fence: vk::Fence::null(),
-        render_done: vk::Semaphore::null(),
         vbo: vk::Buffer::null(),
         vbo_mem: vk::DeviceMemory::null(),
         vbo_ptr: ptr::null_mut(),
@@ -235,6 +235,10 @@ pub struct VulkanHudRenderer {
     image_count: usize,
     image_views: [vk::ImageView; MAX_SWAPCHAIN_IMAGES],
     framebuffers: [vk::Framebuffer; MAX_SWAPCHAIN_IMAGES],
+    /// Per-swapchain-image render-complete semaphores indexed strictly by `image_index` so a
+    /// binary semaphore is never re-signaled while `vkQueuePresentKHR` is still waiting on it
+    /// (required for 5+ image DXVK/Wayland swapchains where `image_count > MAX_FRAMES_IN_FLIGHT`).
+    present_sems: [vk::Semaphore; MAX_SWAPCHAIN_IMAGES],
     render_pass: vk::RenderPass,
     desc_set_layout: vk::DescriptorSetLayout,
     desc_pool: vk::DescriptorPool,
@@ -280,6 +284,7 @@ impl VulkanHudRenderer {
         format: vk::Format,
         color_mode: SwapchainColorMode,
         initial_font: FontChoice,
+        set_loader_data: Option<PfnVkSetDeviceLoaderData>,
     ) -> Option<Self> {
         if swapchain_images.is_empty() || extent.width == 0 || extent.height == 0 {
             return None;
@@ -293,6 +298,7 @@ impl VulkanHudRenderer {
             image_count,
             image_views: [vk::ImageView::null(); MAX_SWAPCHAIN_IMAGES],
             framebuffers: [vk::Framebuffer::null(); MAX_SWAPCHAIN_IMAGES],
+            present_sems: [vk::Semaphore::null(); MAX_SWAPCHAIN_IMAGES],
             render_pass: vk::RenderPass::null(),
             desc_set_layout: vk::DescriptorSetLayout::null(),
             desc_pool: vk::DescriptorPool::null(),
@@ -318,7 +324,14 @@ impl VulkanHudRenderer {
         };
 
         if unsafe {
-            this.init_resources(device, fns, mem_props, graphics_family, &swapchain_images[..image_count])
+            this.init_resources(
+                device,
+                fns,
+                mem_props,
+                graphics_family,
+                &swapchain_images[..image_count],
+                set_loader_data,
+            )
         } {
             Some(this)
         } else {
@@ -334,6 +347,7 @@ impl VulkanHudRenderer {
         mem_props: &vk::PhysicalDeviceMemoryProperties,
         graphics_family: u32,
         swapchain_images: &[vk::Image],
+        set_loader_data: Option<PfnVkSetDeviceLoaderData>,
     ) -> bool {
         // 1. RenderPass: LOAD existing game frame in PRESENT_SRC_KHR, blend HUD, STORE PRESENT_SRC_KHR.
         let color_att = vk::AttachmentDescription {
@@ -414,6 +428,13 @@ impl VulkanHudRenderer {
             };
             if unsafe {
                 (fns.create_framebuffer)(device, &fb_ci, ptr::null(), &mut self.framebuffers[i])
+            } != vk::Result::SUCCESS
+            {
+                return false;
+            }
+            let sem_ci = vk::SemaphoreCreateInfo::default();
+            if unsafe {
+                (fns.create_semaphore)(device, &sem_ci, ptr::null(), &mut self.present_sems[i])
             } != vk::Result::SUCCESS
             {
                 return false;
@@ -541,6 +562,9 @@ impl VulkanHudRenderer {
         {
             return false;
         }
+        for &cmd in &cmds {
+            unsafe { init_device_loader_data(device, cmd, set_loader_data) };
+        }
 
         let vbo_bytes = (MAX_VERTICES * size_of::<HudVertex>()) as vk::DeviceSize;
         let ibo_bytes = (MAX_INDICES * size_of::<u32>()) as vk::DeviceSize;
@@ -557,15 +581,6 @@ impl VulkanHudRenderer {
                 return false;
             }
 
-            let mut sem = vk::Semaphore::null();
-            let sem_ci = vk::SemaphoreCreateInfo::default();
-            if unsafe { (fns.create_semaphore)(device, &sem_ci, ptr::null(), &mut sem) }
-                != vk::Result::SUCCESS
-            {
-                unsafe { (fns.destroy_fence)(device, fence, ptr::null()) };
-                return false;
-            }
-
             let Some((vbo, vbo_mem, vbo_raw)) = (unsafe {
                 create_mapped_host_buffer(
                     device,
@@ -576,7 +591,6 @@ impl VulkanHudRenderer {
                 )
             }) else {
                 unsafe {
-                    (fns.destroy_semaphore)(device, sem, ptr::null());
                     (fns.destroy_fence)(device, fence, ptr::null());
                 }
                 return false;
@@ -595,7 +609,6 @@ impl VulkanHudRenderer {
                     (fns.unmap_memory)(device, vbo_mem);
                     (fns.destroy_buffer)(device, vbo, ptr::null());
                     (fns.free_memory)(device, vbo_mem, ptr::null());
-                    (fns.destroy_semaphore)(device, sem, ptr::null());
                     (fns.destroy_fence)(device, fence, ptr::null());
                 }
                 return false;
@@ -604,7 +617,6 @@ impl VulkanHudRenderer {
             self.frames[i] = FrameRingSlot {
                 cmd,
                 fence,
-                render_done: sem,
                 vbo,
                 vbo_mem,
                 vbo_ptr: vbo_raw.cast::<HudVertex>(),
@@ -903,11 +915,36 @@ impl VulkanHudRenderer {
         true
     }
 
+    /// Waits ONLY on this renderer's own in-flight frame fences (bounded 2s timeout) without
+    /// calling `vkDeviceWaitIdle` so concurrent game queues never violate Vulkan external sync.
+    unsafe fn wait_own_fences(&self, device: vk::Device, fns: &VkDeviceFns) {
+        let mut fences = [vk::Fence::null(); MAX_FRAMES_IN_FLIGHT];
+        let mut count = 0u32;
+        for slot in &self.frames {
+            if slot.fence != vk::Fence::null() {
+                fences[count as usize] = slot.fence;
+                count += 1;
+            }
+        }
+        if count > 0 {
+            const DESTROY_WAIT_NS: u64 = 2_000_000_000;
+            unsafe {
+                let _ = (fns.wait_for_fences)(
+                    device,
+                    count,
+                    fences.as_ptr(),
+                    vk::TRUE,
+                    DESTROY_WAIT_NS,
+                );
+            }
+        }
+    }
+
     /// Marks the font atlas dirty if the user switched fonts in the menu.
     ///
     /// # Safety
-    /// Caller must ensure no in-flight command buffer is currently reading the old atlas image
-    /// when dimensions change (waits on `device_wait_idle` if dimensions differ).
+    /// Waits on this renderer's own in-flight fences before rebuilding the atlas image so no
+    /// in-flight HUD command buffer samples the old atlas while never calling `vkDeviceWaitIdle`.
     pub unsafe fn ensure_font(
         &mut self,
         device: vk::Device,
@@ -919,9 +956,7 @@ impl VulkanHudRenderer {
             return;
         }
         if font != self.atlas_font {
-            unsafe {
-                let _ = (fns.device_wait_idle)(device);
-            }
+            unsafe { self.wait_own_fences(device, fns) };
         }
         self.atlas_font = font;
         let _ = unsafe { self.rebuild_atlas_resources(device, fns, mem_props) };
@@ -929,17 +964,19 @@ impl VulkanHudRenderer {
 
     /// Records the HUD draw pass onto `image_index` and submits it to `queue` (zero heap allocs).
     ///
-    /// Returns the `vk::Semaphore` signaled upon HUD render completion for `vkQueuePresentKHR`
-    /// to wait on, or `None` if `draw_list` is empty or submission fails.
+    /// Acquires `queue_lock` ONLY around the `vkQueueSubmit` call itself (never across
+    /// `vkWaitForFences` or command recording) to prevent AB-BA deadlocks with multithreaded
+    /// DXVK/VKD3D submit threads.
     ///
     /// # Safety
-    /// Caller must hold the per-queue `FutexMutex` for `queue` (Vulkan external synchronization).
+    /// `device`, `fns`, and `queue` must be valid Vulkan handles for this swapchain.
     #[allow(clippy::too_many_arguments)]
     pub unsafe fn record_and_submit(
         &mut self,
         device: vk::Device,
         fns: &VkDeviceFns,
         queue: vk::Queue,
+        queue_lock: &FutexMutex<()>,
         image_index: u32,
         draw_list: &DrawList,
         paper_white_nits: f32,
@@ -949,12 +986,22 @@ impl VulkanHudRenderer {
         if fb_idx >= self.image_count || draw_list.indices().is_empty() || draw_list.cmds().is_empty() {
             return None;
         }
+        let signal_sem = self.present_sems[fb_idx];
+        if signal_sem == vk::Semaphore::null() {
+            return None;
+        }
 
-        let slot = self.frames[self.frame_cursor];
+        let slot_idx = self.frame_cursor;
+        let slot = self.frames[slot_idx];
         self.frame_cursor = (self.frame_cursor + 1) % MAX_FRAMES_IN_FLIGHT;
+        if slot.fence == vk::Fence::null() || slot.cmd == vk::CommandBuffer::null() {
+            return None;
+        }
 
-        // Wait & reset per-frame fence and command buffer.
-        if unsafe { (fns.wait_for_fences)(device, 1, &slot.fence, vk::TRUE, u64::MAX) }
+        // Wait on previous frame fence OUTSIDE `queue_lock` with a bounded 2s timeout so HUD can
+        // never permanently deadlock a game thread.
+        const FENCE_TIMEOUT_NS: u64 = 2_000_000_000;
+        if unsafe { (fns.wait_for_fences)(device, 1, &slot.fence, vk::TRUE, FENCE_TIMEOUT_NS) }
             != vk::Result::SUCCESS
         {
             return None;
@@ -962,9 +1009,23 @@ impl VulkanHudRenderer {
         if unsafe { (fns.reset_fences)(device, 1, &slot.fence) } != vk::Result::SUCCESS {
             return None;
         }
+        let recover_fence = |frames: &mut [FrameRingSlot; MAX_FRAMES_IN_FLIGHT]| unsafe {
+            (fns.destroy_fence)(device, frames[slot_idx].fence, ptr::null());
+            frames[slot_idx].fence = vk::Fence::null();
+            let mut new_fence = vk::Fence::null();
+            let fci = vk::FenceCreateInfo {
+                flags: vk::FenceCreateFlags::SIGNALED,
+                ..Default::default()
+            };
+            if (fns.create_fence)(device, &fci, ptr::null(), &mut new_fence) == vk::Result::SUCCESS
+            {
+                frames[slot_idx].fence = new_fence;
+            }
+        };
         if unsafe { (fns.reset_command_buffer)(slot.cmd, vk::CommandBufferResetFlags::empty()) }
             != vk::Result::SUCCESS
         {
+            recover_fence(&mut self.frames);
             return None;
         }
 
@@ -983,6 +1044,7 @@ impl VulkanHudRenderer {
             ..Default::default()
         };
         if unsafe { (fns.begin_command_buffer)(slot.cmd, &begin_ci) } != vk::Result::SUCCESS {
+            recover_fence(&mut self.frames);
             return None;
         }
 
@@ -1164,6 +1226,7 @@ impl VulkanHudRenderer {
         }
 
         if unsafe { (fns.end_command_buffer)(slot.cmd) } != vk::Result::SUCCESS {
+            recover_fence(&mut self.frames);
             return None;
         }
 
@@ -1184,25 +1247,30 @@ impl VulkanHudRenderer {
             command_buffer_count: 1,
             p_command_buffers: &slot.cmd,
             signal_semaphore_count: 1,
-            p_signal_semaphores: &slot.render_done,
+            p_signal_semaphores: &signal_sem,
             ..Default::default()
         };
 
-        let rc = unsafe { (fns.queue_submit)(queue, 1, &submit, slot.fence) };
+        let rc = {
+            let _qguard = queue_lock.lock();
+            unsafe { (fns.queue_submit)(queue, 1, &submit, slot.fence) }
+        };
         if rc == vk::Result::SUCCESS {
-            Some(slot.render_done)
+            Some(signal_sem)
         } else {
+            recover_fence(&mut self.frames);
             None
         }
     }
 
-    /// Destroys all Vulkan objects owned by this renderer cleanly.
+    /// Destroys all Vulkan objects owned by this renderer cleanly without calling
+    /// `vkDeviceWaitIdle` (waits only on this renderer's own frame fences).
     ///
     /// # Safety
-    /// Caller must ensure no GPU work from this renderer is still in flight.
+    /// Caller must ensure no new submits will be recorded on this renderer concurrently.
     pub unsafe fn destroy(&mut self, device: vk::Device, fns: &VkDeviceFns) {
         unsafe {
-            let _ = (fns.device_wait_idle)(device);
+            self.wait_own_fences(device, fns);
 
             for slot in &mut self.frames {
                 if !slot.vbo_ptr.is_null() {
@@ -1224,9 +1292,6 @@ impl VulkanHudRenderer {
                 }
                 if slot.ibo_mem != vk::DeviceMemory::null() {
                     (fns.free_memory)(device, slot.ibo_mem, ptr::null());
-                }
-                if slot.render_done != vk::Semaphore::null() {
-                    (fns.destroy_semaphore)(device, slot.render_done, ptr::null());
                 }
                 if slot.fence != vk::Fence::null() {
                     (fns.destroy_fence)(device, slot.fence, ptr::null());
@@ -1283,6 +1348,10 @@ impl VulkanHudRenderer {
                 self.desc_set_layout = vk::DescriptorSetLayout::null();
             }
             for i in 0..self.image_count {
+                if self.present_sems[i] != vk::Semaphore::null() {
+                    (fns.destroy_semaphore)(device, self.present_sems[i], ptr::null());
+                    self.present_sems[i] = vk::Semaphore::null();
+                }
                 if self.framebuffers[i] != vk::Framebuffer::null() {
                     (fns.destroy_framebuffer)(device, self.framebuffers[i], ptr::null());
                     self.framebuffers[i] = vk::Framebuffer::null();

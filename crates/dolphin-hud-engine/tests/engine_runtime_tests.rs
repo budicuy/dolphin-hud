@@ -28,6 +28,7 @@ struct MockX11 {
     keyboard_ungrab_count: usize,
     events: VecDeque<X11PolledEvent>,
     pointer_state: Option<(i32, i32, u8)>,
+    keymap_query_count: usize,
 }
 
 impl MockX11 {
@@ -41,6 +42,7 @@ impl MockX11 {
             keyboard_ungrab_count: 0,
             events: VecDeque::new(),
             pointer_state: None,
+            keymap_query_count: 0,
         }
     }
 }
@@ -73,6 +75,7 @@ impl X11Driver for MockX11 {
     }
 
     fn query_keymap(&mut self, _out_bits: &mut [u8; 32]) -> bool {
+        self.keymap_query_count += 1;
         false
     }
 
@@ -198,6 +201,45 @@ fn test_input_keybind_capture_and_cancel() {
     });
     let (act2, _, _) = ctrl.poll_frame(&mut cfg, [1280.0, 720.0]);
     assert_eq!(act2.captured_keybind, Some(Keybind::new(MOD_CTRL, KEY_F12)));
+}
+
+#[test]
+fn test_clear_target_window_prevents_stale_x11_window_grab() {
+    let mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
+    let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
+    ctrl.set_target_window(0xCAFE);
+    // Unrelated window destroy must not clear active window.
+    ctrl.clear_target_window_if_matches(0x9999);
+    // Matching window destroy clears target_window back to root fallback.
+    ctrl.clear_target_window_if_matches(0xCAFE);
+
+    let mut cfg = HudConfig {
+        gui_open: true,
+        ..Default::default()
+    };
+    let _ = ctrl.poll_frame(&mut cfg, [1920.0, 1080.0]);
+    assert_eq!(ctrl.driver_mut().unwrap().last_grab_window, 0xDEAD_BEEF);
+}
+
+#[test]
+fn test_x11_keymap_polling_throttled_when_menu_closed() {
+    let mock = MockX11::new(X11GrabResult::Success, X11GrabResult::Success);
+    let mut ctrl = InputController::with_backends(Some(mock), EvdevHub::empty());
+    let mut cfg = HudConfig {
+        gui_open: false,
+        ..Default::default()
+    };
+
+    // Rapid 120fps frames (8ms apart) with menu closed should throttle XQueryKeymap to ~30Hz.
+    let base_ns = 1_000_000_000u64;
+    for i in 0..4u64 {
+        let _ = ctrl.poll_frame_at(&mut cfg, [1920.0, 1080.0], base_ns + i * 8_000_000);
+    }
+    assert_eq!(ctrl.driver_mut().unwrap().keymap_query_count, 1);
+
+    // After >= 33ms, next frame polls keymap again.
+    let _ = ctrl.poll_frame_at(&mut cfg, [1920.0, 1080.0], base_ns + 40_000_000);
+    assert_eq!(ctrl.driver_mut().unwrap().keymap_query_count, 2);
 }
 
 // --- Mock OpenGL state machine for testing GlStateGuard and version gate ---

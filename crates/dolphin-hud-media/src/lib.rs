@@ -28,6 +28,7 @@ pub use probe::{EncoderCaps, HostFfmpegReport, probe_host_ffmpeg, probe_pulse_so
 pub use recorder::{RecorderSession, RecorderUiStatus, STDERR_RING_CAP, StderrRing};
 pub use screenshot::{
     ScreenshotStatus, last_screenshot_status, spawn_screenshot_save, spawn_screenshot_save_to_path,
+    wait_active_screenshots,
 };
 
 /// Formats UNIX epoch seconds as a compact UTC timestamp `YYYYMMDD_HHMMSS`.

@@ -5,7 +5,7 @@ use dolphin_hud_core::{
 };
 use dolphin_hud_media::{
     RecorderSession, RecorderUiStatus as MediaRecorderStatus, last_screenshot_status,
-    spawn_screenshot_save,
+    spawn_screenshot_save, wait_active_screenshots,
 };
 use dolphin_hud_sensors::SensorHub;
 use dolphin_hud_sys::os;
@@ -201,7 +201,7 @@ impl RuntimeState {
 }
 
 static RUNTIME: FutexMutex<Option<RuntimeState>> = FutexMutex::new(None);
-static DRAW_LIST: FutexMutex<Option<DrawList>> = FutexMutex::new(None);
+static DRAW_LIST: FutexMutex<DrawList> = FutexMutex::new(DrawList::new());
 
 /// Process-wide singleton coordinator shared by Vulkan and OpenGL backends.
 pub struct RuntimeHub;
@@ -294,7 +294,7 @@ impl RuntimeHub {
         // 4. Poll input (X11 / evdev)
         let viewport = [viewport_w as f32, viewport_h as f32];
         let (in_actions, ui_input, draw_soft_cursor) =
-            state.input.poll_frame(&mut state.cfg, viewport);
+            state.input.poll_frame_at(&mut state.cfg, viewport, now_ns);
 
         if in_actions.cancelled_capture {
             state.capturing_slot = None;
@@ -350,8 +350,7 @@ impl RuntimeHub {
 
         // 6. Build DrawList
         let (ui_action, has_draw_cmds) = {
-            let mut dl_guard = DRAW_LIST.lock();
-            let dl = dl_guard.get_or_insert_with(DrawList::new);
+            let mut dl = DRAW_LIST.lock();
             let act = state.ui.build_frame(
                 &mut state.cfg,
                 &snap,
@@ -362,7 +361,7 @@ impl RuntimeHub {
                 viewport,
                 &ui_input,
                 draw_soft_cursor,
-                dl,
+                &mut dl,
             );
             (act, !dl.indices().is_empty() && !dl.cmds().is_empty())
         };
@@ -453,7 +452,7 @@ impl RuntimeHub {
     /// Invokes `f` with a shared reference to the most recently built [`DrawList`].
     pub fn with_draw_list<R>(f: impl FnOnce(&DrawList) -> R) -> Option<R> {
         let guard = DRAW_LIST.lock();
-        guard.as_ref().map(f)
+        Some(f(&guard))
     }
 
     /// Delivers a captured BGRA/RGBA frame to the active recorder and/or asynchronous PNG
@@ -511,6 +510,18 @@ impl RuntimeHub {
         }
     }
 
+    /// Clears a destroyed X11 surface window handle from the active `InputController` so stale
+    /// X11 window IDs can never trigger a `BadWindow` protocol error.
+    pub fn clear_x11_window_if_matches(window: u64) {
+        if window == 0 {
+            return;
+        }
+        let mut guard = RUNTIME.lock();
+        if let Some(ref mut state) = *guard {
+            state.input.clear_target_window_if_matches(window);
+        }
+    }
+
     /// Flushes and stops any active `RecorderSession`.
     ///
     /// Called ONLY when `VulkanRegistry` reports `DestroyOutcome::should_stop_recorders == true`
@@ -523,5 +534,21 @@ impl RuntimeHub {
             sess.stop_and_join();
             state.notified_audio_fallback = false;
         }
+    }
+
+    /// Stops and joins all background threads (`dhud_rec`, `dhud_sensors`, `dhud_shot`) and drops
+    /// the X11 connection cleanly when the last `VkInstance` in the process is destroyed, so the
+    /// Vulkan loader can safely `dlclose(libdolphin_hud.so)` without unmapping live thread code.
+    pub fn shutdown_all() {
+        let state_opt = { RUNTIME.lock().take() };
+        if let Some(mut state) = state_opt {
+            if let Some(mut sess) = state.recorder.take() {
+                sess.stop_and_join();
+            }
+            let sensors = state.sensors;
+            drop(state);
+            sensors.stop();
+        }
+        wait_active_screenshots(2_000);
     }
 }

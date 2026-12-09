@@ -1,4 +1,4 @@
-use ash::vk;
+use ash::vk::{self, Handle};
 use core::ffi::{c_char, c_void};
 
 /// `VK_STRUCTURE_TYPE_LOADER_INSTANCE_CREATE_INFO` (Khronos `vk_layer.h`).
@@ -141,6 +141,64 @@ pub unsafe fn find_layer_instance_create_info(
         p_next = unsafe { (*base).p_next.cast::<c_void>() };
     }
     core::ptr::null_mut()
+}
+
+/// Callback supplied by the Vulkan loader via `VK_LOADER_DATA_CALLBACK` to initialize the
+/// dispatch table pointer on layer-created dispatchable handles (`VkCommandBuffer`, `VkQueue`).
+pub type PfnVkSetDeviceLoaderData =
+    unsafe extern "system" fn(device: vk::Device, object: *mut c_void) -> vk::Result;
+
+/// Walks a `VkDeviceCreateInfo::p_next` chain to locate `VK_LOADER_DATA_CALLBACK`
+/// (`pfnSetDeviceLoaderData`).
+///
+/// # Safety
+/// `p_next` must be null or point to a valid Vulkan `pNext` structure chain.
+pub unsafe fn find_set_device_loader_data(p_next: *const c_void) -> Option<PfnVkSetDeviceLoaderData> {
+    let mut cur = p_next;
+    while !cur.is_null() {
+        let base = cur.cast::<vk::BaseInStructure<'_>>();
+        let s_type = unsafe { (*base).s_type };
+        if s_type == VK_STRUCTURE_TYPE_LOADER_DEVICE_CREATE_INFO {
+            let info = cur.cast::<VkLayerDeviceCreateInfo>();
+            if unsafe { (*info).function } == VkLayerFunction::VK_LOADER_DATA_CALLBACK {
+                let raw = unsafe { (*info).u.pfn_set_device_loader_data };
+                if !raw.is_null() {
+                    let f: PfnVkSetDeviceLoaderData = unsafe { core::mem::transmute_copy(&raw) };
+                    return Some(f);
+                }
+            }
+        }
+        cur = unsafe { (*base).p_next.cast::<c_void>() };
+    }
+    None
+}
+
+/// Initializes the Vulkan loader dispatch table pointer on a layer-allocated dispatchable child
+/// handle (`VkCommandBuffer` or `VkQueue`) using `pfnSetDeviceLoaderData`, falling back to
+/// copying the parent `VkDevice`'s loader dispatch key.
+///
+/// # Safety
+/// `device` and `object` must be valid dispatchable Vulkan handles belonging to the same device.
+pub unsafe fn init_device_loader_data<H: vk::Handle>(
+    device: vk::Device,
+    object: H,
+    set_loader_data: Option<PfnVkSetDeviceLoaderData>,
+) {
+    let raw = object.as_raw() as usize;
+    if raw == 0 {
+        return;
+    }
+    if let Some(set_fn) = set_loader_data {
+        let _ = unsafe { set_fn(device, raw as *mut c_void) };
+    } else {
+        let dev_raw = device.as_raw() as usize;
+        if dev_raw != 0 {
+            unsafe {
+                let key = *(dev_raw as *const usize);
+                *(raw as *mut usize) = key;
+            }
+        }
+    }
 }
 
 /// Walks a `VkDeviceCreateInfo::p_next` chain via `vk::BaseInStructure` to locate the

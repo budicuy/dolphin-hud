@@ -10,6 +10,8 @@ use core::ffi::c_void;
 use core::mem::size_of;
 use core::ptr;
 use dolphin_hud_core::ScreenshotQuality;
+use dolphin_hud_sys::FutexMutex;
+use dolphin_hud_sys::ffi::vulkan_abi::{PfnVkSetDeviceLoaderData, init_device_loader_data};
 
 const CAPTURE_SLOTS: usize = 3;
 
@@ -21,7 +23,6 @@ struct CaptureSlot {
     coherent: bool,
     cmd: vk::CommandBuffer,
     fence: vk::Fence,
-    done_sem: vk::Semaphore,
     in_flight: bool,
     for_screenshot: bool,
     for_record: bool,
@@ -36,7 +37,6 @@ impl CaptureSlot {
         coherent: true,
         cmd: vk::CommandBuffer::null(),
         fence: vk::Fence::null(),
-        done_sem: vk::Semaphore::null(),
         in_flight: false,
         for_screenshot: false,
         for_record: false,
@@ -55,6 +55,10 @@ pub struct VulkanCaptureRing {
     pub color_mode: SwapchainColorMode,
     cmd_pool: vk::CommandPool,
     slots: [CaptureSlot; CAPTURE_SLOTS],
+    /// Per-swapchain-image completion semaphores indexed by `image_index` so `vkQueuePresentKHR`
+    /// never observes a binary semaphore re-signaled while a prior present is still pending on it.
+    done_sems: [vk::Semaphore; MAX_SWAPCHAIN_IMAGES],
+    done_sem_count: usize,
     cursor: usize,
     // Intermediate SDR `B8G8R8A8_UNORM` image for blit / HDR tone-map output
     dst_image: vk::Image,
@@ -95,6 +99,7 @@ impl VulkanCaptureRing {
         swapchain_supports_sampled: bool,
         target_w: u32,
         target_h: u32,
+        set_loader_data: Option<PfnVkSetDeviceLoaderData>,
     ) -> Option<Self> {
         if target_w == 0 || target_h == 0 || src_extent.width == 0 || src_extent.height == 0 {
             return None;
@@ -107,6 +112,8 @@ impl VulkanCaptureRing {
             color_mode,
             cmd_pool: vk::CommandPool::null(),
             slots: [CaptureSlot::EMPTY; CAPTURE_SLOTS],
+            done_sems: [vk::Semaphore::null(); MAX_SWAPCHAIN_IMAGES],
+            done_sem_count: 0,
             cursor: 0,
             dst_image: vk::Image::null(),
             dst_mem: vk::DeviceMemory::null(),
@@ -132,6 +139,7 @@ impl VulkanCaptureRing {
                 graphics_family,
                 swapchain_images,
                 src_format,
+                set_loader_data,
             )
         } {
             Some(this)
@@ -141,6 +149,7 @@ impl VulkanCaptureRing {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     unsafe fn init(
         &mut self,
         device: vk::Device,
@@ -149,6 +158,7 @@ impl VulkanCaptureRing {
         graphics_family: u32,
         swapchain_images: &[vk::Image],
         src_format: vk::Format,
+        set_loader_data: Option<PfnVkSetDeviceLoaderData>,
     ) -> bool {
         let cp_ci = vk::CommandPoolCreateInfo {
             flags: vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER,
@@ -182,6 +192,7 @@ impl VulkanCaptureRing {
         }
 
         for (i, &cmd) in cmds.iter().enumerate() {
+            unsafe { init_device_loader_data(device, cmd, set_loader_data) };
             let Some((buf, mem, mapped, coherent)) = (unsafe {
                 create_host_cached_staging_buffer(device, fns, mem_props, frame_bytes)
             }) else {
@@ -202,19 +213,6 @@ impl VulkanCaptureRing {
                 }
                 return false;
             }
-            let mut sem = vk::Semaphore::null();
-            let sem_ci = vk::SemaphoreCreateInfo::default();
-            if unsafe { (fns.create_semaphore)(device, &sem_ci, ptr::null(), &mut sem) }
-                != vk::Result::SUCCESS
-            {
-                unsafe {
-                    (fns.destroy_fence)(device, fence, ptr::null());
-                    (fns.unmap_memory)(device, mem);
-                    (fns.destroy_buffer)(device, buf, ptr::null());
-                    (fns.free_memory)(device, mem, ptr::null());
-                }
-                return false;
-            }
             self.slots[i] = CaptureSlot {
                 buf,
                 mem,
@@ -222,12 +220,22 @@ impl VulkanCaptureRing {
                 coherent,
                 cmd,
                 fence,
-                done_sem: sem,
                 in_flight: false,
                 for_screenshot: false,
                 for_record: false,
                 quality: ScreenshotQuality::Balanced,
             };
+        }
+
+        let sem_count = swapchain_images.len().clamp(1, MAX_SWAPCHAIN_IMAGES);
+        for i in 0..sem_count {
+            let sem_ci = vk::SemaphoreCreateInfo::default();
+            if unsafe { (fns.create_semaphore)(device, &sem_ci, ptr::null(), &mut self.done_sems[i]) }
+                != vk::Result::SUCCESS
+            {
+                return false;
+            }
+            self.done_sem_count = i + 1;
         }
 
         // Intermediate SDR `B8G8R8A8_UNORM` image (blit target for SDR, render target for HDR tonemap).
@@ -610,7 +618,8 @@ impl VulkanCaptureRing {
             if !slot.in_flight {
                 continue;
             }
-            let timeout = if block_all { u64::MAX } else { 0 };
+            const BLOCK_TIMEOUT_NS: u64 = 2_000_000_000;
+            let timeout = if block_all { BLOCK_TIMEOUT_NS } else { 0 };
             let rc = unsafe { (fns.wait_for_fences)(device, 1, &slot.fence, vk::TRUE, timeout) };
             if rc != vk::Result::SUCCESS {
                 continue;
@@ -653,6 +662,7 @@ impl VulkanCaptureRing {
         device: vk::Device,
         fns: &VkDeviceFns,
         queue: vk::Queue,
+        queue_lock: &FutexMutex<()>,
         src_image: vk::Image,
         image_index: u32,
         paper_white_nits: f32,
@@ -662,6 +672,12 @@ impl VulkanCaptureRing {
         quality: ScreenshotQuality,
     ) -> Option<vk::Semaphore> {
         unsafe { self.reap_completed(device, fns, false) };
+
+        let sem_idx = image_index as usize;
+        if sem_idx >= self.done_sem_count || self.done_sems[sem_idx] == vk::Semaphore::null() {
+            return None;
+        }
+        let signal_sem = self.done_sems[sem_idx];
 
         let slot_idx = self.cursor;
         if self.slots[slot_idx].in_flight {
@@ -673,13 +689,30 @@ impl VulkanCaptureRing {
         }
         self.cursor = (self.cursor + 1) % CAPTURE_SLOTS;
         let slot = &mut self.slots[slot_idx];
+        if slot.fence == vk::Fence::null() || slot.cmd == vk::CommandBuffer::null() {
+            return None;
+        }
 
         if unsafe { (fns.reset_fences)(device, 1, &slot.fence) } != vk::Result::SUCCESS {
             return None;
         }
+        let recover_fence = |slot: &mut CaptureSlot| unsafe {
+            (fns.destroy_fence)(device, slot.fence, ptr::null());
+            slot.fence = vk::Fence::null();
+            let mut new_fence = vk::Fence::null();
+            let fci = vk::FenceCreateInfo {
+                flags: vk::FenceCreateFlags::SIGNALED,
+                ..Default::default()
+            };
+            if (fns.create_fence)(device, &fci, ptr::null(), &mut new_fence) == vk::Result::SUCCESS
+            {
+                slot.fence = new_fence;
+            }
+        };
         if unsafe { (fns.reset_command_buffer)(slot.cmd, vk::CommandBufferResetFlags::empty()) }
             != vk::Result::SUCCESS
         {
+            recover_fence(slot);
             return None;
         }
         let begin_ci = vk::CommandBufferBeginInfo {
@@ -687,6 +720,7 @@ impl VulkanCaptureRing {
             ..Default::default()
         };
         if unsafe { (fns.begin_command_buffer)(slot.cmd, &begin_ci) } != vk::Result::SUCCESS {
+            recover_fence(slot);
             return None;
         }
 
@@ -951,6 +985,7 @@ impl VulkanCaptureRing {
         }
 
         if unsafe { (fns.end_command_buffer)(slot.cmd) } != vk::Result::SUCCESS {
+            recover_fence(slot);
             return None;
         }
 
@@ -978,10 +1013,15 @@ impl VulkanCaptureRing {
             command_buffer_count: 1,
             p_command_buffers: &slot.cmd,
             signal_semaphore_count: 1,
-            p_signal_semaphores: &slot.done_sem,
+            p_signal_semaphores: &signal_sem,
             ..Default::default()
         };
-        if unsafe { (fns.queue_submit)(queue, 1, &submit, slot.fence) } != vk::Result::SUCCESS {
+        let submit_rc = {
+            let _qguard = queue_lock.lock();
+            unsafe { (fns.queue_submit)(queue, 1, &submit, slot.fence) }
+        };
+        if submit_rc != vk::Result::SUCCESS {
+            recover_fence(slot);
             return None;
         }
 
@@ -989,17 +1029,17 @@ impl VulkanCaptureRing {
         slot.for_screenshot = for_screenshot;
         slot.for_record = for_record;
         slot.quality = quality;
-        Some(slot.done_sem)
+        Some(signal_sem)
     }
 
-    /// Drains any pending capture slots and destroys all VRAM/host buffers cleanly.
+    /// Drains any pending capture slots and destroys all VRAM/host buffers cleanly without calling
+    /// `vkDeviceWaitIdle`.
     ///
     /// # Safety
     /// `device` and `fns` must match the device that created `self`.
     pub unsafe fn destroy(&mut self, device: vk::Device, fns: &VkDeviceFns) {
         unsafe {
             self.reap_completed(device, fns, true);
-            let _ = (fns.device_wait_idle)(device);
 
             for slot in &mut self.slots {
                 if !slot.ptr.is_null() {
@@ -1012,14 +1052,18 @@ impl VulkanCaptureRing {
                 if slot.mem != vk::DeviceMemory::null() {
                     (fns.free_memory)(device, slot.mem, ptr::null());
                 }
-                if slot.done_sem != vk::Semaphore::null() {
-                    (fns.destroy_semaphore)(device, slot.done_sem, ptr::null());
-                }
                 if slot.fence != vk::Fence::null() {
                     (fns.destroy_fence)(device, slot.fence, ptr::null());
                 }
                 *slot = CaptureSlot::EMPTY;
             }
+            for i in 0..self.done_sem_count {
+                if self.done_sems[i] != vk::Semaphore::null() {
+                    (fns.destroy_semaphore)(device, self.done_sems[i], ptr::null());
+                    self.done_sems[i] = vk::Semaphore::null();
+                }
+            }
+            self.done_sem_count = 0;
 
             if self.tm_pipeline != vk::Pipeline::null() {
                 (fns.destroy_pipeline)(device, self.tm_pipeline, ptr::null());

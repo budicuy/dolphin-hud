@@ -1,6 +1,6 @@
 use crate::runtime::{RuntimeHub, is_hud_enabled_by_env};
 use crate::vulkan::capture::VulkanCaptureRing;
-use crate::vulkan::color::classify_swapchain_color_mode;
+use crate::vulkan::color::{SwapchainColorMode, classify_swapchain_color_mode};
 use crate::vulkan::registry::{
     DeviceEntry, InstanceEntry, MAX_DEVICES, MAX_INSTANCES, MAX_SWAPCHAINS, QueueEntry,
     SurfaceEntry, SwapchainEntry, VulkanRegistry, select_requested_graphics_family_raw,
@@ -12,10 +12,23 @@ use core::mem::transmute_copy;
 use core::ptr;
 use dolphin_hud_core::FontChoice;
 use dolphin_hud_sys::ffi::vulkan_abi::{
-    CURRENT_LOADER_LAYER_INTERFACE_VERSION, VkNegotiateLayerInterface,
+    CURRENT_LOADER_LAYER_INTERFACE_VERSION, PfnVkSetDeviceLoaderData, VkNegotiateLayerInterface,
     VkNegotiateLayerStructType, find_layer_device_create_info, find_layer_instance_create_info,
+    find_set_device_loader_data, init_device_loader_data,
 };
-use dolphin_hud_sys::{FixedPool, FutexMutex};
+use dolphin_hud_sys::{FixedPool, FutexMutex, StackVec};
+
+/// Returns `true` iff `VK_IMAGE_USAGE_SAMPLED_BIT` should be added to a swapchain's `imageUsage`.
+///
+/// Only HDR swapchains sample the swapchain image in `tonemap.frag`; leaving `SAMPLED` unset on
+/// SDR swapchains preserves hardware framebuffer compression (DCC/FBBC) on NVIDIA & AMD GPUs.
+#[inline]
+pub fn should_request_sampled_usage(
+    color_mode: SwapchainColorMode,
+    caps: &vk::SurfaceCapabilitiesKHR,
+) -> bool {
+    color_mode.is_hdr() && caps.supported_usage_flags.contains(vk::ImageUsageFlags::SAMPLED)
+}
 
 /// Extracts the Vulkan loader dispatch-table key from any dispatchable handle
 /// (`VkInstance`, `VkPhysicalDevice`, `VkDevice`, `VkQueue`, `VkCommandBuffer`).
@@ -53,6 +66,9 @@ unsafe fn load_dev_fn<T: Copy>(
 struct InstanceDispatch {
     next_gipa: vk::PFN_vkGetInstanceProcAddr,
     destroy_instance: Option<vk::PFN_vkDestroyInstance>,
+    enumerate_physical_devices: Option<vk::PFN_vkEnumeratePhysicalDevices>,
+    enumerate_physical_device_groups: Option<vk::PFN_vkEnumeratePhysicalDeviceGroups>,
+    enumerate_physical_device_groups_khr: Option<vk::PFN_vkEnumeratePhysicalDeviceGroups>,
     get_pd_queue_family_props: Option<vk::PFN_vkGetPhysicalDeviceQueueFamilyProperties>,
     get_pd_mem_props: Option<vk::PFN_vkGetPhysicalDeviceMemoryProperties>,
     get_pd_surface_caps: Option<vk::PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR>,
@@ -66,7 +82,7 @@ struct InstanceDispatch {
 struct DeviceDispatch {
     instance_key: u64,
     physical_device: vk::PhysicalDevice,
-    queue_lock_slot: usize,
+    set_loader_data: Option<PfnVkSetDeviceLoaderData>,
     next_gdpa: vk::PFN_vkGetDeviceProcAddr,
     destroy_device: Option<vk::PFN_vkDestroyDevice>,
     get_device_queue: Option<vk::PFN_vkGetDeviceQueue>,
@@ -90,6 +106,7 @@ struct SwapchainRuntime {
     fns: VkDeviceFns,
     mem_props: vk::PhysicalDeviceMemoryProperties,
     graphics_family: u32,
+    set_loader_data: Option<PfnVkSetDeviceLoaderData>,
     images: [vk::Image; MAX_SWAPCHAIN_IMAGES],
     image_count: usize,
     supports_sampled: bool,
@@ -97,10 +114,13 @@ struct SwapchainRuntime {
     capture: Option<VulkanCaptureRing>,
 }
 
+const MAX_PHYSICAL_DEVICES: usize = 32;
+
 struct VkLayerState {
     registry: VulkanRegistry,
     inst_dispatch: FixedPool<InstanceDispatch, MAX_INSTANCES>,
     dev_dispatch: FixedPool<DeviceDispatch, MAX_DEVICES>,
+    pd_to_inst: FixedPool<u64, MAX_PHYSICAL_DEVICES>,
 }
 
 impl VkLayerState {
@@ -109,14 +129,32 @@ impl VkLayerState {
             registry: VulkanRegistry::new(),
             inst_dispatch: FixedPool::new(),
             dev_dispatch: FixedPool::new(),
+            pd_to_inst: FixedPool::new(),
         }
     }
 }
 
+unsafe fn destroy_swapchain_runtime(mut rt: SwapchainRuntime) {
+    if let Some(mut cap) = rt.capture.take() {
+        unsafe { cap.destroy(rt.device, &rt.fns) };
+    }
+    if let Some(mut ren) = rt.renderer.take() {
+        unsafe { ren.destroy(rt.device, &rt.fns) };
+    }
+}
+
+const QUEUE_LOCK_STRIPES: usize = 32;
 static VK_STATE: FutexMutex<VkLayerState> = FutexMutex::new(VkLayerState::new());
 static SWAPCHAIN_RT: FutexMutex<FixedPool<SwapchainRuntime, MAX_SWAPCHAINS>> =
     FutexMutex::new(FixedPool::new());
-static QUEUE_LOCKS: [FutexMutex<()>; MAX_DEVICES] = [const { FutexMutex::new(()) }; MAX_DEVICES];
+static QUEUE_LOCKS: [FutexMutex<()>; QUEUE_LOCK_STRIPES] =
+    [const { FutexMutex::new(()) }; QUEUE_LOCK_STRIPES];
+
+#[inline]
+fn queue_lock_for(queue: vk::Queue) -> &'static FutexMutex<()> {
+    let h = (queue.as_raw() as usize).wrapping_mul(0x9E37_79B9_7F4A_7C15_u64 as usize);
+    &QUEUE_LOCKS[(h >> 59) % QUEUE_LOCK_STRIPES]
+}
 
 #[inline]
 unsafe fn as_void_fn<F: Copy>(f: F) -> vk::PFN_vkVoidFunction {
@@ -172,6 +210,27 @@ pub unsafe fn lookup_instance_proc(
         }
         b"vkDestroyInstance" => {
             return unsafe { as_void_fn(hook_destroy_instance as vk::PFN_vkDestroyInstance) };
+        }
+        b"vkEnumeratePhysicalDevices" => {
+            return unsafe {
+                as_void_fn(hook_enumerate_physical_devices as vk::PFN_vkEnumeratePhysicalDevices)
+            };
+        }
+        b"vkEnumeratePhysicalDeviceGroups" => {
+            return unsafe {
+                as_void_fn(
+                    hook_enumerate_physical_device_groups
+                        as vk::PFN_vkEnumeratePhysicalDeviceGroups,
+                )
+            };
+        }
+        b"vkEnumeratePhysicalDeviceGroupsKHR" => {
+            return unsafe {
+                as_void_fn(
+                    hook_enumerate_physical_device_groups_khr
+                        as vk::PFN_vkEnumeratePhysicalDeviceGroups,
+                )
+            };
         }
         b"vkCreateDevice" => {
             return unsafe { as_void_fn(hook_create_device as vk::PFN_vkCreateDevice) };
@@ -253,6 +312,36 @@ pub unsafe fn lookup_device_proc(
         return None;
     }
     let bytes = unsafe { CStr::from_ptr(name) }.to_bytes();
+    if device != vk::Device::null() {
+        let key = unsafe { dispatch_key(device) };
+        match bytes {
+            b"vkQueueSubmit2" => {
+                let has = VK_STATE
+                    .lock()
+                    .dev_dispatch
+                    .get(key)
+                    .is_some_and(|d| d.queue_submit2.is_some());
+                return if has {
+                    unsafe { as_void_fn(hook_queue_submit2 as vk::PFN_vkQueueSubmit2) }
+                } else {
+                    None
+                };
+            }
+            b"vkQueueSubmit2KHR" => {
+                let has = VK_STATE
+                    .lock()
+                    .dev_dispatch
+                    .get(key)
+                    .is_some_and(|d| d.queue_submit2_khr.is_some());
+                return if has {
+                    unsafe { as_void_fn(hook_queue_submit2_khr as vk::PFN_vkQueueSubmit2) }
+                } else {
+                    None
+                };
+            }
+            _ => {}
+        }
+    }
     if let Some(f) = lookup_device_hook_only(bytes) {
         return Some(f);
     }
@@ -322,6 +411,15 @@ unsafe extern "system" fn hook_create_instance(
     let disp = InstanceDispatch {
         next_gipa,
         destroy_instance: unsafe { load_inst_fn(instance, next_gipa, c"vkDestroyInstance") },
+        enumerate_physical_devices: unsafe {
+            load_inst_fn(instance, next_gipa, c"vkEnumeratePhysicalDevices")
+        },
+        enumerate_physical_device_groups: unsafe {
+            load_inst_fn(instance, next_gipa, c"vkEnumeratePhysicalDeviceGroups")
+        },
+        enumerate_physical_device_groups_khr: unsafe {
+            load_inst_fn(instance, next_gipa, c"vkEnumeratePhysicalDeviceGroupsKHR")
+        },
         get_pd_queue_family_props: unsafe {
             load_inst_fn(instance, next_gipa, c"vkGetPhysicalDeviceQueueFamilyProperties")
         },
@@ -358,39 +456,147 @@ unsafe extern "system" fn hook_destroy_instance(
     }
     let key = unsafe { dispatch_key(instance) };
 
-    // Clean up ONLY swapchain renderers/captures owned by this instance.
+    // Extract swapchain runtimes owned by this instance FIRST, then destroy them AFTER releasing
+    // `SWAPCHAIN_RT` so no mutex is ever held across GPU fence waits.
+    let mut to_destroy = StackVec::<SwapchainRuntime, MAX_SWAPCHAINS>::new();
     {
         let mut rts = SWAPCHAIN_RT.lock();
-        rts.retain(|_, rt| {
+        let mut keys = StackVec::<u64, MAX_SWAPCHAINS>::new();
+        for (sc_key, rt) in rts.iter() {
             if rt.instance_key == key {
-                if let Some(mut cap) = rt.capture.take() {
-                    unsafe { cap.destroy(rt.device, &rt.fns) };
-                }
-                if let Some(mut ren) = rt.renderer.take() {
-                    unsafe { ren.destroy(rt.device, &rt.fns) };
-                }
-                false
-            } else {
-                true
+                let _ = keys.push(sc_key);
             }
-        });
+        }
+        for &sc_key in keys.as_slice() {
+            if let Some(rt) = rts.remove(sc_key) {
+                let _ = to_destroy.push(rt);
+            }
+        }
+    }
+    while let Some(rt) = to_destroy.pop() {
+        unsafe { destroy_swapchain_runtime(rt) };
     }
 
-    let (destroy_fn, outcome) = {
+    let (destroy_fn, outcome, no_instances_left) = {
         let mut st = VK_STATE.lock();
         let outcome = st.registry.destroy_instance(key);
         st.dev_dispatch.retain(|_, d| d.instance_key != key);
+        st.pd_to_inst.retain(|_, inst| *inst != key);
         let disp = st.inst_dispatch.remove(key);
-        (disp.and_then(|d| d.destroy_instance), outcome)
+        (
+            disp.and_then(|d| d.destroy_instance),
+            outcome,
+            st.registry.instance_count() == 0,
+        )
     };
 
-    if outcome.should_stop_recorders {
+    if no_instances_left {
+        // Stop & join background threads (`dhud_sensors`, `dhud_rec`, `dhud_shot`) BEFORE the
+        // Vulkan loader can `dlclose(libdolphin_hud.so)` after the final instance is destroyed.
+        RuntimeHub::shutdown_all();
+    } else if outcome.should_stop_recorders {
         RuntimeHub::flush_and_stop_recorders();
     }
 
     if let Some(f) = destroy_fn {
         unsafe { f(instance, p_allocator) };
     }
+}
+
+unsafe extern "system" fn hook_enumerate_physical_devices(
+    instance: vk::Instance,
+    p_count: *mut u32,
+    p_devices: *mut vk::PhysicalDevice,
+) -> vk::Result {
+    let key = unsafe { dispatch_key(instance) };
+    let next_fn = {
+        let st = VK_STATE.lock();
+        st.inst_dispatch
+            .get(key)
+            .and_then(|d| d.enumerate_physical_devices)
+    };
+    let Some(f) = next_fn else {
+        return vk::Result::ERROR_INITIALIZATION_FAILED;
+    };
+    let res = unsafe { f(instance, p_count, p_devices) };
+    if (res == vk::Result::SUCCESS || res == vk::Result::INCOMPLETE)
+        && !p_devices.is_null()
+        && !p_count.is_null()
+    {
+        let count = (unsafe { *p_count } as usize).min(MAX_PHYSICAL_DEVICES);
+        if count > 0 {
+            let slice = unsafe { core::slice::from_raw_parts(p_devices, count) };
+            let mut st = VK_STATE.lock();
+            for &pd in slice {
+                if pd != vk::PhysicalDevice::null() {
+                    let pd_key = unsafe { dispatch_key(pd) };
+                    let _ = st.pd_to_inst.insert(pd_key, key);
+                }
+            }
+        }
+    }
+    res
+}
+
+unsafe fn enumerate_physical_device_groups_impl(
+    instance: vk::Instance,
+    p_count: *mut u32,
+    p_props: *mut vk::PhysicalDeviceGroupProperties<'_>,
+    prefer_khr: bool,
+) -> vk::Result {
+    let key = unsafe { dispatch_key(instance) };
+    let next_fn = {
+        let st = VK_STATE.lock();
+        st.inst_dispatch.get(key).and_then(|d| {
+            if prefer_khr {
+                d.enumerate_physical_device_groups_khr
+                    .or(d.enumerate_physical_device_groups)
+            } else {
+                d.enumerate_physical_device_groups
+                    .or(d.enumerate_physical_device_groups_khr)
+            }
+        })
+    };
+    let Some(f) = next_fn else {
+        return vk::Result::ERROR_EXTENSION_NOT_PRESENT;
+    };
+    let res = unsafe { f(instance, p_count, p_props) };
+    if (res == vk::Result::SUCCESS || res == vk::Result::INCOMPLETE)
+        && !p_props.is_null()
+        && !p_count.is_null()
+    {
+        let count = (unsafe { *p_count } as usize).min(MAX_PHYSICAL_DEVICES);
+        if count > 0 {
+            let slice = unsafe { core::slice::from_raw_parts(p_props, count) };
+            let mut st = VK_STATE.lock();
+            for grp in slice {
+                let n = (grp.physical_device_count as usize).min(grp.physical_devices.len());
+                for &pd in &grp.physical_devices[..n] {
+                    if pd != vk::PhysicalDevice::null() {
+                        let pd_key = unsafe { dispatch_key(pd) };
+                        let _ = st.pd_to_inst.insert(pd_key, key);
+                    }
+                }
+            }
+        }
+    }
+    res
+}
+
+unsafe extern "system" fn hook_enumerate_physical_device_groups(
+    instance: vk::Instance,
+    p_count: *mut u32,
+    p_props: *mut vk::PhysicalDeviceGroupProperties<'_>,
+) -> vk::Result {
+    unsafe { enumerate_physical_device_groups_impl(instance, p_count, p_props, false) }
+}
+
+unsafe extern "system" fn hook_enumerate_physical_device_groups_khr(
+    instance: vk::Instance,
+    p_count: *mut u32,
+    p_props: *mut vk::PhysicalDeviceGroupProperties<'_>,
+) -> vk::Result {
+    unsafe { enumerate_physical_device_groups_impl(instance, p_count, p_props, true) }
 }
 
 unsafe extern "system" fn hook_create_xlib_surface(
@@ -488,11 +694,22 @@ unsafe extern "system" fn hook_destroy_surface(
     p_allocator: *const vk::AllocationCallbacks<'_>,
 ) {
     let key = unsafe { dispatch_key(instance) };
-    let next_fn = {
+    let (next_fn, destroyed_x11_window) = {
         let mut st = VK_STATE.lock();
+        let x11_win = st
+            .registry
+            .get_surface(surface.as_raw())
+            .map(|sf| sf.x11_window)
+            .unwrap_or(0);
         st.registry.destroy_surface(surface.as_raw());
-        st.inst_dispatch.get(key).and_then(|d| d.destroy_surface)
+        (
+            st.inst_dispatch.get(key).and_then(|d| d.destroy_surface),
+            x11_win,
+        )
     };
+    if destroyed_x11_window != 0 {
+        RuntimeHub::clear_x11_window_if_matches(destroyed_x11_window);
+    }
     if let Some(f) = next_fn {
         unsafe { f(instance, surface, p_allocator) };
     }
@@ -507,6 +724,7 @@ unsafe extern "system" fn hook_create_device(
     if p_create_info.is_null() || p_device.is_null() {
         return vk::Result::ERROR_INITIALIZATION_FAILED;
     }
+    let set_loader_data = unsafe { find_set_device_loader_data((*p_create_info).p_next) };
     let layer_info = unsafe { find_layer_device_create_info((*p_create_info).p_next) };
     if layer_info.is_null() {
         return vk::Result::ERROR_INITIALIZATION_FAILED;
@@ -525,11 +743,13 @@ unsafe extern "system" fn hook_create_device(
         (*layer_info).u.p_layer_info = (*link).p_next;
     }
 
-    let inst_key = unsafe { dispatch_key(physical_device) };
-    let (get_qf_props, get_mem_props) = {
+    let pd_key = unsafe { dispatch_key(physical_device) };
+    let (inst_key, get_qf_props, get_mem_props) = {
         let st = VK_STATE.lock();
-        let d = st.inst_dispatch.get(inst_key);
+        let resolved_inst = st.pd_to_inst.get(pd_key).copied().unwrap_or(pd_key);
+        let d = st.inst_dispatch.get(resolved_inst);
         (
+            resolved_inst,
             d.and_then(|x| x.get_pd_queue_family_props),
             d.and_then(|x| x.get_pd_mem_props),
         )
@@ -577,13 +797,18 @@ unsafe extern "system" fn hook_create_device(
     // Only call vkGetDeviceQueue if the application explicitly requested a graphics queue family!
     let mut graphics_queue = vk::Queue::null();
     if let (Some(gf), Some(gdq)) = (graphics_family, get_device_queue) {
-        unsafe { gdq(device, gf, 0, &mut graphics_queue) };
+        unsafe {
+            gdq(device, gf, 0, &mut graphics_queue);
+            if graphics_queue != vk::Queue::null() {
+                init_device_loader_data(device, graphics_queue, set_loader_data);
+            }
+        }
     }
 
     let disp = DeviceDispatch {
         instance_key: inst_key,
         physical_device,
-        queue_lock_slot: 0,
+        set_loader_data,
         next_gdpa,
         destroy_device: unsafe { load_dev_fn(device, next_gdpa, c"vkDestroyDevice") },
         get_device_queue,
@@ -601,10 +826,7 @@ unsafe extern "system" fn hook_create_device(
     };
 
     let mut st = VK_STATE.lock();
-    let slot = st.dev_dispatch.insert(dev_key, disp).unwrap_or(0);
-    if let Some(d) = st.dev_dispatch.get_mut(dev_key) {
-        d.queue_lock_slot = slot;
-    }
+    let _ = st.dev_dispatch.insert(dev_key, disp);
 
     let mut dev_entry = DeviceEntry::new(dev_key, inst_key, graphics_family);
     dev_entry.physical_device = physical_device;
@@ -634,22 +856,25 @@ unsafe extern "system" fn hook_destroy_device(
     }
     let dev_key = unsafe { dispatch_key(device) };
 
-    // Clean up ONLY swapchain renderers/captures belonging to this device.
+    // Extract swapchain runtimes owned by this device FIRST, then destroy them AFTER releasing
+    // `SWAPCHAIN_RT` so no mutex is held across GPU fence waits.
+    let mut to_destroy = StackVec::<SwapchainRuntime, MAX_SWAPCHAINS>::new();
     {
         let mut rts = SWAPCHAIN_RT.lock();
-        rts.retain(|_, rt| {
+        let mut keys = StackVec::<u64, MAX_SWAPCHAINS>::new();
+        for (sc_key, rt) in rts.iter() {
             if rt.device_key == dev_key {
-                if let Some(mut cap) = rt.capture.take() {
-                    unsafe { cap.destroy(rt.device, &rt.fns) };
-                }
-                if let Some(mut ren) = rt.renderer.take() {
-                    unsafe { ren.destroy(rt.device, &rt.fns) };
-                }
-                false
-            } else {
-                true
+                let _ = keys.push(sc_key);
             }
-        });
+        }
+        for &sc_key in keys.as_slice() {
+            if let Some(rt) = rts.remove(sc_key) {
+                let _ = to_destroy.push(rt);
+            }
+        }
+    }
+    while let Some(rt) = to_destroy.pop() {
+        unsafe { destroy_swapchain_runtime(rt) };
     }
 
     let (destroy_fn, outcome) = {
@@ -754,6 +979,8 @@ unsafe extern "system" fn hook_create_swapchain(
     };
 
     let mut modified_ci = unsafe { *p_create_info };
+    let color_mode =
+        classify_swapchain_color_mode(modified_ci.image_format, modified_ci.image_color_space);
     let mut supports_sampled = false;
     if is_hud_enabled_by_env() {
         // Query surface capabilities before augmenting imageUsage so we never violate VUIDs.
@@ -777,10 +1004,7 @@ unsafe extern "system" fn hook_create_swapchain(
             {
                 modified_ci.image_usage |= vk::ImageUsageFlags::TRANSFER_SRC;
             }
-            if caps
-                .supported_usage_flags
-                .contains(vk::ImageUsageFlags::SAMPLED)
-            {
+            if should_request_sampled_usage(color_mode, &caps) {
                 modified_ci.image_usage |= vk::ImageUsageFlags::SAMPLED;
                 supports_sampled = true;
             }
@@ -796,8 +1020,6 @@ unsafe extern "system" fn hook_create_swapchain(
 
     let swapchain = unsafe { *p_swapchain };
     let sc_key = swapchain.as_raw();
-    let color_mode =
-        classify_swapchain_color_mode(modified_ci.image_format, modified_ci.image_color_space);
 
     {
         let mut st = VK_STATE.lock();
@@ -841,6 +1063,7 @@ unsafe extern "system" fn hook_create_swapchain(
                         modified_ci.image_format,
                         color_mode,
                         FontChoice::JetBrainsMono,
+                        disp.set_loader_data,
                     )
                 };
                 let rt = SwapchainRuntime {
@@ -850,22 +1073,22 @@ unsafe extern "system" fn hook_create_swapchain(
                     fns,
                     mem_props: disp.mem_props,
                     graphics_family: gf,
+                    set_loader_data: disp.set_loader_data,
                     images,
                     image_count: valid,
                     supports_sampled,
                     renderer,
                     capture: None,
                 };
-                let mut rts = SWAPCHAIN_RT.lock();
-                if let Some(mut old) = rts.remove(sc_key) {
-                    if let Some(mut cap) = old.capture.take() {
-                        unsafe { cap.destroy(old.device, &old.fns) };
-                    }
-                    if let Some(mut ren) = old.renderer.take() {
-                        unsafe { ren.destroy(old.device, &old.fns) };
-                    }
+                let replaced = {
+                    let mut rts = SWAPCHAIN_RT.lock();
+                    let old = rts.remove(sc_key);
+                    let _ = rts.insert(sc_key, rt);
+                    old
+                };
+                if let Some(old) = replaced {
+                    unsafe { destroy_swapchain_runtime(old) };
                 }
-                let _ = rts.insert(sc_key, rt);
             }
         }
     }
@@ -881,13 +1104,9 @@ unsafe extern "system" fn hook_destroy_swapchain(
     let dev_key = unsafe { dispatch_key(device) };
     let sc_key = swapchain.as_raw();
 
-    if let Some(mut rt) = SWAPCHAIN_RT.lock().remove(sc_key) {
-        if let Some(mut cap) = rt.capture.take() {
-            unsafe { cap.destroy(rt.device, &rt.fns) };
-        }
-        if let Some(mut ren) = rt.renderer.take() {
-            unsafe { ren.destroy(rt.device, &rt.fns) };
-        }
+    let removed = { SWAPCHAIN_RT.lock().remove(sc_key) };
+    if let Some(rt) = removed {
+        unsafe { destroy_swapchain_runtime(rt) };
     }
 
     let (next_destroy, outcome) = {
@@ -913,17 +1132,14 @@ unsafe extern "system" fn hook_queue_submit(
     fence: vk::Fence,
 ) -> vk::Result {
     let dev_key = unsafe { dispatch_key(queue) };
-    let (slot, next_fn) = {
+    let next_fn = {
         let st = VK_STATE.lock();
-        let Some(d) = st.dev_dispatch.get(dev_key) else {
-            return vk::Result::ERROR_DEVICE_LOST;
-        };
-        (d.queue_lock_slot, d.queue_submit)
+        st.dev_dispatch.get(dev_key).and_then(|d| d.queue_submit)
     };
     let Some(f) = next_fn else {
         return vk::Result::ERROR_DEVICE_LOST;
     };
-    let _qguard = QUEUE_LOCKS[slot % MAX_DEVICES].lock();
+    let _qguard = queue_lock_for(queue).lock();
     unsafe { f(queue, submit_count, p_submits, fence) }
 }
 
@@ -934,17 +1150,14 @@ unsafe extern "system" fn hook_queue_submit2(
     fence: vk::Fence,
 ) -> vk::Result {
     let dev_key = unsafe { dispatch_key(queue) };
-    let (slot, next_fn) = {
+    let next_fn = {
         let st = VK_STATE.lock();
-        let Some(d) = st.dev_dispatch.get(dev_key) else {
-            return vk::Result::ERROR_DEVICE_LOST;
-        };
-        (d.queue_lock_slot, d.queue_submit2)
+        st.dev_dispatch.get(dev_key).and_then(|d| d.queue_submit2)
     };
     let Some(f) = next_fn else {
         return vk::Result::ERROR_DEVICE_LOST;
     };
-    let _qguard = QUEUE_LOCKS[slot % MAX_DEVICES].lock();
+    let _qguard = queue_lock_for(queue).lock();
     unsafe { f(queue, submit_count, p_submits, fence) }
 }
 
@@ -955,17 +1168,16 @@ unsafe extern "system" fn hook_queue_submit2_khr(
     fence: vk::Fence,
 ) -> vk::Result {
     let dev_key = unsafe { dispatch_key(queue) };
-    let (slot, next_fn) = {
+    let next_fn = {
         let st = VK_STATE.lock();
-        let Some(d) = st.dev_dispatch.get(dev_key) else {
-            return vk::Result::ERROR_DEVICE_LOST;
-        };
-        (d.queue_lock_slot, d.queue_submit2_khr.or(d.queue_submit2))
+        st.dev_dispatch
+            .get(dev_key)
+            .and_then(|d| d.queue_submit2_khr.or(d.queue_submit2))
     };
     let Some(f) = next_fn else {
         return vk::Result::ERROR_DEVICE_LOST;
     };
-    let _qguard = QUEUE_LOCKS[slot % MAX_DEVICES].lock();
+    let _qguard = queue_lock_for(queue).lock();
     unsafe { f(queue, submit_count, p_submits, fence) }
 }
 
@@ -986,7 +1198,6 @@ unsafe extern "system" fn hook_queue_present(
     };
 
     if p_present_info.is_null() || !is_hud_enabled_by_env() {
-        let _qguard = QUEUE_LOCKS[disp.queue_lock_slot % MAX_DEVICES].lock();
         return unsafe { next_present(queue, p_present_info) };
     }
 
@@ -995,7 +1206,6 @@ unsafe extern "system" fn hook_queue_present(
         || present_info.p_swapchains.is_null()
         || present_info.p_image_indices.is_null()
     {
-        let _qguard = QUEUE_LOCKS[disp.queue_lock_slot % MAX_DEVICES].lock();
         return unsafe { next_present(queue, p_present_info) };
     }
 
@@ -1014,7 +1224,6 @@ unsafe extern "system" fn hook_queue_present(
         (sc, win)
     };
     let Some(sc_meta) = sc_meta else {
-        let _qguard = QUEUE_LOCKS[disp.queue_lock_slot % MAX_DEVICES].lock();
         return unsafe { next_present(queue, p_present_info) };
     };
 
@@ -1025,6 +1234,7 @@ unsafe extern "system" fn hook_queue_present(
     } else {
         queue
     };
+    let submit_qlock = queue_lock_for(submit_queue);
 
     let app_waits: &[vk::Semaphore] = if present_info.wait_semaphore_count > 0
         && !present_info.p_wait_semaphores.is_null()
@@ -1038,9 +1248,6 @@ unsafe extern "system" fn hook_queue_present(
     } else {
         &[]
     };
-
-    // Acquire per-device queue lock so HUD/capture submits never race with app `vkQueueSubmit*`.
-    let _qguard = QUEUE_LOCKS[disp.queue_lock_slot % MAX_DEVICES].lock();
 
     let mut current_sem: Option<vk::Semaphore> = None;
     {
@@ -1083,6 +1290,7 @@ unsafe extern "system" fn hook_queue_present(
                             rt.supports_sampled,
                             tw,
                             th,
+                            rt.set_loader_data,
                         )
                     };
                 }
@@ -1109,6 +1317,7 @@ unsafe extern "system" fn hook_queue_present(
                         rt.device,
                         &rt.fns,
                         submit_queue,
+                        submit_qlock,
                         src_img,
                         image_index,
                         plan.paper_white_nits,
@@ -1136,6 +1345,7 @@ unsafe extern "system" fn hook_queue_present(
                         rt.device,
                         &rt.fns,
                         submit_queue,
+                        submit_qlock,
                         image_index,
                         dl,
                         plan.paper_white_nits,
@@ -1162,6 +1372,7 @@ unsafe extern "system" fn hook_queue_present(
                         rt.device,
                         &rt.fns,
                         submit_queue,
+                        submit_qlock,
                         src_img,
                         image_index,
                         plan.paper_white_nits,
@@ -1177,6 +1388,9 @@ unsafe extern "system" fn hook_queue_present(
         }
     }
 
+    // Serialize `vkQueuePresentKHR` against concurrent `vkQueueSubmit` on the same `VkQueue`
+    // (Vulkan spec requires external synchronization on `queue`) AFTER `SWAPCHAIN_RT` is dropped.
+    let _present_qguard = queue_lock_for(queue).lock();
     if let Some(final_sem) = current_sem {
         let mut modified = present_info;
         modified.wait_semaphore_count = 1;

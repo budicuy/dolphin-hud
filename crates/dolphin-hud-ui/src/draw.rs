@@ -63,7 +63,7 @@ impl Default for DrawList {
 
 impl DrawList {
     #[must_use]
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             vertices: [HudVertex::ZERO; MAX_VERTICES],
             vertex_len: 0,

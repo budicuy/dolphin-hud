@@ -265,6 +265,9 @@ fn test_device_proc_lookup_exposes_queue_submit_hooks() {
     for name in [
         c"vkCreateInstance",
         c"vkDestroyInstance",
+        c"vkEnumeratePhysicalDevices",
+        c"vkEnumeratePhysicalDeviceGroups",
+        c"vkEnumeratePhysicalDeviceGroupsKHR",
         c"vkCreateDevice",
         c"vkCreateXlibSurfaceKHR",
         c"vkCreateXcbSurfaceKHR",
@@ -316,4 +319,44 @@ fn test_compute_capture_dims_even_alignment() {
         compute_capture_dims(RecordResolution::P720, 1920, 1080),
         (1280, 720)
     );
+}
+
+#[test]
+fn test_max_swapchain_images_supports_high_image_count_swapchains() {
+    use dolphin_hud_engine::vulkan::renderer::{MAX_FRAMES_IN_FLIGHT, MAX_SWAPCHAIN_IMAGES};
+    const {
+        assert!(
+            MAX_SWAPCHAIN_IMAGES >= 16,
+            "MAX_SWAPCHAIN_IMAGES must accommodate 5+ image DXVK/Wayland swapchains"
+        );
+        assert!(MAX_SWAPCHAIN_IMAGES > MAX_FRAMES_IN_FLIGHT);
+    }
+}
+
+#[test]
+fn test_swapchain_sampled_usage_only_requested_for_hdr() {
+    use dolphin_hud_engine::vulkan::hooks::should_request_sampled_usage;
+
+    let caps_all = vk::SurfaceCapabilitiesKHR {
+        supported_usage_flags: vk::ImageUsageFlags::COLOR_ATTACHMENT
+            | vk::ImageUsageFlags::TRANSFER_SRC
+            | vk::ImageUsageFlags::SAMPLED,
+        ..Default::default()
+    };
+    assert!(!should_request_sampled_usage(
+        SwapchainColorMode::UnormSdr,
+        &caps_all
+    ));
+    assert!(!should_request_sampled_usage(
+        SwapchainColorMode::SrgbSwapchain,
+        &caps_all
+    ));
+    assert!(should_request_sampled_usage(
+        SwapchainColorMode::Hdr10PqBt2020,
+        &caps_all
+    ));
+    assert!(should_request_sampled_usage(
+        SwapchainColorMode::ScRgbLinear,
+        &caps_all
+    ));
 }

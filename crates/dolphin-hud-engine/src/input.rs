@@ -17,6 +17,9 @@ use dolphin_hud_ui::{NavKey, UiInputFrame};
 
 const KEY_LEFTMETA: u16 = 125;
 const KEY_RIGHTMETA: u16 = 126;
+/// Minimum interval between synchronous `XQueryKeymap` round-trips when the in-game menu is closed
+/// (~30 Hz), avoiding 60–240 Hz XWayland round-trip stalls inside `vkQueuePresentKHR`.
+const KEYMAP_POLL_INTERVAL_NS: u64 = 33_000_000;
 
 /// Edge-triggered high-level actions produced by [`InputController::poll_frame`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -382,6 +385,7 @@ pub struct InputController<X: X11Driver = LiveX11Driver> {
     capturing_keybind: bool,
     prev_hotkey_down: [bool; 4],
     prev_keymap: [u8; 32],
+    last_keymap_poll_ns: u64,
 }
 
 impl InputController<LiveX11Driver> {
@@ -413,12 +417,22 @@ impl<X: X11Driver> InputController<X> {
             capturing_keybind: false,
             prev_hotkey_down: [false; 4],
             prev_keymap: [0u8; 32],
+            last_keymap_poll_ns: 0,
         }
     }
 
     #[inline]
     pub fn set_target_window(&mut self, window: u64) {
         self.target_window = window;
+    }
+
+    /// Clears `target_window` (and releases any active grabs) if `window` matches the destroyed
+    /// X11 surface so future `XQueryPointer`/`XGrabPointer` calls never target a stale Window ID.
+    pub fn clear_target_window_if_matches(&mut self, window: u64) {
+        if window != 0 && self.target_window == window {
+            self.release_grabs();
+            self.target_window = 0;
+        }
     }
 
     #[inline]
@@ -585,12 +599,22 @@ impl<X: X11Driver> InputController<X> {
         }
     }
 
-    /// Polls X11 and/or `evdev` input for one frame, manages grab/pending-ungrab state, and
-    /// returns `(InputActions, UiInputFrame, draw_soft_cursor)`.
+    /// Polls X11 and/or `evdev` input for one frame using the live monotonic clock.
     pub fn poll_frame(
         &mut self,
         cfg: &mut HudConfig,
         viewport: [f32; 2],
+    ) -> (InputActions, UiInputFrame, bool) {
+        self.poll_frame_at(cfg, viewport, os::monotonic_ns())
+    }
+
+    /// Polls X11 and/or `evdev` input for one frame at monotonic timestamp `now_ns`, manages
+    /// grab/pending-ungrab state, and returns `(InputActions, UiInputFrame, draw_soft_cursor)`.
+    pub fn poll_frame_at(
+        &mut self,
+        cfg: &mut HudConfig,
+        viewport: [f32; 2],
+        now_ns: u64,
     ) -> (InputActions, UiInputFrame, bool) {
         let mut actions = InputActions::default();
         let mut ui = UiInputFrame {
@@ -606,6 +630,10 @@ impl<X: X11Driver> InputController<X> {
         let mut x11_keymap = [0u8; 32];
         let mut has_keymap = false;
 
+        let should_poll_keymap = cfg.gui_open
+            || self.last_keymap_poll_ns == 0
+            || now_ns.saturating_sub(self.last_keymap_poll_ns) >= KEYMAP_POLL_INTERVAL_NS;
+
         if self.x11.is_some() {
             let win = self.resolve_grab_window().unwrap_or(0);
             if let Some(drv) = self.x11.as_mut() {
@@ -613,7 +641,10 @@ impl<X: X11Driver> InputController<X> {
                 if win != 0 && (cfg.gui_open || self.pending_ungrab) {
                     x11_polled_ptr = drv.query_pointer(win);
                 }
-                has_keymap = drv.query_keymap(&mut x11_keymap);
+                if should_poll_keymap {
+                    has_keymap = drv.query_keymap(&mut x11_keymap);
+                    self.last_keymap_poll_ns = now_ns;
+                }
             }
         }
 
