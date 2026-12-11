@@ -16,7 +16,7 @@
             "DOLPHIN_HUD": "1"
         },
         "disable_environment": {
-            "DISABLE_DOLPHIN_HUD": "1"
+            "_DOLPHIN_HUD_VK_DISABLE": "1"
         }
     }
 }

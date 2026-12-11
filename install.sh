@@ -82,11 +82,30 @@ for legacy in dolphin-hud-ui dolphin-hud-ffmpeg LICENSE.ffmpeg-gpl; do
 done
 rm -f "${BIN_DIR}/dolphin-hud-ui"
 
+path_contains_dir() {
+    local target="${1%/}"
+    [ -n "$target" ] || return 1
+    local -a entries=()
+    local entry
+    IFS=':' read -r -a entries <<< "${PATH:-}"
+    for entry in "${entries[@]}"; do
+        if [ "${entry%/}" = "${target}" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 ln -sfn "${INSTALL_DIR}/dolphin-hud" "${BIN_DIR}/dolphin-hud"
 
 sed "s|@DOLPHIN_HUD_LIB_PATH@|${INSTALL_DIR}/libdolphin_hud.so|g" \
     "${TMP_DIR}/VkLayer_dolphin_hud_overlay.json.in" \
     > "${VULKAN_LAYER_DIR}/VkLayer_dolphin_hud_overlay.json"
+
+if ! path_contains_dir "$BIN_DIR"; then
+    echo "[!] Note: ${BIN_DIR} is not currently in your PATH."
+    echo "[!]       Add it to PATH or launch games with: ${BIN_DIR}/dolphin-hud %command%"
+fi
 
 echo ""
 echo "=================================================================="
@@ -100,6 +119,7 @@ echo "  - Uninstall             : ${INSTALL_DIR}/uninstall.sh"
 echo ""
 echo "  Quick Start:"
 echo "  - System Diagnostics    : dolphin-hud doctor"
-echo "  - Steam Launch Options  : DOLPHIN_HUD=1 %command%"
-echo "  - OpenGL (LD_PRELOAD)   : DOLPHIN_HUD=1 LD_PRELOAD=${INSTALL_DIR}/libdolphin_hud.so ./your_game"
+echo "  - Launch (Universal)    : dolphin-hud %command%   (Vulkan/OpenGL + full input isolation)"
+echo "  - Launch (Disable/Off)  : DOLPHIN_HUD=0 dolphin-hud %command%   (zero-injection passthrough)"
+echo "  - Launch (Vulkan Layer) : DOLPHIN_HUD=1 %command%   (Vulkan implicit layer, passive fallback)"
 echo "=================================================================="

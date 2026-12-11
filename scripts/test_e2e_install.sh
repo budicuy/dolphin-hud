@@ -26,6 +26,10 @@ touch "${TEST_HOME}/.local/share/dolphin-hud/LICENSE.ffmpeg-gpl"
 touch "${TEST_HOME}/Videos/DolphinHUD/keep_me.mp4"
 
 echo "[1/5] Testing root install.sh upgrade over v0.1.0 (tarball + SHA256 + legacy cleanup)..."
+LOCAL_TARBALL="${ROOT_DIR}/dist/dolphin-hud-linux-x86_64.tar.gz"
+if [ -f "${LOCAL_TARBALL}" ] && [ -z "${DOLPHIN_HUD_RELEASE_URL:-}" ]; then
+    export DOLPHIN_HUD_RELEASE_URL="file://${LOCAL_TARBALL}"
+fi
 (cd "${ROOT_DIR}" && ./install.sh < /dev/null)
 
 test -x "${TEST_HOME}/.local/share/dolphin-hud/libdolphin_hud.so" || { echo "FAIL: libdolphin_hud.so missing"; exit 1; }
@@ -66,7 +70,22 @@ fi
 
 echo "[4/5] Testing local developer installer (scripts/install.sh)..."
 rm -rf "${TEST_HOME}/.local"
-(cd "${ROOT_DIR}" && ./scripts/install.sh >/dev/null)
+OUT_NO_PATH="$(cd "${ROOT_DIR}" && PATH="/usr/bin:/bin" ./scripts/install.sh)"
+if ! printf '%s\n' "${OUT_NO_PATH}" | grep -q "is not currently in your PATH"; then
+    echo "FAIL: scripts/install.sh did not warn when BIN_DIR is missing from PATH"
+    exit 1
+fi
+if ! printf '%s\n' "${OUT_NO_PATH}" | grep -Fq "${TEST_HOME}/.local/bin/dolphin-hud %command%"; then
+    echo "FAIL: scripts/install.sh did not print fallback command when BIN_DIR is missing from PATH"
+    exit 1
+fi
+
+OUT_WITH_PATH="$(cd "${ROOT_DIR}" && PATH="${TEST_HOME}/.local/bin/:/usr/bin:/bin" ./scripts/install.sh)"
+if printf '%s\n' "${OUT_WITH_PATH}" | grep -q "is not currently in your PATH"; then
+    echo "FAIL: scripts/install.sh warned even though BIN_DIR/ is present in PATH"
+    exit 1
+fi
+
 test -x "${TEST_HOME}/.local/share/dolphin-hud/libdolphin_hud.so" || { echo "FAIL: dev libdolphin_hud.so missing"; exit 1; }
 test -x "${TEST_HOME}/.local/share/dolphin-hud/dolphin-hud" || { echo "FAIL: dev dolphin-hud missing"; exit 1; }
 test -L "${TEST_HOME}/.local/bin/dolphin-hud" || { echo "FAIL: dev ~/.local/bin/dolphin-hud symlink missing"; exit 1; }
@@ -76,9 +95,35 @@ if grep -q "/target/release/" "${TEST_HOME}/.local/share/vulkan/implicit_layer.d
     exit 1
 fi
 
+WRAP_DIRECT_OUT="$("${TEST_HOME}/.local/bin/dolphin-hud" /bin/sh -c 'printf "%s|%s" "${DOLPHIN_HUD:-}" "${LD_PRELOAD:-}"')"
+if [ "${WRAP_DIRECT_OUT}" != "1|${TEST_HOME}/.local/share/dolphin-hud/libdolphin_hud.so" ]; then
+    echo "FAIL: dolphin-hud direct 1-word wrapper env mismatch: ${WRAP_DIRECT_OUT}"
+    exit 1
+fi
+
 WRAP_OUT="$("${TEST_HOME}/.local/bin/dolphin-hud" -- /bin/sh -c 'printf "%s|%s" "${DOLPHIN_HUD:-}" "${LD_PRELOAD:-}"')"
 if [ "${WRAP_OUT}" != "1|${TEST_HOME}/.local/share/dolphin-hud/libdolphin_hud.so" ]; then
     echo "FAIL: dolphin-hud -- wrapper env mismatch: ${WRAP_OUT}"
+    exit 1
+fi
+
+mkdir -p "${TEST_HOME}/isolated" "${TEST_HOME}/empty_home" "${TEST_HOME}/empty_xdg"
+cp -f "${TEST_HOME}/.local/share/dolphin-hud/dolphin-hud" "${TEST_HOME}/isolated/dolphin-hud"
+chmod 755 "${TEST_HOME}/isolated/dolphin-hud"
+
+PASSTHROUGH_OUT="$(env -i PATH="/usr/bin:/bin" HOME="${TEST_HOME}/empty_home" XDG_DATA_HOME="${TEST_HOME}/empty_xdg" \
+    DOLPHIN_HUD=0 LD_PRELOAD=/tmp/keep_user.so \
+    "${TEST_HOME}/isolated/dolphin-hud" /bin/sh -c 'printf "%s|%s" "${DOLPHIN_HUD:-}" "${LD_PRELOAD:-}"' 2>/dev/null)"
+if [ "${PASSTHROUGH_OUT}" != "0|/tmp/keep_user.so" ]; then
+    echo "FAIL: DOLPHIN_HUD=0 zero-injection passthrough mismatch: ${PASSTHROUGH_OUT}"
+    exit 1
+fi
+
+ISOLATED_ERR_RC=0
+env -i PATH="/usr/bin:/bin" HOME="${TEST_HOME}/empty_home" XDG_DATA_HOME="${TEST_HOME}/empty_xdg" \
+    "${TEST_HOME}/isolated/dolphin-hud" /bin/true >/dev/null 2>&1 || ISOLATED_ERR_RC=$?
+if [ "${ISOLATED_ERR_RC}" -ne 127 ]; then
+    echo "FAIL: isolated dolphin-hud without DOLPHIN_HUD=0 expected exit 127, got ${ISOLATED_ERR_RC}"
     exit 1
 fi
 

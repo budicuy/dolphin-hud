@@ -36,17 +36,37 @@ for legacy in dolphin-hud-ui dolphin-hud-ffmpeg LICENSE.ffmpeg-gpl; do
 done
 rm -f "${BIN_DIR}/dolphin-hud-ui"
 
+path_contains_dir() {
+    local target="${1%/}"
+    [ -n "$target" ] || return 1
+    local -a entries=()
+    local entry
+    IFS=':' read -r -a entries <<< "${PATH:-}"
+    for entry in "${entries[@]}"; do
+        if [ "${entry%/}" = "${target}" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 ln -sfn "${INSTALL_DIR}/dolphin-hud" "${BIN_DIR}/dolphin-hud"
 
 sed "s|@DOLPHIN_HUD_LIB_PATH@|${INSTALL_DIR}/libdolphin_hud.so|g" \
     "${PROJECT_DIR}/manifest/VkLayer_dolphin_hud_overlay.json.in" \
     > "${VULKAN_LAYER_DIR}/VkLayer_dolphin_hud_overlay.json"
 
+if ! path_contains_dir "$BIN_DIR"; then
+    echo "[!] Note: ${BIN_DIR} is not currently in your PATH."
+    echo "[!]       Add it to PATH or launch games with: ${BIN_DIR}/dolphin-hud %command%"
+fi
+
 echo "[✓] Installed cleanly (zero sudo, zero root daemons):"
 echo "    - Layer Library   : ${INSTALL_DIR}/libdolphin_hud.so"
 echo "    - CLI & Doctor    : ${INSTALL_DIR}/dolphin-hud (symlinked at ${BIN_DIR}/dolphin-hud)"
 echo "    - Vulkan Manifest : ${VULKAN_LAYER_DIR}/VkLayer_dolphin_hud_overlay.json"
 echo "    - Diagnostics     : dolphin-hud doctor"
-echo "    - Launch (Full)   : dolphin-hud -- %command%   (Vulkan/OpenGL + full input isolation)"
+echo "    - Launch (Full)   : dolphin-hud %command%   (Vulkan/OpenGL + full input isolation)"
+echo "    - Launch (Off)    : DOLPHIN_HUD=0 dolphin-hud %command%   (zero-injection passthrough)"
 echo "    - Launch (Layer)  : DOLPHIN_HUD=1 %command%    (Vulkan implicit layer, passive fallback)"
 echo "    - Uninstall       : ${INSTALL_DIR}/uninstall.sh"
