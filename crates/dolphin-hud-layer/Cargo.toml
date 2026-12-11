@@ -7,22 +7,12 @@ license.workspace = true
 
 [lib]
 name = "dolphin_hud"
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 ash.workspace = true
-ash-layer.workspace = true
-dolphin-hud-core = { path = "../dolphin-hud-core" }
-dolphin-hud-analytics = { path = "../dolphin-hud-analytics" }
-dolphin-hud-input = { path = "../dolphin-hud-input" }
-dolphin-hud-screenshot = { path = "../dolphin-hud-screenshot" }
-dolphin-hud-recorder = { path = "../dolphin-hud-recorder" }
-dolphin-hud-ipc = { path = "../dolphin-hud-ipc" }
-glow.workspace = true
-libc.workspace = true
-
-[dev-dependencies]
-tempfile.workspace = true
+dolphin-hud-sys = { path = "../dolphin-hud-sys" }
+dolphin-hud-engine = { path = "../dolphin-hud-engine" }
 
 [lints]
 workspace = true

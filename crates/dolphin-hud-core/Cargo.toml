@@ -6,8 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-rustix.workspace = true
-serde.workspace = true
+dolphin-hud-sys = { path = "../dolphin-hud-sys" }
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -75,11 +75,9 @@ def run_case(idx, label, disable_hud=False, open_gui=False, close_gui=False):
     try:
         env = os.environ.copy()
         if disable_hud:
-            env["DISABLE_DOLPHIN_HUD"] = "1"
-            env.pop("DOLPHIN_HUD", None)
+            env["DOLPHIN_HUD"] = "0"
         else:
             env["DOLPHIN_HUD"] = "1"
-            env.pop("DISABLE_DOLPHIN_HUD", None)
             cfg_dir = os.path.join(tmpdir, "dolphin-hud")
             os.makedirs(cfg_dir, exist_ok=True)
             with open(os.path.join(cfg_dir, "config.ini"), "w") as f:

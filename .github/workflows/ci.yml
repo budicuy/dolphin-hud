@@ -40,7 +40,7 @@ jobs:
         run: cargo test --workspace
 
   package-and-e2e:
-    name: Portable Release (GLIBC 2.35) & Headless E2E
+    name: Portable Release (#![no_std], GLIBC 2.35) & Headless E2E
     runs-on: ubuntu-22.04
     env:
       DOLPHIN_HUD_STRICT_GLIBC: "1"
@@ -48,21 +48,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Headless Vulkan, Xvfb & FFmpeg Build Deps
+      - name: Install Headless Vulkan & Xvfb Deps
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            mesa-vulkan-drivers vulkan-tools xvfb binutils file \
-            nasm pkg-config libva-dev libdrm-dev libpulse-dev curl xz-utils
-
-      - name: Cache Bundled FFmpeg Build
-        uses: actions/cache@v4
-        with:
-          path: |
-            target/ffmpeg-build
-            target/release/dolphin-hud-ffmpeg
-            target/release/LICENSE.ffmpeg-gpl
-          key: ubuntu-22.04-ffmpeg-${{ hashFiles('scripts/build_bundled_ffmpeg.sh') }}
+            mesa-vulkan-drivers vulkan-tools xvfb binutils file curl
 
       - name: Install Rust Toolchain (stable)
         uses: dtolnay/rust-toolchain@stable
@@ -72,13 +62,13 @@ jobs:
         with:
           prefix-key: ubuntu-22.04-release
 
-      - name: Build Portable Release & Enforce ABI / GLIBC 2.35 Gates
+      - name: Build Portable Release & Enforce #![no_std] / ABI / GLIBC 2.35 Gates
         run: ./scripts/package_release.sh
 
-      - name: Verify Real Vulkan Hook & CPU HUD (Headless Lavapipe 120 frames)
+      - name: Verify Real Vulkan Hook & Doctor JSON (Headless Lavapipe 120 frames)
         run: env -u WAYLAND_DISPLAY -u DISPLAY ./scripts/test_vulkan_headless.sh
 
-      - name: Verify Zero-Sudo Install & Uninstall Lifecycle
+      - name: Verify Zero-Sudo Install, Upgrade & Uninstall Lifecycle
         env:
           DOLPHIN_HUD_RELEASE_URL: file://${{ github.workspace }}/dist/dolphin-hud-linux-x86_64.tar.gz
           DOLPHIN_HUD_RELEASE_SHA_URL: file://${{ github.workspace }}/dist/dolphin-hud-linux-x86_64.tar.gz.sha256
@@ -92,6 +82,7 @@ jobs:
           path: |
             dist/dolphin-hud-linux-x86_64.tar.gz
             dist/dolphin-hud-linux-x86_64.tar.gz.sha256
+            dist/latest.json
 
   distro-compat:
     name: Distro Smoke (${{ matrix.distro.name }})
@@ -103,19 +94,19 @@ jobs:
         distro:
           - name: Arch Linux
             image: archlinux:latest
-            cmd: "pacman -Syu --noconfirm --needed tar gzip vulkan-icd-loader libva libdrm libpulse binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud-ui && ldd dolphin-hud-ffmpeg && ./dolphin-hud-ffmpeg -version | head -n 1 && (! ./dolphin-hud-ui --bad-arg 2>/dev/null)"
+            cmd: "pacman -Syu --noconfirm --needed tar gzip vulkan-icd-loader binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud && (./dolphin-hud doctor --json || true) | grep -q '\"schema_version\":1'"
           - name: Fedora Latest
             image: fedora:latest
-            cmd: "dnf install -y tar gzip vulkan-loader libva libdrm pulseaudio-libs binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud-ui && ldd dolphin-hud-ffmpeg && ./dolphin-hud-ffmpeg -version | head -n 1"
+            cmd: "dnf install -y tar gzip vulkan-loader binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud && (./dolphin-hud doctor --json || true) | grep -q '\"schema_version\":1'"
           - name: Debian 12 (Bookworm)
             image: debian:bookworm-slim
-            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip libvulkan1 libva2 libva-drm2 libdrm2 libpulse0 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud-ui && ldd dolphin-hud-ffmpeg && ./dolphin-hud-ffmpeg -version | head -n 1"
+            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip libvulkan1 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud && (./dolphin-hud doctor --json || true) | grep -q '\"schema_version\":1'"
           - name: Ubuntu 22.04 LTS
             image: ubuntu:22.04
-            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip libvulkan1 libva2 libva-drm2 libdrm2 libpulse0 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud-ui && ldd dolphin-hud-ffmpeg && ./dolphin-hud-ffmpeg -version | head -n 1"
+            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip libvulkan1 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud && (./dolphin-hud doctor --json || true) | grep -q '\"schema_version\":1'"
           - name: Ubuntu 24.04 LTS
             image: ubuntu:24.04
-            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip libvulkan1 libva2 libva-drm2 libdrm2 libpulse0 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud-ui && ldd dolphin-hud-ffmpeg && ./dolphin-hud-ffmpeg -version | head -n 1"
+            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip libvulkan1 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ldd libdolphin_hud.so && ldd dolphin-hud && (./dolphin-hud doctor --json || true) | grep -q '\"schema_version\":1'"
     steps:
       - name: Download Portable Artifact
         uses: actions/download-artifact@v4
@@ -123,7 +114,7 @@ jobs:
           name: dolphin-hud-linux-x86_64
           path: dist
 
-      - name: Verify Shared Libraries & CLI in Container
+      - name: Verify Shared Libraries & CLI Doctor in Container
         run: |
           docker run --rm -v "${{ github.workspace }}/dist:/work" -w /work "${{ matrix.distro.image }}" \
             bash -euo pipefail -c "${{ matrix.distro.cmd }}"

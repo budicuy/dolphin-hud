@@ -7,8 +7,6 @@ fn main() {
         .canonicalize()
         .expect("missing manifest/libdolphin_hud.version");
     println!("cargo:rerun-if-changed={}", version_script.display());
-    println!("cargo:rerun-if-changed=../../shaders/quad.vert.spv");
-    println!("cargo:rerun-if-changed=../../shaders/quad.frag.spv");
     println!(
         "cargo:rustc-cdylib-link-arg=-Wl,--version-script={}",
         version_script.display()

@@ -1,140 +1,163 @@
-use rustix::process::getuid;
-use std::env;
-use std::fs;
-use std::io;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
-use std::path::PathBuf;
+//! Zero-allocation XDG and Indonesian locale path resolvers.
 
-/// Returns `$XDG_CONFIG_HOME/dolphin-hud/config.ini` or `~/.config/dolphin-hud/config.ini`.
-#[must_use]
-pub fn get_config_file_path() -> PathBuf {
-    if let Ok(xdg) = env::var("XDG_CONFIG_HOME")
-        && !xdg.is_empty()
-    {
-        return PathBuf::from(xdg).join("dolphin-hud").join("config.ini");
-    }
-    if let Ok(home) = env::var("HOME")
-        && !home.is_empty()
-    {
-        return PathBuf::from(home)
-            .join(".config")
-            .join("dolphin-hud")
-            .join("config.ini");
-    }
-    PathBuf::from("/tmp").join("dolphin-hud").join("config.ini")
+use dolphin_hud_sys::StackString;
+use dolphin_hud_sys::os::{get_env, read_file_to_stack, stat_is_dir};
+
+fn env_str(key: &[u8]) -> Option<&'static str> {
+    let bytes = get_env(key)?;
+    let s = core::str::from_utf8(bytes).ok()?;
+    if s.is_empty() { None } else { Some(s) }
 }
 
-/// Returns the default directory for screenshots and benchmark CSV exports (`~/Videos/DolphinHUD`).
-#[must_use]
-pub fn get_default_record_dir() -> PathBuf {
-    if let Ok(xdg_vid) = env::var("XDG_VIDEOS_DIR")
-        && !xdg_vid.is_empty()
-    {
-        return PathBuf::from(xdg_vid).join("DolphinHUD");
+fn join_path<const N: usize>(base: &str, suffix: &str) -> StackString<N> {
+    let mut out = StackString::<N>::new();
+    let trimmed = base.trim_end_matches('/');
+    let _ = out.push_str(trimmed);
+    if !suffix.starts_with('/') {
+        let _ = out.push('/');
     }
-    if let Ok(home) = env::var("HOME")
-        && !home.is_empty()
-    {
-        let home_path = PathBuf::from(home);
-        if home_path.join("Video").exists() {
-            return home_path.join("Video").join("DolphinHUD");
-        }
-        return home_path.join("Videos").join("DolphinHUD");
-    }
-    PathBuf::from("/tmp").join("DolphinHUD")
+    let _ = out.push_str(suffix);
+    out
 }
 
-/// Returns the default directory for screenshots (`<XDG_PICTURES_DIR>/DolphinHUD`, e.g. `~/Gambar/DolphinHUD` or `~/Pictures/DolphinHUD`).
-#[must_use]
-pub fn get_default_screenshot_dir() -> PathBuf {
-    if let Ok(xdg_pic) = env::var("XDG_PICTURES_DIR")
-        && !xdg_pic.is_empty()
+/// Resolves config file path given explicit `HOME` and `XDG_CONFIG_HOME` values.
+/// Per XDG Base Directory spec, relative `XDG_CONFIG_HOME` values are ignored.
+pub fn resolve_config_file_path(
+    home: Option<&str>,
+    xdg_config_home: Option<&str>,
+) -> StackString<256> {
+    if let Some(xdg) = xdg_config_home
+        && xdg.starts_with('/')
     {
-        return PathBuf::from(xdg_pic).join("DolphinHUD");
+        return join_path(xdg, "dolphin-hud/config.ini");
     }
-    if let Ok(home) = env::var("HOME")
-        && !home.is_empty()
+    if let Some(h) = home
+        && !h.is_empty()
     {
-        let home_path = PathBuf::from(&home);
-        let user_dirs_path = env::var("XDG_CONFIG_HOME")
-            .ok()
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home_path.join(".config"))
-            .join("user-dirs.dirs");
-        if let Ok(content) = fs::read_to_string(user_dirs_path) {
-            for line in content.lines() {
-                let trimmed = line.trim();
-                if let Some(rest) = trimmed.strip_prefix("XDG_PICTURES_DIR=") {
-                    let unquoted = rest.trim().trim_matches('"');
-                    if let Some(rel) = unquoted.strip_prefix("$HOME/") {
-                        return home_path.join(rel).join("DolphinHUD");
-                    }
-                    if !unquoted.is_empty() && unquoted.starts_with('/') {
-                        return PathBuf::from(unquoted).join("DolphinHUD");
-                    }
-                }
-            }
-        }
-        if home_path.join("Gambar").exists() {
-            return home_path.join("Gambar").join("DolphinHUD");
-        }
-        return home_path.join("Pictures").join("DolphinHUD");
+        return join_path(h, ".config/dolphin-hud/config.ini");
     }
-    PathBuf::from("/tmp").join("DolphinHUD")
+    StackString::from_str_trunc("/tmp/dolphin-hud/config.ini")
 }
 
-/// Ensures a private `0700` runtime directory owned by the current UID for IPC sockets.
-pub fn get_secure_runtime_dir() -> io::Result<PathBuf> {
-    let my_uid = getuid().as_raw();
-    let base = match env::var("XDG_RUNTIME_DIR") {
-        Ok(dir) if !dir.is_empty() => PathBuf::from(dir).join("dolphin-hud"),
-        _ => env::temp_dir().join(format!("dolphin-hud-runtime-{my_uid}")),
+/// Returns `$XDG_CONFIG_HOME/dolphin-hud/config.ini`, `~/.config/dolphin-hud/config.ini`,
+/// or `/tmp/dolphin-hud/config.ini`.
+pub fn config_file_path() -> StackString<256> {
+    resolve_config_file_path(env_str(b"HOME"), env_str(b"XDG_CONFIG_HOME"))
+}
+
+fn lookup_user_dirs_entry(
+    home: &str,
+    xdg_config_home: Option<&str>,
+    key_prefix: &str,
+) -> Option<StackString<256>> {
+    let user_dirs_path: StackString<256> = match xdg_config_home {
+        Some(xdg) if xdg.starts_with('/') => join_path(xdg, "user-dirs.dirs"),
+        _ => join_path(home, ".config/user-dirs.dirs"),
     };
 
-    if let Ok(meta) = fs::symlink_metadata(&base) {
-        if meta.file_type().is_symlink() || !meta.is_dir() {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "runtime directory target is symlink or non-directory",
-            ));
-        }
-        if meta.uid() != my_uid {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "runtime directory is not owned by current user",
-            ));
-        }
-        if (meta.mode() & 0o777) != 0o700 {
-            fs::set_permissions(&base, fs::Permissions::from_mode(0o700))?;
-        }
-        return Ok(base);
-    }
+    let mut raw = [0u8; 4096];
+    let n = read_file_to_stack(user_dirs_path.as_str(), &mut raw)?;
+    let content = core::str::from_utf8(&raw[..n]).ok()?;
 
-    let mut builder = fs::DirBuilder::new();
-    builder.recursive(true).mode(0o700);
-    builder.create(&base)?;
-    fs::set_permissions(&base, fs::Permissions::from_mode(0o700))?;
-    Ok(base)
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix(key_prefix) {
+            let unquoted = rest.trim().trim_matches('"');
+            if let Some(rel) = unquoted.strip_prefix("$HOME/") {
+                let resolved: StackString<256> = join_path(home, rel);
+                return Some(join_path(resolved.as_str(), "DolphinHUD"));
+            }
+            if unquoted.starts_with('/') {
+                return Some(join_path(unquoted, "DolphinHUD"));
+            }
+        }
+    }
+    None
 }
 
-/// Strips traversal/directory components so prefixes stay single-segment safe filenames.
-#[must_use]
-pub fn sanitize_filename_prefix(raw: &str) -> String {
-    let leaf = raw
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or("")
-        .trim();
-
-    let cleaned: String = leaf
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
-        .collect();
-    let no_leading_dots = cleaned.trim_start_matches('.');
-    if no_leading_dots.is_empty() || no_leading_dots.contains("..") {
-        "DolphinHUD".to_string()
-    } else {
-        no_leading_dots.to_string()
+fn resolve_media_dir(
+    home: Option<&str>,
+    xdg_config_home: Option<&str>,
+    xdg_override: Option<&str>,
+    user_dirs_key: &str,
+    id_dir_name: &str,
+    en_dir_name: &str,
+) -> StackString<256> {
+    if let Some(dir) = xdg_override
+        && dir.starts_with('/')
+    {
+        return join_path(dir, "DolphinHUD");
     }
+
+    if let Some(h) = home
+        && !h.is_empty()
+    {
+        if let Some(from_user_dirs) = lookup_user_dirs_entry(h, xdg_config_home, user_dirs_key) {
+            return from_user_dirs;
+        }
+
+        let en_path: StackString<256> = join_path(h, en_dir_name);
+        let id_path: StackString<256> = join_path(h, id_dir_name);
+        if stat_is_dir(id_path.as_str()) && !stat_is_dir(en_path.as_str()) {
+            return join_path(id_path.as_str(), "DolphinHUD");
+        }
+        return join_path(en_path.as_str(), "DolphinHUD");
+    }
+
+    StackString::from_str_trunc("/tmp/DolphinHUD")
+}
+
+/// Resolves the screenshot directory given explicit environment overrides.
+pub fn resolve_pictures_dir(
+    home: Option<&str>,
+    xdg_config_home: Option<&str>,
+    xdg_pictures_dir: Option<&str>,
+) -> StackString<256> {
+    resolve_media_dir(
+        home,
+        xdg_config_home,
+        xdg_pictures_dir,
+        "XDG_PICTURES_DIR=",
+        "Gambar",
+        "Pictures",
+    )
+}
+
+/// Resolves the video recording directory given explicit environment overrides.
+pub fn resolve_videos_dir(
+    home: Option<&str>,
+    xdg_config_home: Option<&str>,
+    xdg_videos_dir: Option<&str>,
+) -> StackString<256> {
+    resolve_media_dir(
+        home,
+        xdg_config_home,
+        xdg_videos_dir,
+        "XDG_VIDEOS_DIR=",
+        "Video",
+        "Videos",
+    )
+}
+
+/// Returns the screenshot directory (`$XDG_PICTURES_DIR/DolphinHUD`, `user-dirs.dirs`,
+/// Indonesian fallback `~/Gambar/DolphinHUD`, or `~/Pictures/DolphinHUD`).
+pub fn pictures_dir() -> StackString<256> {
+    resolve_pictures_dir(
+        env_str(b"HOME"),
+        env_str(b"XDG_CONFIG_HOME"),
+        env_str(b"XDG_PICTURES_DIR"),
+    )
+}
+
+/// Returns the video recording directory (`$XDG_VIDEOS_DIR/DolphinHUD`, `user-dirs.dirs`,
+/// Indonesian fallback `~/Video/DolphinHUD`, or `~/Videos/DolphinHUD`).
+pub fn videos_dir() -> StackString<256> {
+    resolve_videos_dir(
+        env_str(b"HOME"),
+        env_str(b"XDG_CONFIG_HOME"),
+        env_str(b"XDG_VIDEOS_DIR"),
+    )
 }

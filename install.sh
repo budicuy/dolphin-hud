@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh — 1-Command Zero-Sudo Portable Installer for Dolphin HUD (Pure-Rust)
+# install.sh — 1-Command Zero-Sudo Portable Installer for Dolphin HUD v0.2.0 (Pure-Rust #![no_std])
 set -euo pipefail
 
 REPO_OWNER="budicuy"
@@ -7,7 +7,8 @@ REPO_NAME="dolphin-hud"
 RELEASE_URL="${DOLPHIN_HUD_RELEASE_URL:-https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest/download/dolphin-hud-linux-x86_64.tar.gz}"
 RELEASE_SHA_URL="${DOLPHIN_HUD_RELEASE_SHA_URL:-${RELEASE_URL}.sha256}"
 
-INSTALL_DIR="${HOME}/.local/share/dolphin-hud"
+INSTALL_DIR="${DOLPHIN_HUD_INSTALL_DIR:-${HOME}/.local/share/dolphin-hud}"
+BIN_DIR="${HOME}/.local/bin"
 VULKAN_LAYER_DIR="${HOME}/.local/share/vulkan/implicit_layer.d"
 
 echo "=================================================================="
@@ -55,43 +56,70 @@ curl -fL "$RELEASE_SHA_URL" -o "${TMP_DIR}/dolphin-hud.tar.gz.sha256"
 verify_sha256 "${TMP_DIR}/dolphin-hud.tar.gz" "${TMP_DIR}/dolphin-hud.tar.gz.sha256"
 
 tar -xzf "${TMP_DIR}/dolphin-hud.tar.gz" -C "$TMP_DIR"
-for required in libdolphin_hud.so dolphin-hud-ui dolphin-hud-ffmpeg VkLayer_dolphin_hud_overlay.json.in; do
+for required in libdolphin_hud.so dolphin-hud VkLayer_dolphin_hud_overlay.json.in; do
     if [ ! -f "${TMP_DIR}/${required}" ]; then
         echo "[!] ERROR: Release archive missing ${required}." >&2
         exit 1
     fi
 done
 
-mkdir -p "$INSTALL_DIR" "$VULKAN_LAYER_DIR"
+mkdir -p "$INSTALL_DIR" "$BIN_DIR" "$VULKAN_LAYER_DIR"
 cp -f "${TMP_DIR}/libdolphin_hud.so" "${INSTALL_DIR}/libdolphin_hud.so"
-cp -f "${TMP_DIR}/dolphin-hud-ui" "${INSTALL_DIR}/dolphin-hud-ui"
-cp -f "${TMP_DIR}/dolphin-hud-ffmpeg" "${INSTALL_DIR}/dolphin-hud-ffmpeg"
-chmod 755 "${INSTALL_DIR}/libdolphin_hud.so" "${INSTALL_DIR}/dolphin-hud-ui" "${INSTALL_DIR}/dolphin-hud-ffmpeg"
-
-if [ -f "${TMP_DIR}/LICENSE.ffmpeg-gpl" ]; then
-    cp -f "${TMP_DIR}/LICENSE.ffmpeg-gpl" "${INSTALL_DIR}/LICENSE.ffmpeg-gpl"
-fi
+cp -f "${TMP_DIR}/dolphin-hud" "${INSTALL_DIR}/dolphin-hud"
+chmod 755 "${INSTALL_DIR}/libdolphin_hud.so" "${INSTALL_DIR}/dolphin-hud"
 
 if [ -f "${TMP_DIR}/uninstall.sh" ]; then
     cp -f "${TMP_DIR}/uninstall.sh" "${INSTALL_DIR}/uninstall.sh"
     chmod 755 "${INSTALL_DIR}/uninstall.sh"
 fi
 
+# Clean up legacy v0.1.0 artifacts on upgrade without touching user media directories
+for legacy in dolphin-hud-ui dolphin-hud-ffmpeg LICENSE.ffmpeg-gpl; do
+    if [ -e "${INSTALL_DIR}/${legacy}" ]; then
+        echo "[*] Cleaning up legacy v0.1.0 artifact: ${INSTALL_DIR}/${legacy}"
+        rm -f "${INSTALL_DIR}/${legacy}"
+    fi
+done
+rm -f "${BIN_DIR}/dolphin-hud-ui"
+
+path_contains_dir() {
+    local target="${1%/}"
+    [ -n "$target" ] || return 1
+    local -a entries=()
+    local entry
+    IFS=':' read -r -a entries <<< "${PATH:-}"
+    for entry in "${entries[@]}"; do
+        if [ "${entry%/}" = "${target}" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+ln -sfn "${INSTALL_DIR}/dolphin-hud" "${BIN_DIR}/dolphin-hud"
+
 sed "s|@DOLPHIN_HUD_LIB_PATH@|${INSTALL_DIR}/libdolphin_hud.so|g" \
     "${TMP_DIR}/VkLayer_dolphin_hud_overlay.json.in" \
     > "${VULKAN_LAYER_DIR}/VkLayer_dolphin_hud_overlay.json"
+
+if ! path_contains_dir "$BIN_DIR"; then
+    echo "[!] Note: ${BIN_DIR} is not currently in your PATH."
+    echo "[!]       Add it to PATH or launch games with: ${BIN_DIR}/dolphin-hud %command%"
+fi
 
 echo ""
 echo "=================================================================="
 echo "  Dolphin HUD Installed Cleanly (Zero-Sudo)"
 echo "=================================================================="
 echo "  - Overlay Library       : ${INSTALL_DIR}/libdolphin_hud.so"
-echo "  - CPU UI Daemon         : ${INSTALL_DIR}/dolphin-hud-ui"
-echo "  - Bundled FFmpeg        : ${INSTALL_DIR}/dolphin-hud-ffmpeg"
+echo "  - CLI & Doctor          : ${INSTALL_DIR}/dolphin-hud"
+echo "  - CLI Symlink           : ${BIN_DIR}/dolphin-hud"
 echo "  - Vulkan Implicit Layer : ${VULKAN_LAYER_DIR}/VkLayer_dolphin_hud_overlay.json"
 echo "  - Uninstall             : ${INSTALL_DIR}/uninstall.sh"
 echo ""
 echo "  Quick Start:"
-echo "  - Steam Launch Options  : DOLPHIN_HUD=1 %command%"
-echo "  - OpenGL (LD_PRELOAD)   : DOLPHIN_HUD=1 LD_PRELOAD=${INSTALL_DIR}/libdolphin_hud.so ./your_game"
+echo "  - System Diagnostics    : dolphin-hud doctor"
+echo "  - Launch (Universal)    : dolphin-hud %command%   (Vulkan/OpenGL + full input isolation)"
+echo "  - Launch (Disable/Off)  : DOLPHIN_HUD=0 dolphin-hud %command%   (zero-injection passthrough)"
+echo "  - Launch (Vulkan Layer) : DOLPHIN_HUD=1 %command%   (Vulkan implicit layer, passive fallback)"
 echo "=================================================================="

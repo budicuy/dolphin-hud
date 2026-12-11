@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# scripts/verify_rust_abi.sh — ELF ABI, DT_NEEDED, and GLIBC floor verification gate
+# scripts/verify_rust_abi.sh — Pure-Rust #![no_std] ELF ABI, DT_NEEDED, and GLIBC floor verification gate
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 LIB_SO="${1:-${PROJECT_DIR}/target/release/libdolphin_hud.so}"
-UI_BIN="${2:-${PROJECT_DIR}/target/release/dolphin-hud-ui}"
-FFMPEG_BIN="${3:-${PROJECT_DIR}/target/release/dolphin-hud-ffmpeg}"
+CLI_BIN="${2:-${PROJECT_DIR}/target/release/dolphin-hud}"
 
-for artifact in "$LIB_SO" "$UI_BIN"; do
+for artifact in "$LIB_SO" "$CLI_BIN"; do
     if [ ! -f "$artifact" ]; then
         echo "[!] ERROR: Release artifact not found: $artifact" >&2
         exit 1
@@ -16,7 +15,7 @@ for artifact in "$LIB_SO" "$UI_BIN"; do
 done
 
 echo "=================================================================="
-echo "  Dolphin HUD Pure-Rust ELF ABI & Portability Gate"
+echo "  Dolphin HUD Pure-Rust #![no_std] ELF ABI & Portability Gate"
 echo "=================================================================="
 
 # 0. Zero repository C/C++ source files gate
@@ -27,10 +26,24 @@ if [ -n "$C_FILES" ]; then
     printf '%s\n' "$C_FILES" >&2
     exit 1
 fi
-echo "[✓] Pure-Rust source gate PASSED: 0 .c/.cpp/.h/.hpp files in repository."
+echo "[✓] Pure-Rust source gate PASSED: 0 .c/.cc/.cxx/.cpp/.h/.hpp files in repository."
 
-# 1. Exact 8 exported C-ABI symbols matching manifest/libdolphin_hud.version
+# 1. Exact 24 exported C-ABI symbols matching manifest/libdolphin_hud.version
 EXPECTED_EXPORTS=(
+    "XCheckIfEvent"
+    "XCheckMaskEvent"
+    "XCheckTypedWindowEvent"
+    "XCheckWindowEvent"
+    "XDefineCursor"
+    "XGrabPointer"
+    "XNextEvent"
+    "XPeekEvent"
+    "XQueryKeymap"
+    "XQueryPointer"
+    "XUndefineCursor"
+    "XUngrabPointer"
+    "XWarpPointer"
+    "XWindowEvent"
     "eglGetProcAddress"
     "eglSwapBuffers"
     "glXGetProcAddress"
@@ -39,6 +52,8 @@ EXPECTED_EXPORTS=(
     "vkGetDeviceProcAddr"
     "vkGetInstanceProcAddr"
     "vkNegotiateLoaderLayerInterfaceVersion"
+    "wl_proxy_add_listener"
+    "wl_proxy_destroy"
 )
 
 ACTUAL_EXPORTS="$(nm -D --defined-only "$LIB_SO" | awk '$2 == "T" || $2 == "W" { print $3 }' | LC_ALL=C sort)"
@@ -52,11 +67,11 @@ if [ "$ACTUAL_EXPORTS" != "$EXPECTED_SORTED" ]; then
     printf '%s\n' "$ACTUAL_EXPORTS" >&2
     exit 1
 fi
-echo "[✓] ABI symbol gate PASSED: exactly 8 expected Vulkan/GLX/EGL entrypoints exported."
+echo "[✓] ABI symbol gate PASSED: exactly 24 expected Vulkan/GLX/EGL + X11/Wayland entrypoints exported."
 
 # 2. Zero banned DT_NEEDED graphics/X11/Wayland/font/vendor/C++ runtime libraries
 BANNED_NEEDED='lib(GL|GLX|EGL|OpenGL|X11|xcb|wayland-client|fontconfig|freetype|xkbcommon|nvidia-ml|ze_loader|stdc\+\+)(\.|$)'
-for artifact in "$LIB_SO" "$UI_BIN"; do
+for artifact in "$LIB_SO" "$CLI_BIN"; do
     HITS="$(LC_ALL=C readelf -d "$artifact" | grep 'NEEDED' | grep -E "$BANNED_NEEDED" || true)"
     if [ -n "$HITS" ]; then
         echo "[!] ERROR: Banned DT_NEEDED dependencies found in $(basename "$artifact"):" >&2
@@ -64,9 +79,22 @@ for artifact in "$LIB_SO" "$UI_BIN"; do
         exit 1
     fi
 done
-echo "[✓] Zero banned DT_NEEDED gate PASSED on libdolphin_hud.so & dolphin-hud-ui."
+echo "[✓] Zero banned DT_NEEDED gate PASSED on libdolphin_hud.so & dolphin-hud."
 
-# 3. GLIBC version floor check (target baseline: <= GLIBC_2.35)
+# 3. Strict #![no_std] enforcement gate (no libstd / rust_begin_unwind symbols)
+NOSTD_BANNED_RE='(rust_begin_unwind|_ZN3std[0-9]|std::)'
+for artifact in "$LIB_SO" "$CLI_BIN"; do
+    SYMS="$( (nm -D "$artifact" 2>/dev/null; nm "$artifact" 2>/dev/null; objdump -T "$artifact" 2>/dev/null) || true )"
+    STD_HITS="$(printf '%s\n' "$SYMS" | grep -E "$NOSTD_BANNED_RE" || true)"
+    if [ -n "$STD_HITS" ]; then
+        echo "[!] ERROR: libstd / unwinding symbols found in #![no_std] artifact $(basename "$artifact"):" >&2
+        printf '%s\n' "$STD_HITS" | head -n 20 >&2
+        exit 1
+    fi
+done
+echo "[✓] Strict #![no_std] gate PASSED: 0 rust_begin_unwind / std:: symbols in libdolphin_hud.so & dolphin-hud."
+
+# 4. GLIBC version floor check (target baseline: <= GLIBC_2.35)
 BAD_LIB_HARD="$(objdump -T "$LIB_SO" | grep -E 'GLIBC_2\.(3[6-9]|[4-9][0-9])' | grep -v '  w  ' || true)"
 if [ -n "$BAD_LIB_HARD" ]; then
     echo "[!] ERROR: libdolphin_hud.so has non-weak GLIBC >= 2.36 symbol dependencies:" >&2
@@ -74,8 +102,8 @@ if [ -n "$BAD_LIB_HARD" ]; then
     exit 1
 fi
 
-BAD_ANY="$(objdump -T "$LIB_SO" "$UI_BIN" | grep -E 'GLIBC_2\.(3[6-9]|[4-9][0-9])' || true)"
-BAD_UI_HARD="$(objdump -T "$UI_BIN" | grep -E 'GLIBC_2\.(3[6-9]|[4-9][0-9])' | grep -v '  w  ' || true)"
+BAD_ANY="$(objdump -T "$LIB_SO" "$CLI_BIN" | grep -E 'GLIBC_2\.(3[6-9]|[4-9][0-9])' || true)"
+BAD_CLI_HARD="$(objdump -T "$CLI_BIN" | grep -E 'GLIBC_2\.(3[6-9]|[4-9][0-9])' | grep -v '  w  ' || true)"
 
 HOST_GLIBC="$(ldd --version 2>/dev/null | head -n 1 | awk '{print $NF}' || true)"
 [ -n "$HOST_GLIBC" ] || HOST_GLIBC="0.0"
@@ -91,46 +119,11 @@ if [ -n "$BAD_ANY" ]; then
         printf '%s\n' "$BAD_ANY" >&2
         exit 1
     fi
-    echo "[i] Host glibc=$HOST_GLIBC linked newer libm/weak symbols in dolphin-hud-ui (host non-strict mode):"
-    if [ -n "$BAD_UI_HARD" ]; then
-        printf '%s\n' "$BAD_UI_HARD" | sed 's/^/    /'
+    echo "[i] Host glibc=$HOST_GLIBC linked newer weak/libc symbols (host non-strict mode):"
+    if [ -n "$BAD_CLI_HARD" ]; then
+        printf '%s\n' "$BAD_CLI_HARD" | sed 's/^/    /'
     fi
     echo "[i] Note: libdolphin_hud.so has 0 hard GLIBC >= 2.36 symbols; CI Ubuntu 22.04 / cargo-zigbuild enforces DOLPHIN_HUD_STRICT_GLIBC=1."
 else
     echo "[✓] GLIBC <= 2.35 portability gate PASSED (0 symbols >= GLIBC_2.36)."
-fi
-
-# 4. Bundled dolphin-hud-ffmpeg portability gate (when present or required)
-if [ -f "$FFMPEG_BIN" ] || [ "${DOLPHIN_HUD_REQUIRE_FFMPEG:-0}" = "1" ]; then
-    if [ ! -x "$FFMPEG_BIN" ]; then
-        echo "[!] ERROR: Required bundled dolphin-hud-ffmpeg missing or not executable: $FFMPEG_BIN" >&2
-        exit 1
-    fi
-    FF_NEEDED="$(LC_ALL=C readelf -d "$FFMPEG_BIN" | grep 'NEEDED' | sed -E 's/.*\[([^]]+)\].*/\1/')"
-    FF_BANNED="$(printf '%s\n' "$FF_NEEDED" | grep -E 'libstdc\+\+|libx264|libx265|libavcodec|libavformat|libavutil|libavfilter|libswscale|libswresample' || true)"
-    if [ -n "$FF_BANNED" ]; then
-        echo "[!] ERROR: Banned DT_NEEDED dependencies found in dolphin-hud-ffmpeg:" >&2
-        printf '%s\n' "$FF_BANNED" >&2
-        exit 1
-    fi
-    FF_ALLOWED_RE='^(libc\.so\.6|libm\.so\.6|libpthread\.so\.0|libdl\.so\.2|libgcc_s\.so\.1|ld-linux-x86-64\.so\.2|libva\.so\.2|libva-drm\.so\.2|libdrm\.so\.2|libpulse\.so\.0|libpulse-simple\.so\.0)$'
-    FF_UNEXPECTED="$(printf '%s\n' "$FF_NEEDED" | grep -Ev "$FF_ALLOWED_RE" || true)"
-    if [ -n "$FF_UNEXPECTED" ]; then
-        echo "[!] ERROR: Unexpected DT_NEEDED dependencies in dolphin-hud-ffmpeg (outside allowlist):" >&2
-        printf '%s\n' "$FF_UNEXPECTED" >&2
-        exit 1
-    fi
-    echo "[✓] Bundled dolphin-hud-ffmpeg DT_NEEDED allowlist gate PASSED (0 libstdc++, 0 libx264.so, 0 libav*.so)."
-
-    BAD_FF="$(objdump -T "$FFMPEG_BIN" | grep -E 'GLIBC_2\.(3[6-9]|[4-9][0-9])' || true)"
-    if [ -n "$BAD_FF" ]; then
-        if [ "$STRICT_GLIBC" = "1" ] || [ -n "${CI:-}" ]; then
-            echo "[!] ERROR: dolphin-hud-ffmpeg has GLIBC >= 2.36 symbol versions under strict gate:" >&2
-            printf '%s\n' "$BAD_FF" >&2
-            exit 1
-        fi
-        echo "[i] Host glibc=$HOST_GLIBC linked newer symbols in dolphin-hud-ffmpeg (host non-strict mode)."
-    else
-        echo "[✓] Bundled dolphin-hud-ffmpeg GLIBC <= 2.35 portability gate PASSED."
-    fi
 fi

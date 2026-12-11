@@ -1,0 +1,16 @@
+[package]
+name = "dolphin-hud-media"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+dolphin-hud-sys = { path = "../dolphin-hud-sys" }
+dolphin-hud-core = { path = "../dolphin-hud-core" }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

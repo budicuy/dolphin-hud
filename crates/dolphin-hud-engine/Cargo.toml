@@ -1,0 +1,21 @@
+[package]
+name = "dolphin-hud-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ash.workspace = true
+libc.workspace = true
+dolphin-hud-sys = { path = "../dolphin-hud-sys" }
+dolphin-hud-core = { path = "../dolphin-hud-core" }
+dolphin-hud-sensors = { path = "../dolphin-hud-sensors" }
+dolphin-hud-ui = { path = "../dolphin-hud-ui" }
+dolphin-hud-media = { path = "../dolphin-hud-media" }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
