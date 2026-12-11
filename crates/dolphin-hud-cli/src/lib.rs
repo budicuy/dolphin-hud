@@ -20,7 +20,9 @@ const HELP_TEXT: &str = "\
 Dolphin HUD v0.2.0 — Pure Rust #![no_std] Gaming Overlay CLI
 
 Usage:
-  dolphin-hud -- <cmd> [args...]        Launch game with full HUD + input isolation (LD_PRELOAD)
+  dolphin-hud <cmd> [args...]           Launch game with full HUD + input isolation (Vulkan/OpenGL)
+  DOLPHIN_HUD=0 dolphin-hud <cmd> ...   Launch without HUD (pure passthrough, zero injection)
+  dolphin-hud -- <cmd> [args...]        Explicit wrapper form (escape hatch for subcommand names)
   dolphin-hud run [--] <cmd> [args...]  Same as `dolphin-hud -- <cmd> [args...]`
   dolphin-hud doctor [--json]           Run 5-section system & hardware diagnostics
   dolphin-hud version                   Print version information
@@ -29,24 +31,31 @@ Usage:
   dolphin-hud --help                    Show this help message
 ";
 
+/// Returns `true` iff `DOLPHIN_HUD` is explicitly `"0"` (zero-injection passthrough).
+#[inline]
+pub fn is_wrapper_disabled(env_val: Option<&[u8]>) -> bool {
+    matches!(env_val, Some(b"0"))
+}
+
 /// Prepends `lib_path` to `LD_PRELOAD` (colon-separated) idempotently without duplicating an
-/// existing identical entry.
-pub fn build_ld_preload(existing: Option<&str>, lib_path: &str, out: &mut StackString<1024>) {
+/// existing identical entry. Returns `false` if the resulting string does not fit in `out`.
+pub fn build_ld_preload(
+    existing: Option<&str>,
+    lib_path: &str,
+    out: &mut StackString<1024>,
+) -> bool {
     out.clear();
     if let Some(prev) = existing
         && !prev.is_empty()
     {
         for entry in prev.split(':') {
             if entry == lib_path {
-                let _ = out.push_str(prev);
-                return;
+                return out.push_str(prev);
             }
         }
-        let _ = out.push_str(lib_path);
-        let _ = out.push(':');
-        let _ = out.push_str(prev);
+        out.push_str(lib_path) && out.push(':') && out.push_str(prev)
     } else {
-        let _ = out.push_str(lib_path);
+        out.push_str(lib_path)
     }
 }
 
@@ -99,49 +108,63 @@ pub fn resolve_hud_lib_path() -> Option<StackString<256>> {
 }
 
 fn exec_wrapped_command(cmd_args: &[&str]) -> i32 {
-    if cmd_args.is_empty() || cmd_args.len() > 128 {
+    if cmd_args.is_empty() || cmd_args[0].is_empty() || cmd_args.len() > 128 {
         let _ = os::write_all_fd(STDERR_FD, b"error: invalid wrapped command arguments\n");
         return 2;
     }
-    let Some(lib_path) = resolve_hud_lib_path() else {
-        let _ = os::write_all_fd(
-            STDERR_FD,
-            b"error: libdolphin_hud.so not found (install via ./scripts/install.sh or set DOLPHIN_HUD_LIB_PATH)\n",
-        );
-        return 127;
-    };
 
-    let existing_preload = os::get_env(b"LD_PRELOAD").and_then(|b| core::str::from_utf8(b).ok());
-    let mut preload = StackString::<1024>::new();
-    build_ld_preload(existing_preload, lib_path.as_str(), &mut preload);
+    if !is_wrapper_disabled(os::get_env(b"DOLPHIN_HUD")) {
+        let Some(lib_path) = resolve_hud_lib_path() else {
+            let _ = os::write_all_fd(
+                STDERR_FD,
+                b"error: libdolphin_hud.so not found (install via ./scripts/install.sh or set DOLPHIN_HUD_LIB_PATH)\n",
+            );
+            return 127;
+        };
 
-    let mut preload_c = [0u8; 1025];
-    let p_bytes = preload.as_bytes();
-    if p_bytes.len() >= preload_c.len() {
-        let _ = os::write_all_fd(STDERR_FD, b"error: LD_PRELOAD value too long\n");
-        return 127;
-    }
-    preload_c[..p_bytes.len()].copy_from_slice(p_bytes);
-    preload_c[p_bytes.len()] = 0;
+        let existing_preload =
+            os::get_env(b"LD_PRELOAD").and_then(|b| core::str::from_utf8(b).ok());
+        let mut preload = StackString::<1024>::new();
+        if !build_ld_preload(existing_preload, lib_path.as_str(), &mut preload) {
+            let _ = os::write_all_fd(STDERR_FD, b"error: LD_PRELOAD value too long\n");
+            return 127;
+        }
 
-    if let Ok(cval) = CStr::from_bytes_with_nul(&preload_c[..=p_bytes.len()]) {
-        // SAFETY: CLI wrapper is single-threaded prior to `execvp`.
-        unsafe {
-            let _ = os::set_env_c(c"LD_PRELOAD", cval);
-            let disabled = matches!(os::get_env(b"DISABLE_DOLPHIN_HUD"), Some(b"1"));
-            if !disabled {
+        let mut preload_c = [0u8; 1025];
+        let p_bytes = preload.as_bytes();
+        if p_bytes.len() >= preload_c.len() {
+            let _ = os::write_all_fd(STDERR_FD, b"error: LD_PRELOAD value too long\n");
+            return 127;
+        }
+        preload_c[..p_bytes.len()].copy_from_slice(p_bytes);
+        preload_c[p_bytes.len()] = 0;
+
+        if let Ok(cval) = CStr::from_bytes_with_nul(&preload_c[..=p_bytes.len()]) {
+            // SAFETY: CLI wrapper is single-threaded prior to `execvp`.
+            unsafe {
+                let _ = os::set_env_c(c"LD_PRELOAD", cval);
                 let _ = os::set_env_c(c"DOLPHIN_HUD", c"1");
             }
         }
     }
 
-    let mut arg_buf = [0u8; 8192];
+    let mut arg_buf = [0u8; 16384];
     let mut off = 0usize;
     let mut argv_ptrs: [*const c_char; 129] = [core::ptr::null(); 129];
     for (i, &arg) in cmd_args.iter().enumerate() {
         let bytes = arg.as_bytes();
-        if off + bytes.len() + 1 > arg_buf.len() || bytes.contains(&0) {
-            let _ = os::write_all_fd(STDERR_FD, b"error: wrapped command line exceeds 8 KiB limit\n");
+        if bytes.contains(&0) {
+            let _ = os::write_all_fd(
+                STDERR_FD,
+                b"error: wrapped command argument contains NUL byte\n",
+            );
+            return 127;
+        }
+        if off + bytes.len() + 1 > arg_buf.len() {
+            let _ = os::write_all_fd(
+                STDERR_FD,
+                b"error: wrapped command line exceeds 16 KiB limit\n",
+            );
             return 127;
         }
         let start = off;

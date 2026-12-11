@@ -21,11 +21,19 @@ static ALLOC: NoAlloc = NoAlloc;
 #[unsafe(no_mangle)]
 extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
     const MAX_ARGS: usize = 128;
+    if argc > MAX_ARGS as i32 {
+        let _ = dolphin_hud_sys::os::write_all_fd(
+            2,
+            b"error: too many arguments (maximum 128)\n",
+        );
+        return 2;
+    }
+
     let mut slices = [""; MAX_ARGS];
     let mut count = 0usize;
 
     if argc > 0 && !argv.is_null() {
-        let n = (argc as usize).min(MAX_ARGS);
+        let n = argc as usize;
         for slot in slices.iter_mut().take(n) {
             // SAFETY: `argv` contains `argc` valid NUL-terminated C string pointers provided by crt0.
             let ptr = unsafe { *argv.add(count) };

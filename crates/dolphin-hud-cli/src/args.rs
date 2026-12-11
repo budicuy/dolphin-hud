@@ -14,7 +14,6 @@ pub enum CliCmd {
 /// CLI argument parsing error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArgError {
-    UnknownCommand,
     UnknownFlag,
     MissingConfigFlag,
     MissingRunCommand,
@@ -24,13 +23,12 @@ pub enum ArgError {
 impl ArgError {
     pub const fn message(self) -> &'static str {
         match self {
-            Self::UnknownCommand => "error: unknown command (run `dolphin-hud --help`)\n",
             Self::UnknownFlag => "error: unknown flag (run `dolphin-hud --help`)\n",
             Self::MissingConfigFlag => {
                 "error: `config` requires `--path` or `--reset` (run `dolphin-hud --help`)\n"
             }
             Self::MissingRunCommand => {
-                "error: missing command after `run` / `--` (run `dolphin-hud --help`)\n"
+                "error: missing command to execute (run `dolphin-hud --help`)\n"
             }
             Self::TooManyArgs => "error: too many arguments (run `dolphin-hud --help`)\n",
         }
@@ -79,24 +77,27 @@ pub fn parse_cli_args(args: &[&str]) -> Result<CliCmd, ArgError> {
             if args.len() <= 2 {
                 Err(ArgError::MissingRunCommand)
             } else if args[2] == "--" {
-                if args.len() <= 3 {
+                if args.len() <= 3 || args[3].is_empty() {
                     Err(ArgError::MissingRunCommand)
                 } else {
                     Ok(CliCmd::Run { cmd_start: 3 })
                 }
+            } else if args[2].is_empty() {
+                Err(ArgError::MissingRunCommand)
             } else {
                 Ok(CliCmd::Run { cmd_start: 2 })
             }
         }
         "--" => {
-            if args.len() <= 2 {
+            if args.len() <= 2 || args[2].is_empty() {
                 Err(ArgError::MissingRunCommand)
             } else {
                 Ok(CliCmd::Run { cmd_start: 2 })
             }
         }
         "help" | "--help" | "-h" => Ok(CliCmd::Help),
+        "" => Err(ArgError::MissingRunCommand),
         other if other.starts_with('-') => Err(ArgError::UnknownFlag),
-        _ => Err(ArgError::UnknownCommand),
+        _ => Ok(CliCmd::Run { cmd_start: 1 }),
     }
 }

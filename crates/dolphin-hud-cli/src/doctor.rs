@@ -300,6 +300,23 @@ impl DoctorReport {
     }
 }
 
+/// Returns `true` iff colon-separated `path_env` contains `dir` (ignoring trailing `/`).
+pub fn path_contains_dir(path_env: Option<&str>, dir: &str) -> bool {
+    let target = dir.trim_end_matches('/');
+    if target.is_empty() {
+        return false;
+    }
+    let Some(path) = path_env else {
+        return false;
+    };
+    for seg in path.split(':') {
+        if seg.trim_end_matches('/') == target {
+            return true;
+        }
+    }
+    false
+}
+
 fn env_str(key: &[u8]) -> Option<&'static str> {
     let b = os::get_env(key)?;
     let s = core::str::from_utf8(b).ok()?;
@@ -484,7 +501,7 @@ pub fn run_doctor() -> DoctorReport {
             CheckCategory::Layer,
             CheckStatus::Ok,
             "OpenGL Hooks",
-            "GLX/EGL entrypoints ready (use LD_PRELOAD for OpenGL apps)",
+            "GLX/EGL entrypoints ready (launch with: dolphin-hud %command%)",
             "",
         );
         CheckStatus::Ok
@@ -495,7 +512,7 @@ pub fn run_doctor() -> DoctorReport {
             CheckStatus::Warn,
             "OpenGL Hooks",
             "libdolphin_hud.so not installed yet",
-            "Install libdolphin_hud.so to enable LD_PRELOAD OpenGL overlay",
+            "Install libdolphin_hud.so to enable OpenGL overlay via dolphin-hud %command%",
         );
         CheckStatus::Warn
     };
@@ -571,7 +588,7 @@ pub fn run_doctor() -> DoctorReport {
             CheckCategory::Input,
             CheckStatus::Ok,
             "X11/XWayland",
-            "libX11.so.6 loadable — ELF input isolation ready via `dolphin-hud -- <cmd>`",
+            "libX11.so.6 loadable — ELF input isolation ready via `dolphin-hud %command%`",
             "",
         );
         CheckStatus::Ok
@@ -750,14 +767,48 @@ pub fn run_doctor() -> DoctorReport {
         report.push("config_file", CheckCategory::Config, CheckStatus::Ok, "Config File", det.as_str(), "");
     }
 
-    if env_str(b"DISABLE_DOLPHIN_HUD") == Some("1") {
+    if let Some(home) = env_str(b"HOME") {
+        let mut local_bin = StackString::<256>::new();
+        let _ = local_bin.push_str(home.trim_end_matches('/'));
+        let _ = local_bin.push_str("/.local/bin");
+        if path_contains_dir(env_str(b"PATH"), local_bin.as_str()) {
+            report.push(
+                "cli_path",
+                CheckCategory::Config,
+                CheckStatus::Ok,
+                "CLI PATH",
+                "~/.local/bin is in PATH (launch with: dolphin-hud %command%)",
+                "",
+            );
+        } else {
+            report.push(
+                "cli_path",
+                CheckCategory::Config,
+                CheckStatus::Warn,
+                "CLI PATH",
+                "~/.local/bin is not in PATH",
+                "Add ~/.local/bin to PATH or use ~/.local/bin/dolphin-hud %command%",
+            );
+        }
+    } else {
+        report.push(
+            "cli_path",
+            CheckCategory::Config,
+            CheckStatus::Warn,
+            "CLI PATH",
+            "HOME is not set; cannot verify ~/.local/bin in PATH",
+            "Use the full path to dolphin-hud (e.g. /path/to/dolphin-hud %command%)",
+        );
+    }
+
+    if env_str(b"DOLPHIN_HUD") == Some("0") {
         report.push(
             "env_clean",
             CheckCategory::Config,
             CheckStatus::Warn,
             "Env Clean",
-            "DISABLE_DOLPHIN_HUD=1 is set in current environment",
-            "Unset DISABLE_DOLPHIN_HUD to allow Dolphin HUD to load",
+            "DOLPHIN_HUD=0 is set in current environment",
+            "Unset DOLPHIN_HUD or set DOLPHIN_HUD=1 to allow Dolphin HUD to load",
         );
     } else {
         report.push(
@@ -765,7 +816,7 @@ pub fn run_doctor() -> DoctorReport {
             CheckCategory::Config,
             CheckStatus::Ok,
             "Env Clean",
-            "No conflicting DISABLE_DOLPHIN_HUD detected",
+            "No disabling DOLPHIN_HUD=0 detected",
             "",
         );
     }
