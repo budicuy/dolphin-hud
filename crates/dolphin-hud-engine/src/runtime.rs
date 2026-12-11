@@ -17,15 +17,16 @@ use dolphin_hud_ui::{
 const TOAST_SHORT_NS: u64 = 3_000_000_000;
 const TOAST_LONG_NS: u64 = 5_000_000_000;
 
-/// Returns `true` iff `DOLPHIN_HUD=1` and `DISABLE_DOLPHIN_HUD != 1`.
+/// Returns `true` iff `val` equals `Some(b"1")`.
+#[inline]
+pub(crate) fn is_hud_enabled_value(val: Option<&[u8]>) -> bool {
+    matches!(val, Some(b"1"))
+}
+
+/// Returns `true` iff `DOLPHIN_HUD=1`.
 #[inline]
 pub fn is_hud_enabled_by_env() -> bool {
-    if let Some(v) = os::get_env(b"DISABLE_DOLPHIN_HUD")
-        && v == b"1"
-    {
-        return false;
-    }
-    matches!(os::get_env(b"DOLPHIN_HUD"), Some(b"1"))
+    is_hud_enabled_value(os::get_env(b"DOLPHIN_HUD"))
 }
 
 /// Computes even-aligned capture dimensions for `res` given swapchain `(src_w, src_h)`.
@@ -552,5 +553,19 @@ impl RuntimeHub {
             sensors.stop();
         }
         wait_active_screenshots(2_000);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_hud_enabled_value;
+
+    #[test]
+    fn test_is_hud_enabled_value() {
+        assert!(is_hud_enabled_value(Some(b"1")));
+        assert!(!is_hud_enabled_value(Some(b"0")));
+        assert!(!is_hud_enabled_value(None));
+        assert!(!is_hud_enabled_value(Some(b"")));
+        assert!(!is_hud_enabled_value(Some(b"true")));
     }
 }

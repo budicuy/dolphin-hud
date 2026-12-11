@@ -139,7 +139,6 @@ fn is_stripped_env_key(k: &str) -> bool {
     k.is_empty()
         || k == "LD_PRELOAD"
         || k == "DOLPHIN_HUD"
-        || k == "DISABLE_DOLPHIN_HUD"
         || k == "ENABLE_DOLPHIN_HUD"
         || k == "VK_LAYER_DOLPHIN_HUD_overlay"
 }
@@ -149,7 +148,7 @@ fn is_priority_env_key(k: &str) -> bool {
 }
 
 fn push_env_kv(out: &mut StackVec<StackString<512>, 128>, key: &str, val: &str) {
-    // Reserve the final slot (index 127) for `DISABLE_DOLPHIN_HUD=1`.
+    // Reserve the final slot (index 127) for `DOLPHIN_HUD=0`.
     if out.len() >= 127 {
         return;
     }
@@ -236,11 +235,11 @@ where
     for (k, v) in entries {
         emit_sanitized_entry(out_env, k, v);
     }
-    let _ = out_env.push(StackString::from_str_trunc("DISABLE_DOLPHIN_HUD=1"));
+    let _ = out_env.push(StackString::from_str_trunc("DOLPHIN_HUD=0"));
 }
 
 /// Reads the host process `environ`, strips HUD injection & Steam Runtime library variables,
-/// and appends `DISABLE_DOLPHIN_HUD=1` so spawned `ffmpeg` processes never recursively load the layer.
+/// and appends `DOLPHIN_HUD=0` so spawned `ffmpeg` processes never recursively load the layer.
 ///
 /// Essential runtime variables (`PATH`, `HOME`, `XDG_RUNTIME_DIR`, `PULSE_SERVER`, `LD_LIBRARY_PATH`,
 /// `VK_INSTANCE_LAYERS`, etc.) are collected in a priority pass so they are never truncated even
@@ -257,7 +256,7 @@ pub fn sanitize_child_env(out_env: &mut StackVec<StackString<512>, 128>) {
         }
     });
 
-    // Pass 2: remaining host keys up to capacity (leaving 1 slot for `DISABLE_DOLPHIN_HUD=1`).
+    // Pass 2: remaining host keys up to capacity (leaving 1 slot for `DOLPHIN_HUD=0`).
     iter_env(|k_bytes, v_bytes| {
         if out_env.len() >= 127 {
             return;
@@ -269,5 +268,5 @@ pub fn sanitize_child_env(out_env: &mut StackVec<StackString<512>, 128>) {
         }
     });
 
-    let _ = out_env.push(StackString::from_str_trunc("DISABLE_DOLPHIN_HUD=1"));
+    let _ = out_env.push(StackString::from_str_trunc("DOLPHIN_HUD=0"));
 }

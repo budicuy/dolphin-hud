@@ -487,16 +487,21 @@ fn test_locate_host_ffmpeg_priority_and_env_sanitization() {
     };
 
     assert!(!has_prefix("LD_PRELOAD="), "LD_PRELOAD must be stripped");
-    assert!(!has_prefix("DOLPHIN_HUD="), "DOLPHIN_HUD must be stripped");
     assert!(
         !has_prefix("VK_LAYER_DOLPHIN_HUD_overlay="),
         "VK_LAYER_DOLPHIN_HUD_overlay must be stripped"
     );
     assert_eq!(
-        get_val("DISABLE_DOLPHIN_HUD="),
-        Some("1"),
-        "DISABLE_DOLPHIN_HUD=1 must be set"
+        get_val("DOLPHIN_HUD="),
+        Some("0"),
+        "DOLPHIN_HUD=0 must be set"
     );
+    let dhud_count = env_out
+        .as_slice()
+        .iter()
+        .filter(|s| s.as_str().starts_with("DOLPHIN_HUD="))
+        .count();
+    assert_eq!(dhud_count, 1, "exactly one DOLPHIN_HUD entry must be present");
     assert_eq!(
         get_val("VK_INSTANCE_LAYERS="),
         Some("VK_LAYER_KHRONOS_validation:VK_LAYER_MESA_overlay"),
