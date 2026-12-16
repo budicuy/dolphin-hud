@@ -68,8 +68,6 @@ Prefer a manual install? Download `dolphin-hud-linux-x86_64.tar.gz` (~973 KB) an
 - **Zero-Sudo Input Isolation:** In-process `LD_PRELOAD` X11/XI2 + cross-process `WINEPREFIX` SHM filter keeps mouse clicks, 3D camera movement, and keyboard typing isolated inside the GUI while showing your native OS cursor.
 - **Auto-Saved Config:** Saved automatically to `~/.config/dolphin-hud/config.ini`.
 
-> **Anti-Cheat Note:** Like MangoHud or ReShade, disable Dolphin HUD (`DOLPHIN_HUD=0`) in competitive multiplayer titles using kernel/process anti-cheat (EAC, BattlEye, VAC, Ricochet).
-
 ## Build from Source
 
 Requires **Clang 19+** (Clang 23 recommended), **CMake >= 3.25**, **Ninja**, **LLD**, Vulkan/OpenGL/X11/Wayland headers, and **Python 3.8+**.

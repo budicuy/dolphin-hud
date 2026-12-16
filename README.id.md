@@ -68,8 +68,6 @@ Ingin instalasi manual? Unduh `dolphin-hud-linux-x86_64.tar.gz` (~973 KB) besert
 - **Isolasi Input Bebas Sudo:** Filter `LD_PRELOAD` X11/XI2 + SHM lintas proses `WINEPREFIX` mencegah klik, kamera 3D, dan ketikan keyboard bocor ke game sekaligus menampilkan kursor bawaan OS.
 - **Simpan Otomatis:** Pengaturan otomatis tersimpan di `~/.config/dolphin-hud/config.ini`.
 
-> **Catatan Anti-Cheat:** Sama seperti MangoHud atau ReShade, nonaktifkan Dolphin HUD (`DOLPHIN_HUD=0`) pada game multiplayer kompetitif yang memakai anti-cheat (EAC, BattlEye, VAC, Ricochet).
-
 ## Build dari Source
 
 Membutuhkan **Clang 19+** (disarankan Clang 23), **CMake >= 3.25**, **Ninja**, **LLD**, header Vulkan/OpenGL/X11/Wayland, dan **Python 3.8+**.
