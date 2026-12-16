@@ -209,7 +209,7 @@ else
     echo "        ~/.local/bin/dolphin-hud --setup"
     echo ""
     if [ -x "$BIN_DIR/dolphin-hud" ]; then
-        "$BIN_DIR/dolphin-hud" --status || true
+        "$BIN_DIR/dolphin-hud" --doctor || true
     fi
 fi
 
@@ -226,11 +226,11 @@ echo "  - Steam Launch Options  : DOLPHIN_HUD=1 %command%"
 echo "  - Lutris / Heroic       : Add Environment Variable DOLPHIN_HUD=1"
 echo "  - Terminal (Vulkan)     : DOLPHIN_HUD=1 ./your_game"
 echo "  - Terminal (OpenGL)     : ~/.local/bin/dolphin-hud ./your_game"
-echo "  - Open In-Game GUI      : Press [Insert] or [F12] in-game"
-echo "  - Toggle HUD Visibility : Press [F11] in-game"
+echo "  - Open In-Game GUI      : Press [Insert] in-game"
+echo "  - Toggle HUD Visibility : Press [Alt + Insert] in-game"
 echo ""
 echo "  Hardware Sensors & Permissions:"
-echo "  - Check permission state: ~/.local/bin/dolphin-hud --status"
+echo "  - Check readiness       : ~/.local/bin/dolphin-hud --doctor"
 echo "  - Configure permissions : ~/.local/bin/dolphin-hud --setup"
 echo "  - Uninstall Dolphin HUD      : ~/.local/bin/dolphin-hud --uninstall"
 echo "=================================================================="

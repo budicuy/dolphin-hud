@@ -1,529 +1,91 @@
+<p align="center">
+  <strong>🇺🇸 English</strong> · <a href="README.id.md">🇮🇩 Bahasa Indonesia</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/budicuy/dolphin-hud/actions/workflows/ci.yml"><img src="https://github.com/budicuy/dolphin-hud/actions/workflows/ci.yml/badge.svg" alt="CI Build & Release" /></a>
+  <a href="https://github.com/budicuy/dolphin-hud/releases"><img src="https://img.shields.io/github/v/release/budicuy/dolphin-hud?include_prereleases&label=release&color=f33ce9" alt="Latest Release" /></a>
+  <a href="CMakeLists.txt"><img src="https://img.shields.io/badge/C%2B%2B-26-7c3aed?logo=c%2B%2B&logoColor=white" alt="C++26" /></a>
+  <a href="src/"><img src="https://img.shields.io/badge/API-Vulkan%20%7C%20OpenGL-2563eb" alt="Vulkan & OpenGL" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/budicuy/dolphin-hud?color=22c55e" alt="MIT License" /></a>
+</p>
+
 # Dolphin HUD
 
-**Lightweight In-Game Performance Overlay & Live GUI Configurator for Linux Gaming (Vulkan & OpenGL)**
+Dolphin HUD is a lightweight, zero-sudo Linux gaming performance overlay and live in-game configurator written in ISO C++26. Built for Vulkan, OpenGL, and Wine/Proton games, it lets you monitor 31 hardware sensors and customize the HUD directly in-game without editing config files.
 
-[![CI Build & Release](https://github.com/budicuy/dolphin-hud/actions/workflows/ci.yml/badge.svg)](https://github.com/budicuy/dolphin-hud/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Language: C++26](https://img.shields.io/badge/C%2B%2B-26-00599C.svg?logo=c%2B%2B)](CMakeLists.txt)
-[![Graphics API: Vulkan & OpenGL](https://img.shields.io/badge/Graphics-Vulkan%20%7C%20OpenGL-orange.svg)](src/)
-[![GPU Support: NVIDIA | AMD | Intel](https://img.shields.io/badge/GPU-NVIDIA%20%7C%20AMD%20%7C%20Intel-success.svg)](src/telemetry/telemetry.cpp)
+| Performance Overlay | In-Game Configuration |
+| :---: | :---: |
+| ![Overlay Preview](preview/preview.png) | ![GUI Menu](preview/menu-ui.png) |
 
-> **Language / Bahasa Dokumentasi:** **[English (Default)](README.md)** | **[Bahasa Indonesia](README.id.md)**
+## Installation
 
----
+### System Requirements
 
-## Quick Install (Prebuilt Binary)
+- 64-bit (`x86_64`) Linux with `glibc >= 2.35` (Arch, Ubuntu 22.04+, Debian 12+, Fedora, SteamOS)
+- Wayland (with XWayland) or X11 desktop session
+- Vulkan 1.3 or OpenGL (NVIDIA, AMD, Intel)
 
-Install **Dolphin HUD** in seconds on any Linux distribution (Arch, Ubuntu, Debian, Fedora, Linux Mint, Pop!_OS, Nobara, Bazzite, or SteamOS) without installing compilers or build tools:
+### Quick Install
 
-```bash
+```sh
 curl -fsSL https://raw.githubusercontent.com/budicuy/dolphin-hud/main/install.sh | bash
 ```
 
-To uninstall at any time:
-```bash
-~/.local/bin/dolphin-hud --uninstall
+Prefer a manual install? Download `dolphin-hud-linux-x86_64.tar.gz` (~973 KB) and its `.sha256` checksum from [GitHub Releases](https://github.com/budicuy/dolphin-hud/releases).
+
+### Diagnostics & Uninstall
+
+```sh
+~/.local/bin/dolphin-hud --doctor     # Verify library, Vulkan layer & sensors
+~/.local/bin/dolphin-hud --setup      # Optional: enable direct RAPL CPU Wattage (udev 0440)
+~/.local/bin/dolphin-hud --uninstall  # Remove Dolphin HUD cleanly
 ```
 
----
+## Usage
 
-## Showcase & Demo
+- **Steam (Proton & Native — Recommended):** Right-click game → **Properties** → **Launch Options**:
+  ```sh
+  ~/.local/bin/dolphin-hud %command%
+  ```
+- **Terminal / Native / Wine:**
+  ```sh
+  ~/.local/bin/dolphin-hud ./your_game
+  ```
+- **Lutris / Heroic / Custom Launchers:** Set `DOLPHIN_HUD=1` (and `LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so` for full in-game mouse/keyboard isolation).
+- **Disable per game:** `DOLPHIN_HUD=0`
 
-<p align="center">
-  <b>In-Game Performance Overlay</b><br>
-  <img src="preview/preview.png" alt="Dolphin HUD Overlay Preview" width="100%" />
-</p>
+## Shortcuts & Features
 
-<p align="center">
-  <b>Interactive In-Game GUI Configuration Menu</b><br>
-  <img src="preview/menu-ui.png" alt="Dolphin HUD In-Game GUI Menu" width="100%" />
-</p>
-
-### Gameplay Demo
-
-<p align="center">
-  <img src="preview/preview.gif" alt="Dolphin HUD Gameplay Demo" width="100%" />
-</p>
-
----
-
-## Overview
-
-### Purpose
-When playing games on Linux through Steam Proton, Lutris, Heroic, or native ports, you may want to check frame rates, monitor 1% low pacing, and track GPU and CPU temperatures, clocks, wattage, and memory.
-
-Traditional Linux overlays require closing the game and editing text configuration files. Dolphin HUD provides an interactive in-game configuration menu. Launch the game with `DOLPHIN_HUD=1`, press `Insert` or `F12` during gameplay, and toggle metrics or adjust layout directly on screen.
-
-### Architecture
-Dolphin HUD is written in ISO C++26 using fixed inline storage (`std::inplace_vector`), pack indexing, and SIMD frametime analytics to eliminate heap allocations during gameplay. It uses Dear ImGui for the overlay and configuration menu, hooking into Vulkan (implicit layer) and OpenGL (`LD_PRELOAD`). Fonts are embedded directly in the binary so text renders crisply across native installs and container runtimes like Proton and Steam Linux Runtime.
-
-### Core Features
-- **2-Column Balanced In-Game Dashboard (`Insert` / `F12`)**: A clean, responsive control panel divided into 2 modular columns (Left: Layout & Grouping, Interactive Monitor Preview, Typography & Deferred Scale Fine-Tune `50%–200%`, Colors & Opacity, and 1-or-2-Key Shortcuts | Right: 31 Live Hardware Sensors & Quick Presets).
-- **4 Ready-to-Use Presets**: Switch with one click between **Minimal** (FPS + Frametime only), **Standard** (FPS, GPU, CPU, RAM essentials), **Advance** (all 31 sensors), or save your own **Custom** preset.
-- **Works Across All Hardware (NVIDIA, AMD, Intel)**: Automatically detects and reads sensors from **NVIDIA GPUs** (with Optimus `D3cold` sleep protection), **AMD Radeon GPUs & APUs**, **Intel Arc & Iris GPUs**, and **Intel Core & AMD Ryzen CPUs**—including dual-GPU gaming laptops and handhelds like the Steam Deck.
-- **Easy-to-Read Two-Tone Design & 14-Metric Smart Color Alerts**: Numbers are displayed in bright white while units (`MHz`, `GB`, `°C`, `W`) are softly dimmed so values never blend together, with automatic yellow/red color warnings across 14 metrics (FPS, 1%/0.1% Low, Frametime, GPU/CPU Load & Temp, VRAM, Fan, RAM, Swap, Memory PSI, Disk Temp & I/O, and Battery).
-- **Accurate 1% & 0.1% Low FPS & Live Frametime Graph**: Measures real frame smoothness over a rolling 3.5-second window (automatically ignoring loading-screen freezes) with an optional live frametime waveform graph right on the HUD.
-
-### Workflow
-1. **Install once** via the one-line `curl` script or manual tarball extraction.
-2. **Enable per game** by adding `DOLPHIN_HUD=1 %command%` to Steam Launch Options or prepending `DOLPHIN_HUD=1` in the terminal.
-3. **Low presentation overhead**: Dolphin HUD submits the overlay draw calls before presentation in under 8 microseconds per frame. Telemetry runs on an asynchronous worker thread polling sensors every 0.5 seconds, avoiding contention with the game render thread.
-
----
-
-## Table of Contents
-
-- [Showcase & Demo](#showcase--demo)
-1. [Key Features](#1-key-features)
-2. [Installation & Sensor Permissions](#2-installation--sensor-permissions)
-3. [How to Use in Steam, Lutris, Heroic & Terminal](#3-how-to-use-in-steam-lutris-heroic--terminal)
-4. [In-Game GUI Guide & Keyboard Shortcuts](#4-in-game-gui-guide--keyboard-shortcuts)
-5. [Supported Hardware & All 31 Sensors](#5-supported-hardware--all-31-sensors)
-6. [Tech Stack & System Architecture](#6-tech-stack--system-architecture)
-7. [Developer Guide (Building from Source, Sanitizers & Testing)](#7-developer-guide-building-from-source-sanitizers--testing)
-8. [Troubleshooting & FAQ](#8-troubleshooting--faq)
-9. [Contributing, Credits & License](#9-contributing-credits--license)
-
----
-
-## 1. Key Features
-
-- **Simple Activation (`DOLPHIN_HUD=1` / `DOLPHIN_HUD=0`)**:
-  - `DOLPHIN_HUD=1`: Turns on the HUD overlay and the In-Game GUI Configurator.
-  - `DOLPHIN_HUD=0` (or unset / deleted from launch options): Completely disabled with zero background impact.
-- **2-Column Balanced In-Game GUI (`Dolphin HUD Configuration`)**:
-  - Press **`Insert`** or **`F12`** in-game to open a clean 2-column dashboard (Left: Position, Interactive Draggable Monitor Preview + Manual X/Y Position & Reset Layout, Layout, Font, Colors, Deferred GUI Scale `50%–200%`, 1-or-2-Key Shortcuts | Right: 31 Live Hardware Sensors & Quick Filters).
-  - Automatically captures your mouse cursor while the menu is open and returns control to the game the moment you close it.
-  - Automatically saves all your changes to `~/.config/dolphin-hud/config.ini`.
-- **Universal Multi-Vendor Hardware Support & Sensor Hardening**:
-  - **NVIDIA (`NVML` + Optimus `D3cold` Protection + dGPU Priority)**: Uses `libnvidia-ml.so.1` dynamically, checks `/sys/bus/pci/devices/*/power/runtime_status` before initializing NVML so sleeping laptop dGPUs (`suspended` / `D3cold`) are never woken up on battery, and iterates all NVIDIA adapters (`nvmlDeviceGetCount_v2`) to prioritize the dedicated discrete GPU (`dGPU`) via active DRM PCI Device ID matching or highest VRAM capacity.
-  - **AMD Radeon & APUs (`amdgpu` + 5-Tier VRAM Bandwidth)**: Reads Linux DRM & `hwmon` sensors, supports `pp_dpm_sclk` / `pp_dpm_mclk` fallback, combines shared `GTT` memory on APUs/Steam Deck, and estimates VRAM bandwidth using `gpu_metrics` `vram_max_bandwidth` or a **5-tier VRAM capacity bus-width hierarchy** (`>=19.5 GB` -> 384-bit, `>=14.5 GB` -> 256-bit, `>=10.5 GB` -> 192-bit, `>=5.5 GB` -> 128-bit, `<5.5 GB` -> 64-bit).
-  - **AMD Ryzen True Die Temperature (`Tdie` Priority)**: Prioritizes `Tdie` over `Tctl` on `k10temp` / `zenpower` sensors so AMD Ryzen CPUs display true silicon temperature without the artificial +10°C/+20°C fan-curve offset.
-  - **Intel Arc & Integrated Graphics (Level Zero + `drm_sysfs` Hybrid)**: Dynamic Intel Level Zero Sysman backend (`libze_loader.so.1` via runtime `dlopen`) reading GPU temperature (`ZES_TEMP_SENSORS_GPU`), core & memory clocks, 3D/Compute engine load, energy counters, VRAM state, and fan speed, with **per-metric hybrid fallback** to Linux DRM & `hwmon` sysfs (`gt_act_freq_mhz`, `freq1_input`, `energy1_input`) for any metric unsupported by Level Zero.
-  - **Vulkan `VK_EXT_memory_budget` VRAM Tracking**: Queries real-time GPU heap usage and budget directly from the active Vulkan physical device when kernel sysfs VRAM counters are unavailable (such as Intel iGPUs or unprivileged containers).
-  - **3-Tier CPU Package Power Architecture (100% Sudo-Free Capable)**:
-    1. *Tier 1 (Hardware Power Counters)*: Reads unprivileged `hwmon` (`k10temp`, `zenpower`, `amd_energy`, `zenergy`) or RAPL (`/sys/class/powercap/*rapl*/energy_uj`).
-    2. *Tier 2 (Dynamic TDP & Frequency-Scaled Estimation)*: If RAPL is root-locked (`0400`) and sudo setup is skipped, automatically calculates real-time CPU wattage from `constraint_0_max_power_uw` (world-readable PL1 TDP) or CPU model TDP scaled by CPU load and boost frequency—**never stuck at `0 W`**.
-    3. *Tier 3 (Optional Scoped `0440` `render` Group udev Rule)*: Optional `dolphin-hud --setup` grants hardware RAPL read access scoped strictly to `GROUP="render", MODE="0440"` (safer than world-readable `0444`).
-  - **Per-Core CPU Load & Clock (`All-Core`)**: Real-time per-thread CPU utilization (%) and per-core frequency (MHz) up to 64 threads with zero-heap inline storage.
-  - **Storage I/O, NVMe Temperature & Network Throughput (100% Sudo-Free)**: Real-time physical disk Read/Write speed (`/proc/diskstats`), NVMe/SATA temperature (`nvme` / `drivetemp` `hwmon`), and active network interface Download/Upload throughput (`/proc/net/dev` with automatic `KB/s` <-> `MB/s` scaling).
-  - **Render API Translation Detection (`VULKAN`, `DX12`, `DX11`, `DX9`, `OPENGL`)**: Inspects `/proc/self/maps` to automatically identify whether a Vulkan game is running through `vkd3d-proton` (`DX12`), `dxvk` (`DX11` / `DX9`), native `VULKAN`, or `OPENGL`.
-  - **Laptop & Handheld Battery (`/sys/class/power_supply`)**: Real-time capacity percentage, discharge/charge wattage, and charging state with automatic desktop PC detection (auto-disabled and grayed out on desktop machines).
-  - **Hybrid Gaming Laptops (Vulkan + DRM dGPU Selection)**: Automatically prioritizes the dedicated gaming GPU over integrated graphics by evaluating Vulkan `VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU`, PCI vendor IDs (`0x10de` NVIDIA / `0x1002` AMD discrete over `0x8086` Intel iGPU), and `boot_vga` attributes rather than static card numbering, with exact GPU model resolution via `/usr/share/hwdata/pci.ids`.
-- **High-Contrast Readability & 14-Metric Smart Color Alerts**:
-  - Category color badges (`FPS` Gold, `GPU` Green, `CPU` Cyan, `RAM` Purple, `SYS` Silver), optional dimmed unit/sub-labels (`Dim Unit & Sub-Labels`), middle-dot (`·`) separators, and **Smart Color Alerts (Yellow/Red)** across 14 metrics (including GPU/CPU Temp **Yellow at `>= 72°C`**, **Red at `>= 82°C`**, GPU/CPU Load, FPS/1% Low, Frametime, VRAM, Fan, RAM, Swap, PSI, Disk Temp/I/O, and Battery).
-- **Mini Frametime Graph**:
-  - Optional live frametime waveform graph right on the HUD to spot frame-pacing spikes and micro-stutters at a glance.
-- **Optimized LLVM/Clang Toolchain & Memory Hardening**:
-  - Compiled with modern Clang, LLD linker, ThinLTO (`-flto=thin`), and `-O3` producing a compact standalone library with zero external media dependencies and memory safety verified by AddressSanitizer and UndefinedBehaviorSanitizer.
-
-### Comparison with MangoHud
-
-| Aspect | **MangoHud** | **Dolphin HUD** |
-| :--- | :--- | :--- |
-| **Primary Philosophy** | Standard industry overlay with exhaustive textual config file options. | Modern lightweight in-game overlay with live visual configuration. |
-| **Configuration Workflow** | Requires closing the game and editing text configuration files (`~/.config/MangoHud/MangoHud.conf`) or using external tools like GOverlay. | **In-game 2-Column GUI (`Insert` / `F12`)**: adjust position, layout, 31 sensors, fonts, colors, GUI scale, and 1-or-2-key hotkeys live on screen without leaving the game. |
-| **Maturity & Ecosystem** | Extremely mature, widely adopted across Linux distros, default overlay in SteamOS GameScope. | Modern lightweight alternative designed for gamers wanting immediate visual customization with zero external dependencies. |
-
----
-
-## 2. Installation & Sensor Permissions
-
-### 1-Command Installation (Recommended for Fast Setup)
-The installer downloads the prebuilt portable binary package directly from GitHub Releases and cryptographically verifies its SHA256 checksum before extracting (zero compilation or toolchains required):
-```bash
-curl -fsSL https://raw.githubusercontent.com/budicuy/dolphin-hud/main/install.sh | bash
-```
-
-### Option B: Manual Installation with SHA256 Checksum Verification
-If you prefer not to pipe scripts to `bash`, you can inspect and install the release archive manually with cryptographic integrity verification:
-```bash
-# 1. Download release archive and SHA256 checksum from GitHub Releases:
-curl -LO https://github.com/budicuy/dolphin-hud/releases/latest/download/dolphin-hud-linux-x86_64.tar.gz
-curl -LO https://github.com/budicuy/dolphin-hud/releases/latest/download/dolphin-hud-linux-x86_64.tar.gz.sha256
-
-# 2. Verify archive integrity:
-sha256sum -c dolphin-hud-linux-x86_64.tar.gz.sha256
-
-# 3. Extract libraries and binaries into your user folder (~/.local):
-mkdir -p ~/.local/lib/dolphin-hud ~/.local/bin ~/.local/share/vulkan/implicit_layer.d
-tar -xzf dolphin-hud-linux-x86_64.tar.gz -C ~/.local/lib/dolphin-hud/
-cp -f ~/.local/lib/dolphin-hud/dolphin-hud ~/.local/bin/dolphin-hud
-chmod 755 ~/.local/bin/dolphin-hud ~/.local/lib/dolphin-hud/libdolphin_hud.so
-
-# 4. Generate Vulkan implicit layer manifest:
-cat > ~/.local/share/vulkan/implicit_layer.d/VkLayer_DOLPHIN_HUD_overlay.json << EOF
-{
-    "file_format_version": "1.2.1",
-    "layer": {
-        "name": "VK_LAYER_DOLPHIN_HUD_overlay",
-        "type": "GLOBAL",
-        "library_path": "$HOME/.local/lib/dolphin-hud/libdolphin_hud.so",
-        "api_version": "1.3.0",
-        "implementation_version": "1",
-        "description": "Dolphin HUD Minimalist Performance Overlay Layer",
-        "functions": {
-            "vkNegotiateLoaderLayerInterfaceVersion": "vkNegotiateLoaderLayerInterfaceVersion",
-            "vkGetInstanceProcAddr": "vkGetInstanceProcAddr",
-            "vkGetDeviceProcAddr": "vkGetDeviceProcAddr"
-        },
-        "enable_environment": {
-            "DOLPHIN_HUD": "1"
-        },
-        "disable_environment": {
-            "DISABLE_DOLPHIN_HUD": "1"
-        }
-    }
-}
-EOF
-```
-
-### Hardware Permissions, Sudo Transparency & Security Model
-> [!NOTE]
-> **Zero-Sudo Architecture**
-> Dolphin HUD operates without root privileges across all features, including CPU power metrics:
-> - **In-Game Hotkeys & GUI Navigation**: Handled directly in-process via hooked Wayland display event queues (`wl_keyboard` / `wl_pointer`) and X11 events without requiring the `input` group or `/dev/input/event*` root access.
-> - **RAM Metrics**: Dynamic capacity, resident game memory (`VmRSS`), Swap/ZRAM, and memory stall pressure (PSI) are parsed cleanly from world-readable `/proc/meminfo`, `/proc/self/status`, and `/proc/pressure/memory`.
-> - **Graphics Telemetry**: FPS, frametimes, and GPU sensors (NVIDIA NVML, AMD sysfs, Intel Level Zero + DRM hybrid) operate without root privileges.
-> - **3-Tier CPU Wattage (Never Stuck at `0 W` Without Sudo)**:
->   1. **Tier 1 (Hardware Sensor)**: Reads unprivileged `hwmon` power sensors (`amd_energy`, `zenergy`, `zenpower`, `k10temp`) or RAPL `/sys/class/powercap/*rapl*/energy_uj` when readable.
->   2. **Tier 2 (Sudo-Free Dynamic TDP Estimation)**: When kernel RAPL is locked to root (`0400`), Dolphin HUD automatically reads the world-readable package power limit (`constraint_0_max_power_uw` PL1 on Intel/AMD) or CPU model TDP baseline and scales it dynamically by real-time CPU load and boost frequency ratio.
->   3. **Tier 3 (Optional Scoped `0440` udev Rule)**: For users who want direct hardware RAPL energy counter readings instead of TDP estimation, `dolphin-hud --setup` installs a scoped read-only udev rule.
-
-> [!IMPORTANT]
-> **Sudo Actions and Platypus Mitigation (CVE-2020-8694)**
-> Games and overlay hooks never execute as root. Sudo is optional and requested only if the user confirms the RAPL udev prompt during setup or chooses system cleanup during uninstallation:
-> 1. **During `dolphin-hud --setup` (or `install.sh` if confirmed)**:
->    - Creates `/etc/udev/rules.d/99-dolphin-hud-rapl.rules` containing:
->      ```udev
->      SUBSYSTEM=="powercap", ACTION=="add|change", KERNEL=="*rapl*", ATTR{energy_uj}!="", GROUP="render", MODE="0440"
->      SUBSYSTEM=="powercap", ACTION=="add|change", KERNEL=="*rapl:*", ATTR{energy_uj}!="", GROUP="render", MODE="0440"
->      ```
->    - Why `GROUP="render", MODE="0440"` instead of `0444`? The Linux kernel restricts `energy_uj` (`0400`) to mitigate the **Platypus side-channel attack** (`CVE-2020-8694`). Instead of making RAPL world-readable (`0444`) to all system accounts and sandboxed services, Dolphin HUD scopes read-only access (`0440`) strictly to the `render` group (your local GPU/gaming desktop user).
->    - Reloads udev rules via `sudo udevadm control --reload-rules` and `sudo udevadm trigger --subsystem-match=powercap`.
->    - If Flatpak Steam (`~/.var/app/com.valvesoftware.Steam`) is installed, ensures the copied Vulkan layer manifest directory is owned by your normal user account (`chown -R $USER`).
-> 2. **During `dolphin-hud --uninstall`**:
->    - All user-space files (`~/.local/lib/dolphin-hud`, `~/.local/bin/dolphin-hud`, Vulkan layer manifest, and `~/.config/dolphin-hud`) are removed **first without `sudo`**.
->    - If you never enabled `sudo` during installation, `dolphin-hud --uninstall` finishes immediately without asking for `sudo`.
->    - Only if `/etc/udev/rules.d/99-dolphin-hud-*.rules` exists on your system, it asks an optional `[y/N]` prompt whether you also want to remove the system udev rule via `sudo` (so you can press `N` to skip `sudo` at any time).
-
-> [!NOTE]
-> **Sensor Permission Verification**
-> Optional RAPL sensor permissions can be configured or checked at any time:
-> ```bash
-> ~/.local/bin/dolphin-hud --setup
-> ```
-> To inspect current hardware sensor accessibility:
-> ```bash
-> ~/.local/bin/dolphin-hud --status
-> ```
-
-> [!TIP]
-> **Trust Boundaries**
-> Games and overlay processes run strictly with unprivileged user permissions. Root access is never requested during gameplay.
-
-### 1-Command Uninstallation (Clean Local Removal)
-```bash
-~/.local/bin/dolphin-hud --uninstall
-```
-
----
-
-## 3. How to Use in Steam, Lutris, Heroic & Terminal
-
-### 1. Steam (Proton & Native Games — Recommended)
-Right-click your game in Steam -> **Properties** -> **General** -> **Launch Options**:
-```bash
-~/.local/bin/dolphin-hud %command%
-```
-*(Alternatively, for pure Vulkan layer injection without LD_PRELOAD: `DOLPHIN_HUD=1 %command%`. Using `~/.local/bin/dolphin-hud %command%` is strongly recommended for Steam Proton titles to guarantee full in-process mouse and cursor state isolation when opening the in-game GUI menu).*
-
-> [!NOTE]
-> All Windows games running through Proton, DXVK, and native Linux games (Vulkan & OpenGL) work out-of-the-box with `~/.local/bin/dolphin-hud %command%`.
-
-### 2. Terminal Launch (Native Executables & Wine/Proton)
-Launch any game directly from terminal:
-```bash
-~/.local/bin/dolphin-hud ./your_game
-```
-
-### 3. Lutris & Heroic Games Launcher
-Open **Game Settings** -> **System / Environment Variables** -> Add:
-- **Key**: `DOLPHIN_HUD`
-- **Value**: `1`
-
-### 4. Terminal / Command Line
-```bash
-# Run any Vulkan game or application:
-DOLPHIN_HUD=1 ./your_game
-
-# Run any OpenGL game or application:
-~/.local/bin/dolphin-hud ./your_game
-```
-
-### Anti-Cheat Compatibility Advisory
-> [!WARNING]
-> **Online Multiplayer and Anti-Cheat (EAC, BattlEye, VAC, Ricochet)**
-> Like MangoHud, OBS Game Capture, and ReShade, Dolphin HUD injects into the graphics pipeline via a Vulkan implicit layer or `LD_PRELOAD`.
-> While performance overlays are benign, anti-cheat systems in competitive multiplayer games (such as Easy Anti-Cheat, BattlEye, Valve Anti-Cheat, or Ricochet) may treat third-party library injection as an integrity violation, which can prevent the game from starting or risk account penalties.
->
-> **Recommendation:** When playing competitive online multiplayer titles, disable the overlay by setting `DOLPHIN_HUD=0 %command%` or removing `DOLPHIN_HUD` from launch options.
-
-### 32-Bit Game Compatibility
-> [!NOTE]
-> Dolphin HUD is built as a 64-bit (`x86_64`) library for modern Linux games and Proton titles. When launching legacy 32-bit games, the dynamic loader ignores the 64-bit layer without crashing, and the HUD will not render.
-
----
-
-## 4. In-Game GUI Guide & Keyboard Shortcuts
-
-Once inside a game with `DOLPHIN_HUD=1`, use these shortcuts. Both shortcuts support **interactive 1-key or 2-key (`Modifier + Key`, e.g., `Alt + F` or `Ctrl + Shift`) live capture** inside Column 1 of the GUI:
-
-| Default Key | Action |
+| Default Shortcut | Action |
 | :--- | :--- |
-| **`Insert` / `F12`** | Open or Close the **`Dolphin HUD Configuration`** menu |
-| **`F11`** | Quickly hide or show the HUD overlay without opening the menu |
-| **`ESC`** | Close the GUI menu (or cancel active keybind capture) and return mouse control to the game |
+| **`Insert`** | Open / close the in-game configuration menu |
+| **`Alt + Insert`** | Toggle HUD visibility without opening the menu |
+| **`ESC`** | Close menu (or cancel active text input / keybind capture) |
 
-> [!TIP]
-> **Steam Deck and Handheld Devices**
-> To open the menu on handhelds without a keyboard, map a grip button (such as `L4` or `R4`) to `F12` or `Insert` in **Steam Controller Settings -> Edit Layout**. The **GUI Scale (50%–200%)** slider in Column 1 adjusts interface size for high-DPI or compact displays.
+- **31 Live Hardware Sensors:** FPS, AVG, P99 `1% Low`, P99.9 `0.1% Low`, Frametime + Mini Graph, NVIDIA (NVML + Optimus `D3cold`-safe), AMD (`amdgpu`/DRM + Ryzen `Tdie`), Intel (Level Zero + DRM), All-Core CPU Load/Clock, 3-Tier Sudo-Free CPU Wattage, RAM/Game VmRSS/Swap/PSI, Disk I/O & NVMe Temp, Network Speed, Render API (`VULKAN`/`DX12`/`DX11`/`DX9`/`OPENGL`), and Battery.
+- **Live Customization:** 4 presets (`Minimal`, `Standard`, `Advance`, `Custom`), 5 embedded fonts (`Open Sans`, `JetBrains Mono`, `Fira Code`, `Poppins`, `Quicksand`), custom HUD background color, `0%–100%` capsule rounding, custom border color & thickness, and 14-metric Smart Color Alerts.
+- **Zero-Sudo Input Isolation:** In-process `LD_PRELOAD` X11/XI2 + cross-process `WINEPREFIX` SHM filter keeps mouse clicks, 3D camera movement, and keyboard typing isolated inside the GUI while showing your native OS cursor.
+- **Auto-Saved Config:** Saved automatically to `~/.config/dolphin-hud/config.ini`.
 
-### The 4 Built-In Presets
-- **`Minimal`**: Shows only `FPS` and `Frametime (ms)`.
-- **`Standard`**: Shows `FPS`, `Frametime`, `GPU (Load, Clock, Temp)`, `CPU (Load, Clock, Temp)`, and `RAM`.
-- **`Advance`**: Enables all **31 sensors** (`FPS`, `AVG`, `1% Low`, `0.1% Low`, `Frametime`, all 8 `GPU` metrics including `VRAM Clock`, all 6 `CPU` metrics including `All-Core Load` & `All-Core Clock`, all 4 `Memory/RAM` metrics, `Storage I/O & NVMe Temp`, `Network Speed`, `Render API`, `GPU/CPU Model`, `Local Clock`, and `Battery & Power`).
-- **`Custom`**: Customize any combination of sensors and layout and save directly to `~/.config/dolphin-hud/config.ini`.
+> **Anti-Cheat Note:** Like MangoHud or ReShade, disable Dolphin HUD (`DOLPHIN_HUD=0`) in competitive multiplayer titles using kernel/process anti-cheat (EAC, BattlEye, VAC, Ricochet).
 
-### Smart Color Alerts (14 Metrics) & Thresholds
-When **Smart Color Alerts (Yellow/Red)** is enabled in the GUI, Dolphin HUD highlights critical performance and hardware states across 14 metrics:
-- **GPU & CPU Temperature**: **Yellow** at **`>= 72°C`**, **Red** at **`>= 82°C`**
-- **NVMe / SSD Temperature**: **Yellow** at **`>= 65°C`**, **Red** at **`>= 75°C`**
-- **GPU, CPU & Per-Core Load**: **Yellow** at **`>= 80%`**, **Red** at **`>= 95%`**
-- **GPU VRAM Usage**: **Yellow** at **`>= 80%`**, **Red** at **`>= 92%`**
-- **GPU Fan Speed**: **Yellow** at **`>= 75%`**, **Red** at **`>= 90%`**
-- **System & Game RAM**: **Yellow** at **`>= 80%`**, **Red** at **`>= 90%`**
-- **Swap / ZRAM**: **Yellow** at **`>= 50%`** (or `>= 2 GB`), **Red** at **`>= 80%`** (or `>= 4 GB`)
-- **Memory Pressure (PSI)**: **Yellow** at **`>= 5%`**, **Red** at **`>= 20%`**
-- **Disk I/O Throughput**: **Yellow** at **`>= 500 MB/s`**, **Red** at **`>= 1500 MB/s`**
-- **FPS, 1% Low, 0.1% Low & Frametime**: **Yellow** when FPS `< 45` (or Frametime `> 22.2 ms`), **Red** when FPS `< 30` (or Frametime `> 33.3 ms`)
-- **Battery (Discharging)**: **Yellow** at **`<= 25%`**, **Red** at **`<= 12%`**
+## Build from Source
 
----
+Requires **Clang 19+** (Clang 23 recommended), **CMake >= 3.25**, **Ninja**, **LLD**, Vulkan/OpenGL/X11/Wayland headers, and **Python 3.8+**.
 
-## 5. Supported Hardware & All 31 Sensors
-
-### Hardware Compatibility Matrix
-
-| Component | Supported Vendors & Drivers | Linux Data Sources & Fallback Hierarchy |
-| :--- | :--- | :--- |
-| **NVIDIA GPUs** | NVIDIA Proprietary / Open Kernel (`nvidia`) | `libnvidia-ml.so.1` (NVML runtime `dlopen`) with multi-GPU discrete (`dGPU`) prioritization via PCI ID & VRAM size |
-| **AMD GPUs & APUs** | AMD Radeon Discrete & APU (`amdgpu`) | `/sys/class/drm/card*/device` + `hwmon` + `gpu_metrics` + 5-tier VRAM bus-width & bandwidth estimator + `mem_info_gtt_*` + `pci.ids` |
-| **Intel GPUs** | Intel Arc Discrete & Iris/UHD (`xe`, `i915`) | Intel Level Zero Sysman (`libze_loader.so.1` runtime `dlopen`) with per-metric hybrid fallback to `/sys/class/drm/card*` + `hwmon` + `intel-rapl` |
-| **Intel CPUs** | Intel Core & Core Ultra | `/proc/cpuinfo`, `/proc/stat` (Total & All-Core), `cpufreq`, `coretemp`, `intel-rapl` (`0440` `render` group) + PL1 TDP dynamic estimation fallback |
-| **AMD CPUs** | AMD Ryzen / Threadripper / Custom APU | `/proc/cpuinfo`, `/proc/stat` (Total & All-Core), `cpufreq`, `k10temp`/`zenpower` (`Tdie` prioritized over `Tctl`), `amd_energy`/`zenergy`/`amd-rapl` + TDP dynamic estimation fallback |
-| **System Memory** | DDR3, DDR4, DDR5, LPDDR4, LPDDR5 | `/proc/meminfo`, `/proc/self/status`, `/proc/pressure/memory` (100% sudo-free) |
-| **Storage & Network** | NVMe, SATA SSD/HDD & Ethernet/Wi-Fi | `/proc/diskstats`, `/sys/class/hwmon` (`nvme`/`drivetemp`), `/proc/net/dev` (100% sudo-free) |
-| **Battery & Power** | Standard ACPI / Linux Power Supply (`BAT0`, `BAT1`) | `/sys/class/power_supply/BAT*/{capacity,power_now,status}` (auto-disabled on Desktop PCs) |
-
-### All 31 Available Sensors
-
-| # | Sensor Name | Group | What It Shows | Example |
-| :--- | :--- | :--- | :--- | :--- |
-| `01` | **FPS Counter** | `FPS` | Current smooth frames per second | `144` |
-| `02` | **FPS Average** | `FPS` | Average FPS over the last 3.5 seconds | `AVG: 138` |
-| `03` | **FPS 1% Low** | `FPS` | Time-weighted 1% slowest frames (stutter indicator) | `1%: 112` |
-| `04` | **FPS 0.1% Low** | `FPS` | Time-weighted 0.1% worst micro-stutter frames | `0.1%: 95` |
-| `05` | **Frame Time** | `FPS` | Time taken to render a frame in milliseconds | `6.9 ms` |
-| `06` | **GPU Load** | `GPU` | GPU core usage percentage | `98%` |
-| `07` | **GPU Core Clock** | `GPU` | Current GPU graphics core clock speed | `2430 MHz` |
-| `08` | **GPU VRAM Clock** | `GPU` | Current GPU video memory clock speed | `VCLK: 2200 MHz` |
-| `09` | **GPU VRAM** | `GPU` | Used video memory in GB (includes shared GTT on APUs & `VK_EXT_memory_budget`) | `6.4 GB` |
-| `10` | **GPU Bandwidth** | `GPU` | Active VRAM + PCIe memory bandwidth throughput | `165.4 GB/s` |
-| `11` | **GPU Temp** | `GPU` | GPU temperature in Celsius | `65 °C` |
-| `12` | **GPU Fan** | `GPU` | GPU cooling fan speed percentage | `FAN: 55%` |
-| `13` | **GPU Power** | `GPU` | GPU power draw in Watts | `185 W` |
-| `14` | **CPU Load** | `CPU` | Total CPU utilization across all threads | `42%` |
-| `15` | **CPU All-Core Load** | `CPU` | Per-thread CPU load breakdown across active cores | `C0:45% C1:38%` |
-| `16` | **CPU Clock** | `CPU` | Highest active core clock speed | `5050 MHz` |
-| `17` | **CPU All-Core Clock** | `CPU` | Per-core frequency breakdown in MHz | `C0:5050MHz` |
-| `18` | **CPU Power** | `CPU` | CPU package power draw in Watts (RAPL/hwmon or TDP estimation) | `58 W` |
-| `19` | **CPU Temp** | `CPU` | CPU package/die (`Tdie`) temperature in Celsius | `62 °C` |
-| `20` | **System RAM** | `RAM` | Used system memory in GB and percentage with warning alerts | `9.2 GB 60%` |
-| `21` | **Game RAM** | `RAM` | Physical resident memory (VmRSS) allocated by this game | `GAME: 4.8 GB` |
-| `22` | **Swap / ZRAM** | `RAM` | Active swap / ZRAM consumption in GB | `SWAP: 1.2 GB` |
-| `23` | **Memory Pressure** | `RAM` | Linux PSI metric (last 10s memory stall percentage) | `PSI: 2.1%` |
-| `24` | **Disk I/O Speed** | `SYS` | Physical storage Read / Write throughput | `DSK: 120.0R 45.0W MB/s` |
-| `25` | **Disk / NVMe Temp** | `SYS` | NVMe / SSD hardware temperature in Celsius | `NVME: 46 °C` |
-| `26` | **Network Speed** | `SYS` | Active network interface Download / Upload speed | `NET: 12.4D 1.2U MB/s` |
-| `27` | **Render API** | `SYS` | Active graphics engine (`VULKAN`, `DX12`, `DX11`, `DX9`, `OPENGL`) | `VULKAN` |
-| `28` | **GPU Model** | `SYS` | Detected discrete / integrated GPU hardware name | `GTX 1660 SUPER` |
-| `29` | **CPU Model** | `SYS` | Detected CPU processor model name | `Ryzen 7 7800X3D` |
-| `30` | **Local Clock** | `SYS` | Current local system time (`HH:MM`) | `21:45` |
-| `31` | **Battery & Power** | `SYS` | Battery percentage, power draw (W), and charging state (auto-disabled on Desktop PCs) | `BAT: 82% (16.5W+)` |
-
----
-
-## 6. Tech Stack & System Architecture
-
-| Layer | Technology | Highlights |
-| :--- | :--- | :--- |
-| **Language & Build** | **C++26**, **Clang/LLVM 23 + LLD**, **ThinLTO (`-O3`)** | ISO C++26 zero-heap inline storage (`std::inplace_vector`), Pack Indexing, SIMD frametime analytics, ThinLTO, `-fno-plt`, stack canaries, ASan/UBSan diagnostics & static libstdc++. |
-| **Graphics Hooks** | **Vulkan Layer (`1.3`)** + **GLX/EGL Hook** | Hooks `vkQueuePresentKHR`, `glXSwapBuffers`, and `eglSwapBuffers`. |
-| **UI Framework** | **Dear ImGui (`v1.91.6`)** | Custom vertex-shaded outline/drop-shadow text & 2-Column Balanced dashboard. |
-| **Input Capture** | **In-Process Wayland & X11 Hooks + `evdev`** | Zero-sudo in-process Wayland `wl_keyboard`/`wl_pointer` hooking & non-blocking `evdev` with `EVIOCGRAB`. |
-| **Telemetry Engine** | **Async 500ms Worker Thread** | Zero heap allocations per frame; lock-free atomic snapshot reads. |
-
-```mermaid
-flowchart TD
-    Env["Launch Option: DOLPHIN_HUD=1"] --> Init["Config Manager (~/.config/dolphin-hud/config.ini)"]
-    subgraph GameProcess["Game Process (Vulkan / Proton / DXVK / vkd3d / OpenGL)"]
-        VK["Vulkan Loader (VkLayer_DOLPHIN_HUD_overlay)"] --> HUD["2-Column Balanced HUD & In-Game GUI"]
-        GL["OpenGL Wrapper (glXSwapBuffers / eglSwapBuffers)"] --> HUD
-        Input["In-Process Wayland + X11 + evdev Input Manager"] --> HUD
-        HUD <--> Init
-        subgraph Worker["Background Telemetry Thread (Every 500ms)"]
-            NV["NVIDIA: libnvidia-ml.so.1 (D3cold Safe)"]
-            DRM["AMD & Intel: Level Zero + /sys/class/drm + hwmon + pci.ids"]
-            CPU["CPU, RAM, Storage & Net: /proc + cpufreq + RAPL + hwmon"]
-        end
-        Worker -->|Lock-Free Snapshot| HUD
-    end
-```
-
-### Empirical Performance & Resource Footprint Benchmark
-
-To prevent speculation, Dolphin HUD's real-world overhead was empirically measured in full isolation on bare-metal hardware (**Intel Core i3-12100F @ 4.10 GHz, NVIDIA GeForce GTX 1660 SUPER, Linux 6.x Wayland**) across **10,000 consecutive frames** and **500 hardware telemetry cycles** using glibc `mallinfo2()` and `std::chrono::high_resolution_clock`:
-
-| Metric / Scenario | Measured Overhead | Performance & Resource Impact |
-| :--- | :---: | :--- |
-| **HUD Render (Minimal: 2 Sensors)** | **1.97 μs** (0.002 ms) / frame | **0.01%** of 1 CPU core @ 60 FPS (0.03% @ 144 FPS) |
-| **HUD Render (Standard: 9 Sensors)** | **4.43 μs** (0.004 ms) / frame | **0.03%** of 1 CPU core @ 60 FPS (0.06% @ 144 FPS) |
-| **HUD Render (Advance: 31 Sensors)** | **7.67 μs** (0.008 ms) / frame | **0.05%** of 1 CPU core @ 60 FPS (0.11% @ 144 FPS) |
-| **In-Game GUI Menu (3-Column)** | **64.71 μs** (0.065 ms) / frame | **0.39%** of 1 CPU core @ 60 FPS (0.93% @ 144 FPS) |
-| **Background Telemetry Thread** | **226.77 μs** (0.22 ms) / poll | **0.045%** of 1 CPU core (polls NVML, RAPL, procfs every 500ms) |
-| **Core C++ Structures Memory** | **8.66 KB** (8,864 bytes) | Total footprint of `TelemetryCollector`, `HudConfig`, & core state |
-| **Runtime Heap Allocation** | **~372 KB** (0.36 MB) | Dear ImGui state, glyph metadata, and string formatting buffers |
-| **Font Texture Atlas (Bitmap)** | **4.00 MB** (1024x1024 RGBA32) | High-resolution embedded OpenSans-Bold & VeraMono-Bold glyphs |
-| **Per-Frame Draw Geometry** | **11.34 KB** total | 9.69 KB vertex buffer + 1.65 KB index buffer |
-| **Per-Frame Heap Stability** | **0 bytes / frame** | **Zero-heap allocation** verified across 10,000 rendered frames |
-
-> [!NOTE]
-> **Resource Consumption Summary**
-> - **CPU Utilization Range:** **0.01% – 0.05% of 1 CPU core** during gameplay at 60 FPS (**0.03% – 0.11% @ 144 FPS**); background hardware telemetry adds **~0.045% of 1 core**. Total impact on a modern multi-core processor is **< 0.01% of total CPU capacity**.
-> - **Memory (RAM) Footprint Range:** **~4.5 MB** internal data & font atlas footprint (**~17 MB** total isolated process VmRSS), with **0 bytes/frame** heap allocation during active gameplay.
-> - **Hardware Testbed Disclosure:** Live bare-metal hardware benchmarks above were measured on our reference Linux testbed (**Intel Core i3-12100F @ 4.10 GHz, NVIDIA GeForce GTX 1660 SUPER, Linux 6.x Wayland**). AMD Radeon (`amdgpu`/`hwmon`) and Intel Arc (`i915`/`xe`/Level Zero) telemetry implementations are validated using the automated modular doctest test suite (`./build/dolphin_hud_test`). Benchmark contributions across AMD and Intel Arc hardware are welcome via issues or pull requests.
-
----
-
-## 7. Developer Guide (Building from Source, Sanitizers & Testing)
-
-If you are a developer or want to compile **Dolphin HUD** from source instead of using the prebuilt binary:
-
-### 1. Build & Toolchain Requirements
-
-To build Dolphin HUD from source, ensure your environment meets these specifications:
-
-| Requirement | Minimum Version / Specification | Purpose |
-| :--- | :--- | :--- |
-| **C++ Compiler** | **Clang 19+** (Clang 23 recommended) | Pure ISO C++26 (`-std=c++26`) native implementation |
-| **Build System** | **CMake >= 3.25** & **Ninja** | Fast multi-threaded build orchestration |
-| **Linker** | **LLD (`lld`)** | Fast linking with ThinLTO (`-flto=thin`) optimization |
-| **Graphics APIs** | **Vulkan Headers & Loader (>= 1.3)** & **libglvnd (OpenGL / EGL)** | Swapchain presentation hooking |
-| **Windowing & Input** | **libX11**, **Wayland client headers**, **Linux evdev** (`linux-api-headers`) | In-game input grabbing & cursor management |
-| **Hardware Database** | **hwdata** or **pci.ids** | Discrete & integrated GPU model name identification |
-| **Asset Generator** | **Python 3.8+** | Generates embedded font C++ headers from TTF assets |
-
-> [!NOTE]
-> **ISO C++26 Architecture**
-> - **Native Standard Library Support:** Uses pure native ISO C++26 `<inplace_vector>` (`std::inplace_vector`) and language Pack Indexing (`Types...[N]` and `args...[N]`), requiring Clang 19+ (Clang 23 recommended).
-> - **Zero Polyfills & Shims:** Zero polyfills or legacy standard fallbacks. Enforced via CMake `FATAL_ERROR` gates to ensure modern language standards and strict compile-time verification.
-> - **Why C++26?** Guarantees zero heap allocation churn in the per-frame render loop via fixed inline vector storage and compile-time metric layout serialization.
-
-### 2. Clone, Compile & Run Multi-Device Verification Suite
-```bash
+```sh
 git clone https://github.com/budicuy/dolphin-hud.git
 cd dolphin-hud
 
-# 1. High-Performance Build with Clang 23 + LLD + ThinLTO (-O3 Extreme)
-./scripts/build_clang.sh
-
-# 2. Run the automated doctest verification suite across simulated device profiles, ABI verification, and memory safety:
-./build/dolphin_hud_test
-
-# 3. (Optional) Install local build directly to ~/.local (offline / no download):
-./scripts/install.sh
-
-# 4. (Optional) Run AddressSanitizer + LeakSanitizer + UBSan diagnostic bug detection:
-./scripts/run_sanitizers.sh
-
-# 5. (Optional) Run automated Clang-Tidy static code analysis:
-ninja -C build clang-tidy
+./scripts/build_clang.sh      # Build with Clang + LLD + ThinLTO (-O3)
+./build/dolphin_hud_test      # Run unit & ABI test suite
+./scripts/install.sh          # Install local build to ~/.local
+./scripts/package_release.sh  # Build portable tarball in dist/
 ```
 
-### Project Structure
-```text
-dolphin-hud/
-├── .github/workflows/ci.yml             # Automated CI build, 5-device test, multi-distro matrix & GitHub Release
-├── .clang-tidy                          # Automated static code analysis rules for C++ memory safety
-├── CMakeLists.txt                       # C++26 build config with ThinLTO, LLD, ASan/UBSan & static libstdc++
-├── install.sh                           # 1-command curl installer
-├── manifest/
-│   ├── libdolphin_hud.version                # Export symbol map (hides internal symbols from game process)
-│   └── VkLayer_DOLPHIN_HUD_overlay.json.in   # Vulkan Implicit Layer manifest template
-├── README.md / README.id.md             # English & Indonesian documentation
-├── scripts/
-│   ├── build_clang.sh                   # Clang 23 + LLD + ThinLTO build script
-│   ├── dolphin-hud.in                        # Management CLI & OpenGL LD_PRELOAD wrapper script
-│   ├── gen_embedded_fonts.py            # Converts TTF fonts into C++ byte arrays
-│   ├── install.sh / uninstall.sh        # Local developer build installer & uninstaller
-│   ├── package_release.sh               # Standalone release packager for portable distribution
-│   ├── run_sanitizers.sh                # AddressSanitizer, LeakSanitizer & UBSan test runner
-│   ├── test_e2e_install.sh              # Sandbox end-to-end install & uninstall lifecycle verification
-│   └── test_vulkan_headless.sh          # Headless Mesa Lavapipe Vulkan rendering & swapchain verification
-├── src/
-│   ├── core/                            # Config manager, INI parser, native C++26 pack_indexing
-│   ├── input/                           # In-process Wayland + X11 hooks & Linux evdev mouse lock
-│   ├── layer/                           # Vulkan Implicit Layer, OpenGL GLX/EGL hooks & glibc_compat.cpp
-│   ├── telemetry/                       # Multi-vendor GPU/CPU/Storage/Net telemetry & frametime analytics
-│   └── ui/                              # Dear ImGui 2-column GUI menu, two-tone HUD & embedded fonts
-└── tests/
-    ├── test_main.cpp                    # Doctest entrypoint, CLI filter & probe flag dispatcher
-    ├── test_common.hpp                  # RAII ScopedTempDir, binary locators & doctest shims
-    ├── suites/                          # Modular test suites (core, telemetry, layer ABI, input)
-    └── tools/                           # Sensor probe hardware diagnostics CLI tool
-```
+## Credits & License
 
----
+Built with [Dear ImGui](https://github.com/ocornut/imgui), Khronos Vulkan/OpenGL headers, and embedded open-source fonts (Open Sans, JetBrains Mono, Fira Code, Poppins, Quicksand).
 
-## 8. Troubleshooting & FAQ
-
-1. **Input handling, mouse cursor isolation, and shortcut keys:**
-   - **Preventing mouse click-through and camera spinning (Steam Proton & Native)**: For Steam Proton games, launch with `~/.local/bin/dolphin-hud %command%`. Dolphin HUD isolates the cursor in-process via non-blocking `EVIOCGRAB` so clicks inside the GUI menu never bleed into the game, camera rotation stays locked, and no double cursor appears.
-   - **Closing the GUI menu**: Pressing `ESC` (or your Toggle Menu hotkey, `Insert` / `F12`) dismisses the GUI menu and immediately returns mouse control to the game.
-2. **The `sudo` mechanism and CPU wattage telemetry:**
-   - **100% Sudo-Free by Default**: Dolphin HUD installs and executes entirely in user space (`~/.local/`). All metrics (FPS, frametimes, NVIDIA/AMD/Intel GPU sensors, RAM, Swap, PSI, Disk I/O, NVMe, Network, and input shortcuts) function out of the box without root access or custom groups.
-   - **CPU Wattage Without Sudo**: If kernel RAPL counters are root-only (`0400`), Dolphin HUD automatically uses Layer 2 (real-time dynamic estimation using PL1 power ceiling `constraint_0_max_power_uw` and CPU boost frequency)—wattage remains accurate and never gets stuck at `0 W`.
-   - **When is Sudo Used?**: Root access is strictly optional. Running `~/.local/bin/dolphin-hud --setup` asks for `sudo` only if you explicitly choose to configure the udev rule (`GROUP="render", MODE="0440"`) to read direct RAPL hardware energy counters while mitigating Platypus (`CVE-2020-8694`).
-3. **Resetting settings to default:**
-   - In the in-game GUI (`Insert` / `F12`), select **File -> Reset to Standard Default** in the menu bar, or delete `~/.config/dolphin-hud/config.ini`.
-4. **Anti-cheat compatibility in online games:**
-   - Review the [Anti-Cheat Compatibility Advisory](#anti-cheat-compatibility-advisory). For competitive multiplayer titles using EAC, BattlEye, VAC, or Ricochet, disable the overlay by setting `DOLPHIN_HUD=0 %command%` or removing `DOLPHIN_HUD` from launch options.
-5. **32-bit game compatibility:**
-   - Dolphin HUD targets 64-bit (`x86_64`) games. When launching 32-bit games, the loader bypasses the 64-bit layer, and the overlay will not display.
-
----
-
-## 9. Contributing, Credits & License
-
-### Contributing
-Pull requests, issue reports, and hardware test feedback are always welcome! Before opening a PR, please run `./build/dolphin_hud_test` to ensure all modular doctest suites and memory safety tests pass.
-
-### Credits & Acknowledgments
-- **[Dear ImGui](https://github.com/ocornut/imgui)** by Omar Cornut — Immediate Mode GUI library powering the overlay and live configurator.
-- **Khronos Group** — Vulkan & OpenGL headers and implicit layer architecture.
-- **Linux Kernel Community** — `drm`, `amdgpu`, `i915`/`xe`, `hwmon`, and `powercap` driver maintainers.
-- **Open Sans & Bitstream Vera** — Open-source TrueType fonts embedded for crisp in-game typography.
-
-### License
-Distributed under the **[MIT License](LICENSE)**.
+Released under the [MIT License](LICENSE).
