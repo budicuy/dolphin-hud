@@ -1,8 +1,8 @@
-# FPSHUD
+# Dolphin HUD
 
 **Lightweight In-Game Performance Overlay & Live GUI Configurator for Linux Gaming (Vulkan & OpenGL)**
 
-[![CI Build & Release](https://github.com/budicuy/FPS_HUD_FOR_LINUX/actions/workflows/ci.yml/badge.svg)](https://github.com/budicuy/FPS_HUD_FOR_LINUX/actions/workflows/ci.yml)
+[![CI Build & Release](https://github.com/budicuy/dolphin-hud/actions/workflows/ci.yml/badge.svg)](https://github.com/budicuy/dolphin-hud/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Language: C++26](https://img.shields.io/badge/C%2B%2B-26-00599C.svg?logo=c%2B%2B)](CMakeLists.txt)
 [![Graphics API: Vulkan & OpenGL](https://img.shields.io/badge/Graphics-Vulkan%20%7C%20OpenGL-orange.svg)](src/)
@@ -14,15 +14,15 @@
 
 ## Quick Install (Prebuilt Binary)
 
-Install **FPSHUD** in seconds on any Linux distribution (Arch, Ubuntu, Debian, Fedora, Linux Mint, Pop!_OS, Nobara, Bazzite, or SteamOS) without installing compilers or build tools:
+Install **Dolphin HUD** in seconds on any Linux distribution (Arch, Ubuntu, Debian, Fedora, Linux Mint, Pop!_OS, Nobara, Bazzite, or SteamOS) without installing compilers or build tools:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/budicuy/FPS_HUD_FOR_LINUX/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/budicuy/dolphin-hud/main/install.sh | bash
 ```
 
 To uninstall at any time:
 ```bash
-~/.local/bin/fpshud --uninstall
+~/.local/bin/dolphin-hud --uninstall
 ```
 
 ---
@@ -31,18 +31,18 @@ To uninstall at any time:
 
 <p align="center">
   <b>In-Game Performance Overlay</b><br>
-  <img src="preview/preview.png" alt="FPSHUD Overlay Preview" width="100%" />
+  <img src="preview/preview.png" alt="Dolphin HUD Overlay Preview" width="100%" />
 </p>
 
 <p align="center">
   <b>Interactive In-Game GUI Configuration Menu</b><br>
-  <img src="preview/menu-ui.png" alt="FPSHUD In-Game GUI Menu" width="100%" />
+  <img src="preview/menu-ui.png" alt="Dolphin HUD In-Game GUI Menu" width="100%" />
 </p>
 
 ### Gameplay Demo
 
 <p align="center">
-  <img src="preview/preview.gif" alt="FPSHUD Gameplay Demo" width="100%" />
+  <img src="preview/preview.gif" alt="Dolphin HUD Gameplay Demo" width="100%" />
 </p>
 
 ---
@@ -52,10 +52,10 @@ To uninstall at any time:
 ### Purpose
 When playing games on Linux through Steam Proton, Lutris, Heroic, or native ports, you may want to check frame rates, monitor 1% low pacing, and track GPU and CPU temperatures, clocks, wattage, and memory.
 
-Traditional Linux overlays require closing the game and editing text configuration files. FPSHUD provides an interactive in-game configuration menu. Launch the game with `FPS_HUD=1`, press `Insert` or `F12` during gameplay, and toggle metrics or adjust layout directly on screen.
+Traditional Linux overlays require closing the game and editing text configuration files. Dolphin HUD provides an interactive in-game configuration menu. Launch the game with `DOLPHIN_HUD=1`, press `Insert` or `F12` during gameplay, and toggle metrics or adjust layout directly on screen.
 
 ### Architecture
-FPSHUD is written in ISO C++26 using fixed inline storage (`std::inplace_vector`), pack indexing, and SIMD frametime analytics to eliminate heap allocations during gameplay. It uses Dear ImGui for the overlay and configuration menu, hooking into Vulkan (implicit layer) and OpenGL (`LD_PRELOAD`). Fonts are embedded directly in the binary so text renders crisply across native installs and container runtimes like Proton and Steam Linux Runtime.
+Dolphin HUD is written in ISO C++26 using fixed inline storage (`std::inplace_vector`), pack indexing, and SIMD frametime analytics to eliminate heap allocations during gameplay. It uses Dear ImGui for the overlay and configuration menu, hooking into Vulkan (implicit layer) and OpenGL (`LD_PRELOAD`). Fonts are embedded directly in the binary so text renders crisply across native installs and container runtimes like Proton and Steam Linux Runtime.
 
 ### Core Features
 - **3-Column Split View In-Game Dashboard (`Insert` / `F12`)**: A clean, widescreen control panel divided into 3 modular sections (Left: HUD Style, Colors, GUI Render Scale `50%–200%` & 1-or-2-Key Shortcuts | Center: 31 Live Hardware Sensors & Presets | Right: Screen Recorder, Instant Replay, Lossless Screenshot & Benchmark Hub).
@@ -68,8 +68,8 @@ FPSHUD is written in ISO C++26 using fixed inline storage (`std::inplace_vector`
 
 ### Workflow
 1. **Install once** via the one-line `curl` script or manual tarball extraction.
-2. **Enable per game** by adding `FPS_HUD=1 %command%` to Steam Launch Options or prepending `FPS_HUD=1` in the terminal.
-3. **Low presentation overhead**: FPSHUD submits the overlay draw calls before presentation in under 8 microseconds per frame. Telemetry runs on an asynchronous worker thread polling sensors every 0.5 seconds, avoiding contention with the game render thread.
+2. **Enable per game** by adding `DOLPHIN_HUD=1 %command%` to Steam Launch Options or prepending `DOLPHIN_HUD=1` in the terminal.
+3. **Low presentation overhead**: Dolphin HUD submits the overlay draw calls before presentation in under 8 microseconds per frame. Telemetry runs on an asynchronous worker thread polling sensors every 0.5 seconds, avoiding contention with the game render thread.
 
 ---
 
@@ -91,19 +91,19 @@ FPSHUD is written in ISO C++26 using fixed inline storage (`std::inplace_vector`
 
 ## 1. Key Features
 
-- **Simple Activation (`FPS_HUD=1` / `FPS_HUD=0`)**:
-  - `FPS_HUD=1`: Turns on the HUD overlay, Screen Recorder, Instant Replay, Screenshot Hub, and the In-Game GUI Configurator.
-  - `FPS_HUD=0` (or unset / deleted from launch options): Completely disabled with zero background impact.
-- **3-Column Split View In-Game GUI (`FPSHUD Configuration Tool`)**:
+- **Simple Activation (`DOLPHIN_HUD=1` / `DOLPHIN_HUD=0`)**:
+  - `DOLPHIN_HUD=1`: Turns on the HUD overlay, Screen Recorder, Instant Replay, Screenshot Hub, and the In-Game GUI Configurator.
+  - `DOLPHIN_HUD=0` (or unset / deleted from launch options): Completely disabled with zero background impact.
+- **3-Column Split View In-Game GUI (`Dolphin HUD Configuration Tool`)**:
   - Press **`Insert`** or **`F12`** in-game to open a clean 3-column widescreen dashboard (Left: Position, Interactive Draggable Monitor Preview + Manual X/Y Position & Reset Layout, Layout, Font, Colors, Live GUI Scale `50%–200%`, 1-or-2-Key Shortcuts | Center: 31 Live Hardware Sensors & Quick Filters | Right: Screen Recorder, Instant Replay, Screenshot & Benchmark Hub).
   - Automatically captures your mouse cursor while the menu is open and returns control to the game the moment you close it.
-  - Automatically saves all your changes to `~/.config/fpshud/config.ini`.
+  - Automatically saves all your changes to `~/.config/dolphin-hud/config.ini`.
 - **Hardware-Accelerated Screen Recording (`F7`), Instant Replay (`F8`) & Lossless Screenshot (`F10`)**:
-  - Dedicated background recording daemon (`fpshud_recorder`) with decoupled triple-buffered POSIX Shared Memory IPC isolated inside a private `0700` user runtime directory (`$XDG_RUNTIME_DIR/fpshud`).
+  - Dedicated background recording daemon (`dolphin_hud_recorder`) with decoupled triple-buffered POSIX Shared Memory IPC isolated inside a private `0700` user runtime directory (`$XDG_RUNTIME_DIR/dolphin-hud`).
   - Supports hardware-accelerated **HEVC (H.265 / `hvc1`)** and **H.264** via NVIDIA NVENC and VAAPI in **`.mp4 (FastStart)`**, **`.mkv (Matroska)`**, or **`.webm (WebM)`** containers, with **Adaptive CQP (CQ 16–30)** + **VBV Max Bitrate Ceiling (`4–80 Mbps`)** or **Fixed VBR**, plus **Experimental Pure `1:1` Adaptive VFR**.
   - **Zero-Disk-Wear Instant Replay (`F8`)**: Optional In-RAM encoded packet ring buffer (`15s`, `30s`, `60s`, or `120s`, `0 MB` RAM when disabled) that flushes the last N seconds to disk on demand.
   - **Lossless PNG Screenshot (`F10`)**: Dependency-free background PNG encoder with **Clean Game (Without HUD)** or **With HUD** capture modes, supporting both 8-bit (`RGBA`/`BGRA`) and 10-bit HDR (`A2B10G10R10`/`A2R10G10B10`) swapchains.
-  - Multi-source audio recording (Game Audio, Microphone Only, Game + Microphone mixed in stereo, or Mute) via PulseAudio/PipeWire saved directly to `$XDG_VIDEOS_DIR/FPSHUD` (`~/Videos/FPSHUD` or `~/Video/FPSHUD`).
+  - Multi-source audio recording (Game Audio, Microphone Only, Game + Microphone mixed in stereo, or Mute) via PulseAudio/PipeWire saved directly to `$XDG_VIDEOS_DIR/Dolphin HUD` (`~/Videos/DolphinHUD` or `~/Video/Dolphin HUD`).
 - **In-Game Video Player & Recorded Clips Gallery**:
   - Review saved clips directly in Column 3 of the configuration menu (`Insert` / `F12`) without leaving your game.
   - **Multi-Threaded 60/120 FPS Decoding**: Video decoding uses multi-core decoding threads with clock resync and adaptive frame dropping under high system load, keeping audio and video tightly synchronized on 60 FPS and 120 FPS clips without stutter.
@@ -121,7 +121,7 @@ FPSHUD is written in ISO C++26 using fixed inline storage (`std::inplace_vector`
   - **3-Tier CPU Package Power Architecture (100% Sudo-Free Capable)**:
     1. *Tier 1 (Hardware Power Counters)*: Reads unprivileged `hwmon` (`k10temp`, `zenpower`, `amd_energy`, `zenergy`) or RAPL (`/sys/class/powercap/*rapl*/energy_uj`).
     2. *Tier 2 (Dynamic TDP & Frequency-Scaled Estimation)*: If RAPL is root-locked (`0400`) and sudo setup is skipped, automatically calculates real-time CPU wattage from `constraint_0_max_power_uw` (world-readable PL1 TDP) or CPU model TDP scaled by CPU load and boost frequency—**never stuck at `0 W`**.
-    3. *Tier 3 (Optional Scoped `0440` `render` Group udev Rule)*: Optional `fpshud --setup` grants hardware RAPL read access scoped strictly to `GROUP="render", MODE="0440"` (safer than world-readable `0444`).
+    3. *Tier 3 (Optional Scoped `0440` `render` Group udev Rule)*: Optional `dolphin-hud --setup` grants hardware RAPL read access scoped strictly to `GROUP="render", MODE="0440"` (safer than world-readable `0444`).
   - **Per-Core CPU Load & Clock (`All-Core`)**: Real-time per-thread CPU utilization (%) and per-core frequency (MHz) up to 64 threads with zero-heap inline storage.
   - **Storage I/O, NVMe Temperature & Network Throughput (100% Sudo-Free)**: Real-time physical disk Read/Write speed (`/proc/diskstats`), NVMe/SATA temperature (`nvme` / `drivetemp` `hwmon`), and active network interface Download/Upload throughput (`/proc/net/dev` with automatic `KB/s` <-> `MB/s` scaling).
   - **Render API Translation Detection (`VULKAN`, `DX12`, `DX11`, `DX9`, `OPENGL`)**: Inspects `/proc/self/maps` to automatically identify whether a Vulkan game is running through `vkd3d-proton` (`DX12`), `dxvk` (`DX11` / `DX9`), native `VULKAN`, or `OPENGL`.
@@ -130,17 +130,17 @@ FPSHUD is written in ISO C++26 using fixed inline storage (`std::inplace_vector`
 - **High-Contrast Readability & 14-Metric Smart Color Alerts**:
   - Category color badges (`FPS` Gold, `GPU` Green, `CPU` Cyan, `RAM` Purple, `SYS` Silver), optional dimmed unit/sub-labels (`Dim Unit & Sub-Labels`), middle-dot (`·`) separators, and **Smart Color Alerts (Yellow/Red)** across 14 metrics (including GPU/CPU Temp **Yellow at `>= 72°C`**, **Red at `>= 82°C`**, GPU/CPU Load, FPS/1% Low, Frametime, VRAM, Fan, RAM, Swap, PSI, Disk Temp/I/O, and Battery).
 - **Mini Frametime Graph & CSV Benchmark Logging (`F9`)**:
-  - Optional live frametime waveform graph right on the HUD, plus 1-key CSV benchmarking (`~/Documents/fpshud_benchmark.csv`) that logs Avg FPS, 1% Low, 0.1% Low, Min/Max FPS, and peak GPU/CPU temperatures and wattage.
+  - Optional live frametime waveform graph right on the HUD, plus 1-key CSV benchmarking (`~/Documents/dolphin_hud_benchmark.csv`) that logs Avg FPS, 1% Low, 0.1% Low, Min/Max FPS, and peak GPU/CPU temperatures and wattage.
 - **Optimized LLVM/Clang Toolchain & Memory Hardening**:
   - Compiled with modern Clang, LLD linker, ThinLTO (`-flto=thin`), and `-O3` producing a compact **1.3 MB** library with memory safety verified by AddressSanitizer and UndefinedBehaviorSanitizer.
 
 ### Comparison with MangoHud
 
-| Aspect | **MangoHud** | **FPSHUD** |
+| Aspect | **MangoHud** | **Dolphin HUD** |
 | :--- | :--- | :--- |
 | **Primary Philosophy** | Standard industry overlay with exhaustive textual config file options. | Modern all-in-one in-game experience with live visual configuration. |
 | **Configuration Workflow** | Requires closing the game and editing text configuration files (`~/.config/MangoHud/MangoHud.conf`) or using external tools like GOverlay. | **In-game 3-Column GUI (`Insert` / `F12`)**: adjust position, layout, 31 sensors, fonts, colors, GUI scale, and 1-or-2-key hotkeys live on screen without leaving the game. |
-| **Screen Recording & Replay** | Requires separate capture software (OBS Studio, GPU Screen Recorder, ReplaySorcery). | **Built-in companion recording daemon (`fpshud_recorder`)** with 1-click recording (`F7`), Instant Replay (`F8`), Lossless Screenshot (`F10`), HEVC/H.264 CQP, and audio mixing. |
+| **Screen Recording & Replay** | Requires separate capture software (OBS Studio, GPU Screen Recorder, ReplaySorcery). | **Built-in companion recording daemon (`dolphin_hud_recorder`)** with 1-click recording (`F7`), Instant Replay (`F8`), Lossless Screenshot (`F10`), HEVC/H.264 CQP, and audio mixing. |
 | **Maturity & Ecosystem** | Extremely mature, widely adopted across Linux distros, default overlay in SteamOS GameScope. | Modern lightweight alternative designed for gamers wanting immediate visual customization and integrated clipping. |
 
 ---
@@ -150,48 +150,48 @@ FPSHUD is written in ISO C++26 using fixed inline storage (`std::inplace_vector`
 ### 1-Command Installation (Recommended for Fast Setup)
 The installer downloads the prebuilt portable binary package directly from GitHub Releases and cryptographically verifies its SHA256 checksum before extracting (zero compilation or toolchains required):
 ```bash
-curl -fsSL https://raw.githubusercontent.com/budicuy/FPS_HUD_FOR_LINUX/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/budicuy/dolphin-hud/main/install.sh | bash
 ```
 
 ### Option B: Manual Installation with SHA256 Checksum Verification
 If you prefer not to pipe scripts to `bash`, you can inspect and install the release archive manually with cryptographic integrity verification:
 ```bash
 # 1. Download release archive and SHA256 checksum from GitHub Releases:
-curl -LO https://github.com/budicuy/FPS_HUD_FOR_LINUX/releases/latest/download/fpshud-linux-x86_64.tar.gz
-curl -LO https://github.com/budicuy/FPS_HUD_FOR_LINUX/releases/latest/download/fpshud-linux-x86_64.tar.gz.sha256
+curl -LO https://github.com/budicuy/dolphin-hud/releases/latest/download/dolphin-hud-linux-x86_64.tar.gz
+curl -LO https://github.com/budicuy/dolphin-hud/releases/latest/download/dolphin-hud-linux-x86_64.tar.gz.sha256
 
 # 2. Verify archive integrity:
-sha256sum -c fpshud-linux-x86_64.tar.gz.sha256
+sha256sum -c dolphin-hud-linux-x86_64.tar.gz.sha256
 
 # 3. Extract libraries and binaries into your user folder (~/.local):
-mkdir -p ~/.local/lib/fpshud ~/.local/bin ~/.local/share/vulkan/implicit_layer.d
-tar -xzf fpshud-linux-x86_64.tar.gz -C ~/.local/lib/fpshud/
-cp -f ~/.local/lib/fpshud/fpshud ~/.local/bin/fpshud
-cp -f ~/.local/lib/fpshud/fpshud_recorder ~/.local/bin/fpshud_recorder 2>/dev/null || true
-cp -f ~/.local/lib/fpshud/fpshud_recorder_bin ~/.local/bin/fpshud_recorder_bin 2>/dev/null || true
-chmod 755 ~/.local/bin/fpshud* ~/.local/lib/fpshud/libfpshud.so
+mkdir -p ~/.local/lib/dolphin-hud ~/.local/bin ~/.local/share/vulkan/implicit_layer.d
+tar -xzf dolphin-hud-linux-x86_64.tar.gz -C ~/.local/lib/dolphin-hud/
+cp -f ~/.local/lib/dolphin-hud/dolphin-hud ~/.local/bin/dolphin-hud
+cp -f ~/.local/lib/dolphin-hud/dolphin_hud_recorder ~/.local/bin/dolphin_hud_recorder 2>/dev/null || true
+cp -f ~/.local/lib/dolphin-hud/dolphin_hud_recorder_bin ~/.local/bin/dolphin_hud_recorder_bin 2>/dev/null || true
+chmod 755 ~/.local/bin/dolphin-hud* ~/.local/lib/dolphin-hud/libdolphin_hud.so
 
 # 4. Generate Vulkan implicit layer manifest:
-cat > ~/.local/share/vulkan/implicit_layer.d/VkLayer_FPSHUD_overlay.json << EOF
+cat > ~/.local/share/vulkan/implicit_layer.d/VkLayer_DOLPHIN_HUD_overlay.json << EOF
 {
     "file_format_version": "1.2.1",
     "layer": {
-        "name": "VK_LAYER_FPSHUD_overlay",
+        "name": "VK_LAYER_DOLPHIN_HUD_overlay",
         "type": "GLOBAL",
-        "library_path": "$HOME/.local/lib/fpshud/libfpshud.so",
+        "library_path": "$HOME/.local/lib/dolphin-hud/libdolphin_hud.so",
         "api_version": "1.3.0",
         "implementation_version": "1",
-        "description": "FPSHUD Minimalist Performance Overlay Layer",
+        "description": "Dolphin HUD Minimalist Performance Overlay Layer",
         "functions": {
             "vkNegotiateLoaderLayerInterfaceVersion": "vkNegotiateLoaderLayerInterfaceVersion",
             "vkGetInstanceProcAddr": "vkGetInstanceProcAddr",
             "vkGetDeviceProcAddr": "vkGetDeviceProcAddr"
         },
         "enable_environment": {
-            "FPS_HUD": "1"
+            "DOLPHIN_HUD": "1"
         },
         "disable_environment": {
-            "DISABLE_FPS_HUD": "1"
+            "DISABLE_DOLPHIN_HUD": "1"
         }
     }
 }
@@ -201,41 +201,41 @@ EOF
 ### Hardware Permissions, Sudo Transparency & Security Model
 > [!NOTE]
 > **Zero-Sudo Architecture**
-> FPSHUD operates without root privileges across all features, including CPU power metrics:
+> Dolphin HUD operates without root privileges across all features, including CPU power metrics:
 > - **In-Game Hotkeys & GUI Navigation**: Handled directly in-process via hooked Wayland display event queues (`wl_keyboard` / `wl_pointer`) and X11 events without requiring the `input` group or `/dev/input/event*` root access.
 > - **RAM Metrics**: Dynamic capacity, resident game memory (`VmRSS`), Swap/ZRAM, and memory stall pressure (PSI) are parsed cleanly from world-readable `/proc/meminfo`, `/proc/self/status`, and `/proc/pressure/memory`.
 > - **Graphics Telemetry**: FPS, frametimes, and GPU sensors (NVIDIA NVML, AMD sysfs, Intel Level Zero + DRM hybrid) operate without root privileges.
 > - **3-Tier CPU Wattage (Never Stuck at `0 W` Without Sudo)**:
 >   1. **Tier 1 (Hardware Sensor)**: Reads unprivileged `hwmon` power sensors (`amd_energy`, `zenergy`, `zenpower`, `k10temp`) or RAPL `/sys/class/powercap/*rapl*/energy_uj` when readable.
->   2. **Tier 2 (Sudo-Free Dynamic TDP Estimation)**: When kernel RAPL is locked to root (`0400`), FPSHUD automatically reads the world-readable package power limit (`constraint_0_max_power_uw` PL1 on Intel/AMD) or CPU model TDP baseline and scales it dynamically by real-time CPU load and boost frequency ratio.
->   3. **Tier 3 (Optional Scoped `0440` udev Rule)**: For users who want direct hardware RAPL energy counter readings instead of TDP estimation, `fpshud --setup` installs a scoped read-only udev rule.
+>   2. **Tier 2 (Sudo-Free Dynamic TDP Estimation)**: When kernel RAPL is locked to root (`0400`), Dolphin HUD automatically reads the world-readable package power limit (`constraint_0_max_power_uw` PL1 on Intel/AMD) or CPU model TDP baseline and scales it dynamically by real-time CPU load and boost frequency ratio.
+>   3. **Tier 3 (Optional Scoped `0440` udev Rule)**: For users who want direct hardware RAPL energy counter readings instead of TDP estimation, `dolphin-hud --setup` installs a scoped read-only udev rule.
 
 > [!IMPORTANT]
 > **Sudo Actions and Platypus Mitigation (CVE-2020-8694)**
 > Games and overlay hooks never execute as root. Sudo is optional and requested only if the user confirms the RAPL udev prompt during setup or chooses system cleanup during uninstallation:
-> 1. **During `fpshud --setup` (or `install.sh` if confirmed)**:
->    - Creates `/etc/udev/rules.d/99-fpshud-rapl.rules` containing:
+> 1. **During `dolphin-hud --setup` (or `install.sh` if confirmed)**:
+>    - Creates `/etc/udev/rules.d/99-dolphin-hud-rapl.rules` containing:
 >      ```udev
 >      SUBSYSTEM=="powercap", ACTION=="add|change", KERNEL=="*rapl*", ATTR{energy_uj}!="", GROUP="render", MODE="0440"
 >      SUBSYSTEM=="powercap", ACTION=="add|change", KERNEL=="*rapl:*", ATTR{energy_uj}!="", GROUP="render", MODE="0440"
 >      ```
->    - Why `GROUP="render", MODE="0440"` instead of `0444`? The Linux kernel restricts `energy_uj` (`0400`) to mitigate the **Platypus side-channel attack** (`CVE-2020-8694`). Instead of making RAPL world-readable (`0444`) to all system accounts and sandboxed services, FPSHUD scopes read-only access (`0440`) strictly to the `render` group (your local GPU/gaming desktop user).
+>    - Why `GROUP="render", MODE="0440"` instead of `0444`? The Linux kernel restricts `energy_uj` (`0400`) to mitigate the **Platypus side-channel attack** (`CVE-2020-8694`). Instead of making RAPL world-readable (`0444`) to all system accounts and sandboxed services, Dolphin HUD scopes read-only access (`0440`) strictly to the `render` group (your local GPU/gaming desktop user).
 >    - Reloads udev rules via `sudo udevadm control --reload-rules` and `sudo udevadm trigger --subsystem-match=powercap`.
 >    - If Flatpak Steam (`~/.var/app/com.valvesoftware.Steam`) is installed, ensures the copied Vulkan layer manifest directory is owned by your normal user account (`chown -R $USER`).
-> 2. **During `fpshud --uninstall`**:
->    - All user-space files (`~/.local/lib/fpshud`, `~/.local/bin/fpshud*`, Vulkan layer manifest, and `~/.config/fpshud`) are removed **first without `sudo`**.
->    - If you never enabled `sudo` during installation, `fpshud --uninstall` finishes immediately without asking for `sudo`.
->    - Only if `/etc/udev/rules.d/99-fpshud-*.rules` exists on your system, it asks an optional `[y/N]` prompt whether you also want to remove the system udev rule via `sudo` (so you can press `N` to skip `sudo` at any time).
+> 2. **During `dolphin-hud --uninstall`**:
+>    - All user-space files (`~/.local/lib/dolphin-hud`, `~/.local/bin/dolphin-hud*`, Vulkan layer manifest, and `~/.config/dolphin-hud`) are removed **first without `sudo`**.
+>    - If you never enabled `sudo` during installation, `dolphin-hud --uninstall` finishes immediately without asking for `sudo`.
+>    - Only if `/etc/udev/rules.d/99-dolphin-hud-*.rules` exists on your system, it asks an optional `[y/N]` prompt whether you also want to remove the system udev rule via `sudo` (so you can press `N` to skip `sudo` at any time).
 
 > [!NOTE]
 > **Sensor Permission Verification**
 > Optional RAPL sensor permissions can be configured or checked at any time:
 > ```bash
-> ~/.local/bin/fpshud --setup
+> ~/.local/bin/dolphin-hud --setup
 > ```
 > To inspect current hardware sensor accessibility:
 > ```bash
-> ~/.local/bin/fpshud --status
+> ~/.local/bin/dolphin-hud --status
 > ```
 
 > [!TIP]
@@ -244,7 +244,7 @@ EOF
 
 ### 1-Command Uninstallation (Clean Local Removal)
 ```bash
-~/.local/bin/fpshud --uninstall
+~/.local/bin/dolphin-hud --uninstall
 ```
 
 ---
@@ -254,59 +254,59 @@ EOF
 ### 1. Steam (Proton & Native Games — Recommended)
 Right-click your game in Steam -> **Properties** -> **General** -> **Launch Options**:
 ```bash
-~/.local/bin/fpshud %command%
+~/.local/bin/dolphin-hud %command%
 ```
-*(Alternatively, for pure Vulkan layer injection without LD_PRELOAD: `FPS_HUD=1 %command%`. Using `~/.local/bin/fpshud %command%` is strongly recommended for Steam Proton titles to guarantee full in-process mouse and cursor state isolation when opening the in-game GUI menu).*
+*(Alternatively, for pure Vulkan layer injection without LD_PRELOAD: `DOLPHIN_HUD=1 %command%`. Using `~/.local/bin/dolphin-hud %command%` is strongly recommended for Steam Proton titles to guarantee full in-process mouse and cursor state isolation when opening the in-game GUI menu).*
 
 > [!NOTE]
-> All Windows games running through Proton, DXVK, and native Linux games (Vulkan & OpenGL) work out-of-the-box with `~/.local/bin/fpshud %command%`.
+> All Windows games running through Proton, DXVK, and native Linux games (Vulkan & OpenGL) work out-of-the-box with `~/.local/bin/dolphin-hud %command%`.
 
 ### 2. Terminal Launch (Native Executables & Wine/Proton)
 Launch any game directly from terminal:
 ```bash
-~/.local/bin/fpshud ./your_game
+~/.local/bin/dolphin-hud ./your_game
 ```
 
 ### 3. Lutris & Heroic Games Launcher
 Open **Game Settings** -> **System / Environment Variables** -> Add:
-- **Key**: `FPS_HUD`
+- **Key**: `DOLPHIN_HUD`
 - **Value**: `1`
 
 ### 4. Terminal / Command Line
 ```bash
 # Run any Vulkan game or application:
-FPS_HUD=1 ./your_game
+DOLPHIN_HUD=1 ./your_game
 
 # Run any OpenGL game or application:
-~/.local/bin/fpshud ./your_game
+~/.local/bin/dolphin-hud ./your_game
 ```
 
 ### Anti-Cheat Compatibility Advisory
 > [!WARNING]
 > **Online Multiplayer and Anti-Cheat (EAC, BattlEye, VAC, Ricochet)**
-> Like MangoHud, OBS Game Capture, and ReShade, FPSHUD injects into the graphics pipeline via a Vulkan implicit layer or `LD_PRELOAD`.
+> Like MangoHud, OBS Game Capture, and ReShade, Dolphin HUD injects into the graphics pipeline via a Vulkan implicit layer or `LD_PRELOAD`.
 > While performance overlays are benign, anti-cheat systems in competitive multiplayer games (such as Easy Anti-Cheat, BattlEye, Valve Anti-Cheat, or Ricochet) may treat third-party library injection as an integrity violation, which can prevent the game from starting or risk account penalties.
 >
-> **Recommendation:** When playing competitive online multiplayer titles, disable the overlay by setting `FPS_HUD=0 %command%` or removing `FPS_HUD` from launch options.
+> **Recommendation:** When playing competitive online multiplayer titles, disable the overlay by setting `DOLPHIN_HUD=0 %command%` or removing `DOLPHIN_HUD` from launch options.
 
 ### 32-Bit Game Compatibility
 > [!NOTE]
-> FPSHUD is built as a 64-bit (`x86_64`) library for modern Linux games and Proton titles. When launching legacy 32-bit games, the dynamic loader ignores the 64-bit layer without crashing, and the HUD will not render.
+> Dolphin HUD is built as a 64-bit (`x86_64`) library for modern Linux games and Proton titles. When launching legacy 32-bit games, the dynamic loader ignores the 64-bit layer without crashing, and the HUD will not render.
 
 ---
 
 ## 4. In-Game GUI Guide & Keyboard Shortcuts
 
-Once inside a game with `FPS_HUD=1`, use these shortcuts. All 6 shortcuts support **interactive 1-key or 2-key (`Modifier + Key`, e.g., `Alt + F` or `Ctrl + Shift`) live capture** inside Column 1 of the GUI:
+Once inside a game with `DOLPHIN_HUD=1`, use these shortcuts. All 6 shortcuts support **interactive 1-key or 2-key (`Modifier + Key`, e.g., `Alt + F` or `Ctrl + Shift`) live capture** inside Column 1 of the GUI:
 
 | Default Key | Action |
 | :--- | :--- |
-| **`Insert` / `F12`** | Open or Close the **`FPSHUD Configuration Tool`** menu |
+| **`Insert` / `F12`** | Open or Close the **`Dolphin HUD Configuration Tool`** menu |
 | **`F11`** | Quickly hide or show the HUD overlay without opening the menu |
-| **`F7`** | Start or Stop **Hardware-Accelerated Screen Recording** (`~/Videos/FPSHUD`) |
+| **`F7`** | Start or Stop **Hardware-Accelerated Screen Recording** (`~/Videos/DolphinHUD`) |
 | **`F8`** | Save **Instant Replay** clip (flushes the last 15s–120s from RAM ring buffer to disk) |
 | **`F10`** | Take **Lossless PNG Screenshot** (Clean Game without HUD, or With HUD) |
-| **`F9`** | Start or Stop **CSV Benchmark Recording** (`~/Documents/fpshud_benchmark.csv`) |
+| **`F9`** | Start or Stop **CSV Benchmark Recording** (`~/Documents/dolphin_hud_benchmark.csv`) |
 | **`ESC`** | Close the GUI menu (or cancel active keybind capture) and return mouse control to the game |
 | **`F`** *(In Video Player)* | Toggle between Windowed and Fullscreen player view |
 | **`Double-Click`** *(On Video)* | Toggle between Windowed and Fullscreen player view |
@@ -320,10 +320,10 @@ Once inside a game with `FPS_HUD=1`, use these shortcuts. All 6 shortcuts suppor
 - **`Minimal`**: Shows only `FPS` and `Frametime (ms)`.
 - **`Standard`**: Shows `FPS`, `Frametime`, `GPU (Load, Clock, Temp)`, `CPU (Load, Clock, Temp)`, and `RAM`.
 - **`Advance`**: Enables all **31 sensors** (`FPS`, `AVG`, `1% Low`, `0.1% Low`, `Frametime`, all 8 `GPU` metrics including `VRAM Clock`, all 6 `CPU` metrics including `All-Core Load` & `All-Core Clock`, all 4 `Memory/RAM` metrics, `Storage I/O & NVMe Temp`, `Network Speed`, `Render API`, `GPU/CPU Model`, `Local Clock`, and `Battery & Power`).
-- **`Custom`**: Customize any combination of sensors and layout and save directly to `~/.config/fpshud/config.ini`.
+- **`Custom`**: Customize any combination of sensors and layout and save directly to `~/.config/dolphin-hud/config.ini`.
 
 ### Smart Color Alerts (14 Metrics) & Thresholds
-When **Smart Color Alerts (Yellow/Red)** is enabled in the GUI, FPSHUD highlights critical performance and hardware states across 14 metrics:
+When **Smart Color Alerts (Yellow/Red)** is enabled in the GUI, Dolphin HUD highlights critical performance and hardware states across 14 metrics:
 - **GPU & CPU Temperature**: **Yellow** at **`>= 72°C`**, **Red** at **`>= 82°C`**
 - **NVMe / SSD Temperature**: **Yellow** at **`>= 65°C`**, **Red** at **`>= 75°C`**
 - **GPU, CPU & Per-Core Load**: **Yellow** at **`>= 80%`**, **Red** at **`>= 95%`**
@@ -340,7 +340,7 @@ When **Smart Color Alerts (Yellow/Red)** is enabled in the GUI, FPSHUD highlight
 
 ## 5. Screen Recording, Instant Replay & Lossless Screenshot
 
-FPSHUD includes a dedicated, lightweight background screen recording daemon (`fpshud_recorder`) that runs decoupled from the game process. Frames are submitted via triple-buffered POSIX Shared Memory inside a private `0700` runtime directory (`$XDG_RUNTIME_DIR/fpshud`), ensuring that hardware video encoding never introduces frame stutter or micro-freezes to your gameplay.
+Dolphin HUD includes a dedicated, lightweight background screen recording daemon (`dolphin_hud_recorder`) that runs decoupled from the game process. Frames are submitted via triple-buffered POSIX Shared Memory inside a private `0700` runtime directory (`$XDG_RUNTIME_DIR/dolphin-hud`), ensuring that hardware video encoding never introduces frame stutter or micro-freezes to your gameplay.
 
 ### Hardware Encoder & GPU Readback Architecture
 To ensure high-framerate gameplay is never penalized during active recording:
@@ -351,7 +351,7 @@ To ensure high-framerate gameplay is never penalized during active recording:
 - **Asynchronous GPU Readback Pipeline**:
   - **Vulkan**: Double-buffered staging copy using `vkCmdCopyImageToBuffer` into host-cached staging memory with a bounded 2-second fence timeout. Frame submission to IPC shared memory is pipelined behind GPU transfer completion fences, eliminating CPU presentation stalls.
   - **OpenGL**: Asynchronous dual-PBO (`GL_PIXEL_PACK_BUFFER`) ring buffer. Frame capture executes non-blocking DMA readback in `pbo[write]` while mapping the previously completed frame in `pbo[read]`.
-  - **Decoupled Worker Daemon**: Video encoding, container muxing, and audio mixing occur entirely in the standalone `fpshud_recorder` process via private POSIX shared memory (`$XDG_RUNTIME_DIR/fpshud`), preventing encoder overhead from impacting the game's render thread.
+  - **Decoupled Worker Daemon**: Video encoding, container muxing, and audio mixing occur entirely in the standalone `dolphin_hud_recorder` process via private POSIX shared memory (`$XDG_RUNTIME_DIR/dolphin-hud`), preventing encoder overhead from impacting the game's render thread.
 
 ### Key Capabilities & Codec Options
 
@@ -365,7 +365,7 @@ To ensure high-framerate gameplay is never penalized during active recording:
 | **Instant Replay (`F8`)** | **In-RAM Encoded Packet Ring Buffer** (**OFF / `0 MB` RAM**, **15s**, **30s**, **60s**, or **120s**) | Zero SSD/NVMe disk wear while buffering; press **`F8`** to flush `Replay_YYYYMMDD_HHMMSS.<ext>` to disk. |
 | **Lossless Screenshot (`F10`)** | **Dependency-Free Background PNG Writer** (**Clean Game Without HUD** or **With HUD**, 8-bit & 10-bit HDR) | Saved asynchronously to `Screenshot_YYYYMMDD_HHMMSS_mmm.png` with zero render stall. |
 | **Audio Capture** | Low-latency audio via PulseAudio / PipeWire: **Game Audio Only**, **Microphone Only**, **Game + Microphone (Stereo Mixed)**, or **Mute**. | **Game Audio Only** |
-| **Storage Destination** | Automatically saved to `$XDG_VIDEOS_DIR/FPSHUD` (`~/Videos/FPSHUD` or `~/Video/FPSHUD`). | `~/Videos/FPSHUD` |
+| **Storage Destination** | Automatically saved to `$XDG_VIDEOS_DIR/Dolphin HUD` (`~/Videos/DolphinHUD` or `~/Video/Dolphin HUD`). | `~/Videos/DolphinHUD` |
 
 ### How to Use Screen Recorder, Instant Replay & Screenshot
 
@@ -453,9 +453,9 @@ To ensure high-framerate gameplay is never penalized during active recording:
 
 ```mermaid
 flowchart TD
-    Env["Launch Option: FPS_HUD=1"] --> Init["Config Manager (~/.config/fpshud/config.ini)"]
+    Env["Launch Option: DOLPHIN_HUD=1"] --> Init["Config Manager (~/.config/dolphin-hud/config.ini)"]
     subgraph GameProcess["Game Process (Vulkan / Proton / DXVK / vkd3d / OpenGL)"]
-        VK["Vulkan Loader (VkLayer_FPSHUD_overlay)"] --> HUD["3-Column Split View HUD & In-Game GUI"]
+        VK["Vulkan Loader (VkLayer_DOLPHIN_HUD_overlay)"] --> HUD["3-Column Split View HUD & In-Game GUI"]
         GL["OpenGL Wrapper (glXSwapBuffers / eglSwapBuffers)"] --> HUD
         Input["In-Process Wayland + X11 + evdev Input Manager"] --> HUD
         HUD <--> Init
@@ -465,14 +465,14 @@ flowchart TD
             CPU["CPU, RAM, Storage & Net: /proc + cpufreq + RAPL + hwmon"]
         end
         Worker -->|Lock-Free Snapshot| HUD
-        HUD -->|Private 0700 $XDG_RUNTIME_DIR/fpshud SHM| RecDaemon["Recorder & Instant Replay Daemon (fpshud_recorder)"]
+        HUD -->|Private 0700 $XDG_RUNTIME_DIR/dolphin-hud SHM| RecDaemon["Recorder & Instant Replay Daemon (dolphin_hud_recorder)"]
         HUD -->|Async Worker Thread| PNG["Lossless PNG Screenshot Writer"]
     end
 ```
 
 ### Empirical Performance & Resource Footprint Benchmark
 
-To prevent speculation, FPSHUD's real-world overhead was empirically measured in full isolation on bare-metal hardware (**Intel Core i3-12100F @ 4.10 GHz, NVIDIA GeForce GTX 1660 SUPER, Linux 6.x Wayland**) across **10,000 consecutive frames** and **500 hardware telemetry cycles** using glibc `mallinfo2()` and `std::chrono::high_resolution_clock`:
+To prevent speculation, Dolphin HUD's real-world overhead was empirically measured in full isolation on bare-metal hardware (**Intel Core i3-12100F @ 4.10 GHz, NVIDIA GeForce GTX 1660 SUPER, Linux 6.x Wayland**) across **10,000 consecutive frames** and **500 hardware telemetry cycles** using glibc `mallinfo2()` and `std::chrono::high_resolution_clock`:
 
 | Metric / Scenario | Measured Overhead | Performance & Resource Impact |
 | :--- | :---: | :--- |
@@ -491,17 +491,17 @@ To prevent speculation, FPSHUD's real-world overhead was empirically measured in
 > **Resource Consumption Summary**
 > - **CPU Utilization Range:** **0.01% – 0.05% of 1 CPU core** during gameplay at 60 FPS (**0.03% – 0.11% @ 144 FPS**); background hardware telemetry adds **~0.045% of 1 core**. Total impact on a modern multi-core processor is **< 0.01% of total CPU capacity**.
 > - **Memory (RAM) Footprint Range:** **~4.5 MB** internal data & font atlas footprint (**~17 MB** total isolated process VmRSS), with **0 bytes/frame** heap allocation during active gameplay.
-> - **Hardware Testbed Disclosure:** Live bare-metal hardware benchmarks above were measured on our reference Linux testbed (**Intel Core i3-12100F @ 4.10 GHz, NVIDIA GeForce GTX 1660 SUPER, Linux 6.x Wayland**). AMD Radeon (`amdgpu`/`hwmon`) and Intel Arc (`i915`/`xe`/Level Zero) telemetry implementations are validated using the automated modular doctest test suite (`./build/fpshud_test`). Benchmark contributions across AMD and Intel Arc hardware are welcome via issues or pull requests.
+> - **Hardware Testbed Disclosure:** Live bare-metal hardware benchmarks above were measured on our reference Linux testbed (**Intel Core i3-12100F @ 4.10 GHz, NVIDIA GeForce GTX 1660 SUPER, Linux 6.x Wayland**). AMD Radeon (`amdgpu`/`hwmon`) and Intel Arc (`i915`/`xe`/Level Zero) telemetry implementations are validated using the automated modular doctest test suite (`./build/dolphin_hud_test`). Benchmark contributions across AMD and Intel Arc hardware are welcome via issues or pull requests.
 
 ---
 
 ## 8. Developer Guide (Building from Source, Sanitizers & Testing)
 
-If you are a developer or want to compile **FPSHUD** from source instead of using the prebuilt binary:
+If you are a developer or want to compile **Dolphin HUD** from source instead of using the prebuilt binary:
 
 ### 1. Build & Toolchain Requirements
 
-To build FPSHUD from source, ensure your environment meets these specifications:
+To build Dolphin HUD from source, ensure your environment meets these specifications:
 
 | Requirement | Minimum Version / Specification | Purpose |
 | :--- | :--- | :--- |
@@ -522,14 +522,14 @@ To build FPSHUD from source, ensure your environment meets these specifications:
 
 ### 2. Clone, Compile & Run Multi-Device Verification Suite
 ```bash
-git clone https://github.com/budicuy/FPS_HUD_FOR_LINUX.git
-cd FPS_HUD_FOR_LINUX
+git clone https://github.com/budicuy/dolphin-hud.git
+cd dolphin-hud
 
 # 1. High-Performance Build with Clang 23 + LLD + ThinLTO (-O3 Extreme)
 ./scripts/build_clang.sh
 
 # 2. Run the automated doctest verification suite across simulated device profiles, ABI verification, and memory safety:
-./build/fpshud_test
+./build/dolphin_hud_test
 
 # 3. (Optional) Install local build directly to ~/.local (offline / no download):
 ./scripts/install.sh
@@ -543,18 +543,18 @@ ninja -C build clang-tidy
 
 ### Project Structure
 ```text
-FPS_HUD_FOR_LINUX/
+dolphin-hud/
 ├── .github/workflows/ci.yml             # Automated CI build, 5-device test, multi-distro matrix & GitHub Release
 ├── .clang-tidy                          # Automated static code analysis rules for C++ memory safety
 ├── CMakeLists.txt                       # C++26 build config with ThinLTO, LLD, ASan/UBSan & static libstdc++
 ├── install.sh                           # 1-command curl installer
 ├── manifest/
-│   ├── libfpshud.version                # Export symbol map (hides internal symbols from game process)
-│   └── VkLayer_FPSHUD_overlay.json.in   # Vulkan Implicit Layer manifest template
+│   ├── libdolphin_hud.version                # Export symbol map (hides internal symbols from game process)
+│   └── VkLayer_DOLPHIN_HUD_overlay.json.in   # Vulkan Implicit Layer manifest template
 ├── README.md / README.id.md             # English & Indonesian documentation
 ├── scripts/
 │   ├── build_clang.sh                   # Clang 23 + LLD + ThinLTO build script
-│   ├── fpshud.in                        # Management CLI & OpenGL LD_PRELOAD wrapper script
+│   ├── dolphin-hud.in                        # Management CLI & OpenGL LD_PRELOAD wrapper script
 │   ├── gen_embedded_fonts.py            # Converts TTF fonts into C++ byte arrays
 │   ├── install.sh / uninstall.sh        # Local developer build installer & uninstaller
 │   ├── package_release.sh               # Standalone release packager for portable distribution
@@ -581,25 +581,25 @@ FPS_HUD_FOR_LINUX/
 ## 9. Troubleshooting & FAQ
 
 1. **Input handling, mouse cursor isolation, and shortcut keys:**
-   - **Preventing mouse click-through and camera spinning (Steam Proton & Native)**: For Steam Proton games, launch with `~/.local/bin/fpshud %command%`. FPSHUD isolates the cursor in-process via non-blocking `EVIOCGRAB` so clicks inside the GUI menu never bleed into the game, camera rotation stays locked, and no double cursor appears.
+   - **Preventing mouse click-through and camera spinning (Steam Proton & Native)**: For Steam Proton games, launch with `~/.local/bin/dolphin-hud %command%`. Dolphin HUD isolates the cursor in-process via non-blocking `EVIOCGRAB` so clicks inside the GUI menu never bleed into the game, camera rotation stays locked, and no double cursor appears.
    - **`ESC` & `F` key navigation in the video player**: When the video player modal is open, `InputManager` routes keys directly to the player: pressing `ESC` while fullscreen returns to windowed mode, and pressing `ESC` in windowed mode closes the video player without closing the main HUD overlay. Pressing `F` toggles fullscreen. Pressing `ESC` when the video player is closed dismisses the GUI menu and returns mouse control to the game.
 2. **The `sudo` mechanism and CPU wattage telemetry:**
-   - **100% Sudo-Free by Default**: FPSHUD installs and executes entirely in user space (`~/.local/`). All metrics (FPS, frametimes, NVIDIA/AMD/Intel GPU sensors, RAM, Swap, PSI, Disk I/O, NVMe, Network, and input shortcuts) function out of the box without root access or custom groups.
-   - **CPU Wattage Without Sudo**: If kernel RAPL counters are root-only (`0400`), FPSHUD automatically uses Layer 2 (real-time dynamic estimation using PL1 power ceiling `constraint_0_max_power_uw` and CPU boost frequency)—wattage remains accurate and never gets stuck at `0 W`.
-   - **When is Sudo Used?**: Root access is strictly optional. Running `~/.local/bin/fpshud --setup` asks for `sudo` only if you explicitly choose to configure the udev rule (`GROUP="render", MODE="0440"`) to read direct RAPL hardware energy counters while mitigating Platypus (`CVE-2020-8694`).
+   - **100% Sudo-Free by Default**: Dolphin HUD installs and executes entirely in user space (`~/.local/`). All metrics (FPS, frametimes, NVIDIA/AMD/Intel GPU sensors, RAM, Swap, PSI, Disk I/O, NVMe, Network, and input shortcuts) function out of the box without root access or custom groups.
+   - **CPU Wattage Without Sudo**: If kernel RAPL counters are root-only (`0400`), Dolphin HUD automatically uses Layer 2 (real-time dynamic estimation using PL1 power ceiling `constraint_0_max_power_uw` and CPU boost frequency)—wattage remains accurate and never gets stuck at `0 W`.
+   - **When is Sudo Used?**: Root access is strictly optional. Running `~/.local/bin/dolphin-hud --setup` asks for `sudo` only if you explicitly choose to configure the udev rule (`GROUP="render", MODE="0440"`) to read direct RAPL hardware energy counters while mitigating Platypus (`CVE-2020-8694`).
 3. **Resetting settings to default:**
-   - In the in-game GUI (`Insert` / `F12`), select **File -> Reset to Standard Default** in the menu bar, or delete `~/.config/fpshud/config.ini`.
+   - In the in-game GUI (`Insert` / `F12`), select **File -> Reset to Standard Default** in the menu bar, or delete `~/.config/dolphin-hud/config.ini`.
 4. **Anti-cheat compatibility in online games:**
-   - Review the [Anti-Cheat Compatibility Advisory](#anti-cheat-compatibility-advisory). For competitive multiplayer titles using EAC, BattlEye, VAC, or Ricochet, disable the overlay by setting `FPS_HUD=0 %command%` or removing `FPS_HUD` from launch options.
+   - Review the [Anti-Cheat Compatibility Advisory](#anti-cheat-compatibility-advisory). For competitive multiplayer titles using EAC, BattlEye, VAC, or Ricochet, disable the overlay by setting `DOLPHIN_HUD=0 %command%` or removing `DOLPHIN_HUD` from launch options.
 5. **32-bit game compatibility:**
-   - FPSHUD targets 64-bit (`x86_64`) games. When launching 32-bit games, the loader bypasses the 64-bit layer, and the overlay will not display.
+   - Dolphin HUD targets 64-bit (`x86_64`) games. When launching 32-bit games, the loader bypasses the 64-bit layer, and the overlay will not display.
 
 ---
 
 ## 10. Contributing, Credits & License
 
 ### Contributing
-Pull requests, issue reports, and hardware test feedback are always welcome! Before opening a PR, please run `./build/fpshud_test` to ensure all modular doctest suites and memory safety tests pass.
+Pull requests, issue reports, and hardware test feedback are always welcome! Before opening a PR, please run `./build/dolphin_hud_test` to ensure all modular doctest suites and memory safety tests pass.
 
 ### Credits & Acknowledgments
 - **[Dear ImGui](https://github.com/ocornut/imgui)** by Omar Cornut — Immediate Mode GUI library powering the overlay and live configurator.

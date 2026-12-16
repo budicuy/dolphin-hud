@@ -68,17 +68,17 @@ jobs:
 
       - name: Verify End-to-End Installation & Uninstallation Lifecycle
         run: |
-          export FPSHUD_RELEASE_URL="file://${PWD}/dist/fpshud-linux-x86_64.tar.gz"
-          export FPSHUD_RELEASE_SHA_URL="file://${PWD}/dist/fpshud-linux-x86_64.tar.gz.sha256"
+          export DOLPHIN_HUD_RELEASE_URL="file://${PWD}/dist/dolphin-hud-linux-x86_64.tar.gz"
+          export DOLPHIN_HUD_RELEASE_SHA_URL="file://${PWD}/dist/dolphin-hud-linux-x86_64.tar.gz.sha256"
           ./scripts/test_e2e_install.sh
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fpshud-linux-x86_64
+          name: dolphin-hud-linux-x86_64
           path: |
-            dist/fpshud-linux-x86_64.tar.gz
-            dist/fpshud-linux-x86_64.tar.gz.sha256
+            dist/dolphin-hud-linux-x86_64.tar.gz
+            dist/dolphin-hud-linux-x86_64.tar.gz.sha256
 
   distro-compatibility-matrix:
     needs: build-test-release
@@ -89,29 +89,29 @@ jobs:
         distro:
           - name: "Arch Linux (Rolling)"
             image: "archlinux:latest"
-            cmd: "pacman -Syu --noconfirm --needed tar gzip procps-ng vulkan-icd-loader libpulse libva libdrm binutils && tar -xzf fpshud-linux-x86_64.tar.gz && ./fpshud_test 1"
+            cmd: "pacman -Syu --noconfirm --needed tar gzip procps-ng vulkan-icd-loader libpulse libva libdrm binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin_hud_test 1"
           - name: "Fedora Latest (RPM)"
             image: "fedora:latest"
-            cmd: "dnf install -y tar gzip procps-ng vulkan-loader pulseaudio-libs libva libdrm binutils && tar -xzf fpshud-linux-x86_64.tar.gz && ./fpshud_test 1"
+            cmd: "dnf install -y tar gzip procps-ng vulkan-loader pulseaudio-libs libva libdrm binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin_hud_test 1"
           - name: "Debian 12 (Bookworm)"
             image: "debian:bookworm-slim"
-            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip procps libvulkan1 ca-certificates libpulse0 libva2 libva-drm2 libdrm2 binutils && tar -xzf fpshud-linux-x86_64.tar.gz && ./fpshud_test 1"
+            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip procps libvulkan1 ca-certificates libpulse0 libva2 libva-drm2 libdrm2 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin_hud_test 1"
           - name: "Ubuntu 22.04 LTS (Jammy - GLIBC 2.35 Baseline)"
             image: "ubuntu:22.04"
-            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip procps libvulkan1 ca-certificates libpulse0 libva2 libva-drm2 libdrm2 binutils && tar -xzf fpshud-linux-x86_64.tar.gz && ./fpshud_test 1"
+            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip procps libvulkan1 ca-certificates libpulse0 libva2 libva-drm2 libdrm2 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin_hud_test 1"
           - name: "Ubuntu 24.04 LTS (Noble)"
             image: "ubuntu:24.04"
-            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip procps libvulkan1 ca-certificates libpulse0 libva2 libva-drm2 libdrm2 binutils && tar -xzf fpshud-linux-x86_64.tar.gz && ./fpshud_test 1"
+            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip procps libvulkan1 ca-certificates libpulse0 libva2 libva-drm2 libdrm2 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin_hud_test 1"
     steps:
       - name: Download Portable Build Artifact
         uses: actions/download-artifact@v4
         with:
-          name: fpshud-linux-x86_64
+          name: dolphin-hud-linux-x86_64
           path: dist_test
 
       - name: Flatten Artifact Directory
         run: |
-          find dist_test -name "fpshud-linux-x86_64.tar.gz*" -exec cp -v {} dist_test/ \;
+          find dist_test -name "dolphin-hud-linux-x86_64.tar.gz*" -exec cp -v {} dist_test/ \;
           ls -la dist_test
 
       - name: Verify Portable Binary Execution on ${{ matrix.distro.name }}
@@ -188,18 +188,18 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -fa latest -m "FPSHUD Latest Portable Release" ${{ github.sha }}
+          git tag -fa latest -m "Dolphin HUD Latest Portable Release" ${{ github.sha }}
           git push --force origin refs/tags/latest
 
       - name: Download Portable Build Artifact
         uses: actions/download-artifact@v4
         with:
-          name: fpshud-linux-x86_64
+          name: dolphin-hud-linux-x86_64
           path: release_pkg
 
       - name: Ensure Release Files Flat in release_pkg
         run: |
-          find release_pkg -name "fpshud-linux-x86_64.tar.gz*" -exec cp -v {} release_pkg/ \;
+          find release_pkg -name "dolphin-hud-linux-x86_64.tar.gz*" -exec cp -v {} release_pkg/ \;
           ls -la release_pkg
 
       - name: Publish Portable Binary to GitHub Releases
@@ -208,20 +208,20 @@ jobs:
           tag_name: "latest"
           target_commitish: ${{ github.sha }}
           make_latest: true
-          name: "FPSHUD Latest Portable Release (Linux x86_64)"
+          name: "Dolphin HUD Latest Portable Release (Linux x86_64)"
           body: |
             ### Installation (1-Command Install)
 
             ```bash
-            curl -fsSL https://raw.githubusercontent.com/budicuy/FPS_HUD_FOR_LINUX/main/install.sh | bash
+            curl -fsSL https://raw.githubusercontent.com/budicuy/dolphin-hud/main/install.sh | bash
             ```
 
             ### Uninstallation (Local Uninstall)
 
             ```bash
-            ~/.local/bin/fpshud --uninstall
+            ~/.local/bin/dolphin-hud --uninstall
             ```
           files: |
-            release_pkg/fpshud-linux-x86_64.tar.gz
-            release_pkg/fpshud-linux-x86_64.tar.gz.sha256
+            release_pkg/dolphin-hud-linux-x86_64.tar.gz
+            release_pkg/dolphin-hud-linux-x86_64.tar.gz.sha256
           prerelease: false

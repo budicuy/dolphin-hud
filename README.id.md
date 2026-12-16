@@ -1,8 +1,8 @@
-# FPSHUD
+# Dolphin HUD
 
 **Overlay Performa In-Game Ringan & Menu Pengaturan Interaktif untuk Gaming di Linux (Vulkan & OpenGL)**
 
-[![CI Build & Release](https://github.com/budicuy/FPS_HUD_FOR_LINUX/actions/workflows/ci.yml/badge.svg)](https://github.com/budicuy/FPS_HUD_FOR_LINUX/actions/workflows/ci.yml)
+[![CI Build & Release](https://github.com/budicuy/dolphin-hud/actions/workflows/ci.yml/badge.svg)](https://github.com/budicuy/dolphin-hud/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Language: C++26](https://img.shields.io/badge/C%2B%2B-26-00599C.svg?logo=c%2B%2B)](CMakeLists.txt)
 [![Graphics API: Vulkan & OpenGL](https://img.shields.io/badge/Graphics-Vulkan%20%7C%20OpenGL-orange.svg)](src/)
@@ -14,15 +14,15 @@
 
 ## Instalasi Cepat (Binary Portabel)
 
-Instal **FPSHUD** dalam hitungan detik di distro Linux apa pun (Arch, Ubuntu, Debian, Fedora, Linux Mint, Pop!_OS, Nobara, Bazzite, maupun SteamOS) tanpa perlu menginstal paket compiler atau build tambahan:
+Instal **Dolphin HUD** dalam hitungan detik di distro Linux apa pun (Arch, Ubuntu, Debian, Fedora, Linux Mint, Pop!_OS, Nobara, Bazzite, maupun SteamOS) tanpa perlu menginstal paket compiler atau build tambahan:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/budicuy/FPS_HUD_FOR_LINUX/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/budicuy/dolphin-hud/main/install.sh | bash
 ```
 
 Untuk menghapus instalasi (uninstall) kapan saja:
 ```bash
-~/.local/bin/fpshud --uninstall
+~/.local/bin/dolphin-hud --uninstall
 ```
 
 ---
@@ -31,18 +31,18 @@ Untuk menghapus instalasi (uninstall) kapan saja:
 
 <p align="center">
   <b>Tampilan In-Game Performance Overlay</b><br>
-  <img src="preview/preview.png" alt="FPSHUD Overlay Preview" width="100%" />
+  <img src="preview/preview.png" alt="Dolphin HUD Overlay Preview" width="100%" />
 </p>
 
 <p align="center">
   <b>Menu Pengaturan In-Game Interaktif</b><br>
-  <img src="preview/menu-ui.png" alt="FPSHUD In-Game GUI Menu" width="100%" />
+  <img src="preview/menu-ui.png" alt="Dolphin HUD In-Game GUI Menu" width="100%" />
 </p>
 
 ### Demo Gameplay
 
 <p align="center">
-  <img src="preview/preview.gif" alt="FPSHUD Gameplay Demo" width="100%" />
+  <img src="preview/preview.gif" alt="Dolphin HUD Gameplay Demo" width="100%" />
 </p>
 
 ---
@@ -52,10 +52,10 @@ Untuk menghapus instalasi (uninstall) kapan saja:
 ### Tujuan
 Saat bermain game di Linux melalui Steam Proton, Lutris, Heroic, maupun port native, pemain sering perlu memantau frame rate, kelancaran frame pacing (1% low), serta memonitor suhu, frekuensi clock, konsumsi daya (Watt), dan pemakaian memori GPU/CPU.
 
-Overlay Linux konvensional mengharuskan pemain keluar dari game untuk menyunting berkas konfigurasi teks secara manual. FPSHUD menyediakan menu konfigurasi interaktif langsung di dalam game. Aktifkan dengan `FPS_HUD=1`, lalu tekan `Insert` atau `F12` selama permainan untuk mengatur posisi, memilih sensor, dan mengubah tata letak langsung di layar.
+Overlay Linux konvensional mengharuskan pemain keluar dari game untuk menyunting berkas konfigurasi teks secara manual. Dolphin HUD menyediakan menu konfigurasi interaktif langsung di dalam game. Aktifkan dengan `DOLPHIN_HUD=1`, lalu tekan `Insert` atau `F12` selama permainan untuk mengatur posisi, memilih sensor, dan mengubah tata letak langsung di layar.
 
 ### Arsitektur & Teknologi
-FPSHUD ditulis dalam ISO C++26 menggunakan penyimpanan inline tetap (`std::inplace_vector`), pack indexing, dan analitik frametime SIMD untuk meniadakan alokasi heap selama gameplay. Dear ImGui menangani rendering overlay dan menu konfigurasi, dengan hook langsung ke Vulkan (implicit layer) dan OpenGL (`LD_PRELOAD`). Font ditanamkan langsung di dalam binary pustaka agar tipografi tetap tajam di lingkungan native maupun container seperti Proton dan Steam Linux Runtime.
+Dolphin HUD ditulis dalam ISO C++26 menggunakan penyimpanan inline tetap (`std::inplace_vector`), pack indexing, dan analitik frametime SIMD untuk meniadakan alokasi heap selama gameplay. Dear ImGui menangani rendering overlay dan menu konfigurasi, dengan hook langsung ke Vulkan (implicit layer) dan OpenGL (`LD_PRELOAD`). Font ditanamkan langsung di dalam binary pustaka agar tipografi tetap tajam di lingkungan native maupun container seperti Proton dan Steam Linux Runtime.
 
 ### Fitur Utama
 - **Dashboard 3-Column Split View In-Game (`Insert` / `F12`)**: Menu pengaturan widescreen modular 3 kolom (Kiri: Posisi, Tata Letak, Font, Warna, Skala Render GUI `50%–200%` & Shortcut 1/2 Tombol | Tengah: 31 Sensor Hardware & Filter Preset Cepat | Kanan: Perekam Layar Hardware, Instant Replay, Lossless Screenshot & Benchmark).
@@ -67,9 +67,9 @@ FPSHUD ditulis dalam ISO C++26 menggunakan penyimpanan inline tetap (`std::inpla
 - **1% Low FPS Akurat & Perekam Benchmark ke CSV (`F9`)**: Menghitung rata-rata frame terendah secara akurat (otomatis mengabaikan jeda saat layar *loading*) dan bisa merekam laporan performa ke file `.csv` kapan saja dengan menekan `F9`.
 
 ### Alur Kerja
-1. **Instalasi**: Pasang biner portabel ke `~/.local/lib/fpshud/` melalui skrip `curl` atau ekstraksi tarball manual.
-2. **Aktivasi**: Tambahkan `FPS_HUD=1 %command%` pada Launch Options game di Steam, Lutris, atau Heroic (atau gunakan terminal).
-3. **Overhead render rendah**: FPSHUD menggambar overlay sebelum presentasi frame dalam waktu di bawah 8 mikrodetik. Pengambilan telemetri hardware dijalankan pada thread terpisah setiap 0,5 detik sehingga tidak membebani thread render game.
+1. **Instalasi**: Pasang biner portabel ke `~/.local/lib/dolphin-hud/` melalui skrip `curl` atau ekstraksi tarball manual.
+2. **Aktivasi**: Tambahkan `DOLPHIN_HUD=1 %command%` pada Launch Options game di Steam, Lutris, atau Heroic (atau gunakan terminal).
+3. **Overhead render rendah**: Dolphin HUD menggambar overlay sebelum presentasi frame dalam waktu di bawah 8 mikrodetik. Pengambilan telemetri hardware dijalankan pada thread terpisah setiap 0,5 detik sehingga tidak membebani thread render game.
 
 ---
 
@@ -91,19 +91,19 @@ FPSHUD ditulis dalam ISO C++26 menggunakan penyimpanan inline tetap (`std::inpla
 
 ## 1. Fitur Utama
 
-- **Aktivasi Simpel (`FPS_HUD=1` / `FPS_HUD=0`)**:
-  - `FPS_HUD=1`: Menyalakan HUD Overlay, Perekam Layar, Instant Replay, Lossless Screenshot, dan menu In-Game GUI Configurator.
-  - `FPS_HUD=0` (atau dikosongkan/dihapus dari launch options): Mematikan overlay sepenuhnya tanpa beban di latar belakang.
-- **Dashboard In-Game GUI 3-Column Split View (`FPSHUD Configuration Tool`)**:
+- **Aktivasi Simpel (`DOLPHIN_HUD=1` / `DOLPHIN_HUD=0`)**:
+  - `DOLPHIN_HUD=1`: Menyalakan HUD Overlay, Perekam Layar, Instant Replay, Lossless Screenshot, dan menu In-Game GUI Configurator.
+  - `DOLPHIN_HUD=0` (atau dikosongkan/dihapus dari launch options): Mematikan overlay sepenuhnya tanpa beban di latar belakang.
+- **Dashboard In-Game GUI 3-Column Split View (`Dolphin HUD Configuration Tool`)**:
   - Tekan **`Insert`** atau **`F12`** di dalam game untuk membuka antarmuka widescreen 3 kolom berbahasa Inggris (Kiri: Posisi, Kotak Preview Monitor Interaktif + Input Manual X/Y & Tombol Reset Layout, Susunan, Font, Warna, Skala GUI `50%–200%`, Shortcut 1/2 Tombol | Tengah: 31 Sensor Hardware & Tombol Filter Preset | Kanan: Perekam Layar, Instant Replay, Screenshot & Benchmark).
   - Otomatis menangkap kursor mouse saat menu dibuka, dan langsung mengembalikan kursor ke dalam game saat menu ditutup.
-  - Setiap perubahan tersimpan ke satu file konfigurasi di `~/.config/fpshud/config.ini`.
+  - Setiap perubahan tersimpan ke satu file konfigurasi di `~/.config/dolphin-hud/config.ini`.
 - **Perekam Layar Hardware (`F7`), Instant Replay (`F8`) & Lossless Screenshot (`F10`)**:
-  - Companion daemon khusus (`fpshud_recorder`) yang berjalan terpisah dengan zero copy lewat triple-buffered POSIX Shared Memory IPC di dalam direktori runtime privat `0700` (`$XDG_RUNTIME_DIR/fpshud`).
+  - Companion daemon khusus (`dolphin_hud_recorder`) yang berjalan terpisah dengan zero copy lewat triple-buffered POSIX Shared Memory IPC di dalam direktori runtime privat `0700` (`$XDG_RUNTIME_DIR/dolphin-hud`).
   - Mendukung akselerasi hardware **HEVC (H.265 / `hvc1`)** dan **H.264** via NVIDIA NVENC dan VAAPI dalam format **`.mp4 (FastStart)`**, **`.mkv (Matroska)`**, atau **`.webm (WebM)`** dengan kualitas **Adaptive CQP (CQ 16–30)** + **VBV Max Bitrate Ceiling (`4–80 Mbps`)** atau **Fixed VBR**, serta **Experimental Pure `1:1` Adaptive VFR**.
   - **Instant Replay Bebas Aus Disk (`F8`)**: Ring buffer paket video terkompresi di dalam RAM (`15s`, `30s`, `60s`, atau `120s`, `0 MB` RAM saat dimatikan) yang menyimpan N detik terakhir ke disk secara instan saat diminta.
   - **Lossless PNG Screenshot (`F10`)**: Encoder PNG latar belakang bebas dependensi dengan pilihan mode **Clean Game (Tanpa HUD)** atau **With HUD (Dengan HUD)**, mendukung swapchain 8-bit (`RGBA`/`BGRA`) maupun 10-bit HDR (`A2B10G10R10`/`A2R10G10B10`).
-  - Perekaman audio multi-sumber (Game Audio Saja, Mikrofon Saja, Game + Mikrofon stereo mixed, atau Mute) via PulseAudio/PipeWire yang langsung tersimpan rapi ke folder `$XDG_VIDEOS_DIR/FPSHUD` (`~/Videos/FPSHUD` atau `~/Video/FPSHUD`).
+  - Perekaman audio multi-sumber (Game Audio Saja, Mikrofon Saja, Game + Mikrofon stereo mixed, atau Mute) via PulseAudio/PipeWire yang langsung tersimpan rapi ke folder `$XDG_VIDEOS_DIR/Dolphin HUD` (`~/Videos/DolphinHUD` atau `~/Video/Dolphin HUD`).
 - **Pemutar Video In-Game & Galeri Klip Rekaman**:
   - Tonton dan kelola video rekaman langsung di Kolom 3 menu konfigurasi (`Insert` / `F12`) tanpa perlu keluar dari game.
   - **Decoding Multi-Thread 60/120 FPS**: Pemutar video memanfaatkan thread decoding multi-core dengan sinkronisasi jam dan frame dropping adaptif saat beban sistem tinggi, menjaga audio dan video tetap sinkron tanpa stutter pada rekaman 60 maupun 120 FPS.
@@ -120,8 +120,8 @@ FPSHUD ditulis dalam ISO C++26 menggunakan penyimpanan inline tetap (`std::inpla
   - **Pelacakan VRAM Vulkan `VK_EXT_memory_budget`**: Membaca penggunaan dan anggaran memori heap GPU secara real-time langsung dari perangkat fisik Vulkan aktif ketika sensor sysfs kernel tidak tersedia (seperti pada Intel iGPU atau container).
   - **Arsitektur Daya CPU 3-Lapis (100% Berfungsi Tanpa Sudo)**:
     1. *Lapis 1 (Sensor Daya Hardware)*: Membaca sensor `hwmon` bebas sudo (`k10temp`, `zenpower`, `amd_energy`, `zenergy`) atau counter RAPL (`/sys/class/powercap/*rapl*/energy_uj`).
-    2. *Lapis 2 (Estimasi Dinamis Berbasis TDP & Frekuensi)*: Jika counter RAPL dikunci root (`0400`) dan pengguna melewati `sudo`, FPSHUD otomatis menghitung estimasi Watt CPU secara real-time dari `constraint_0_max_power_uw` (batas TDP PL1 yang selalu dapat dibaca tanpa root di Intel/AMD) atau baseline TDP model CPU yang diskalakan dengan beban kerja dan rasio frekuensi boost—**tidak pernah tertahan di `0 W`**.
-    3. *Lapis 3 (Aturan udev `0440` Grup `render` Opsional)*: Opsi `fpshud --setup` membuka akses baca counter RAPL khusus untuk anggota grup `GROUP="render", MODE="0440"` (jauh lebih aman daripada `0444`).
+    2. *Lapis 2 (Estimasi Dinamis Berbasis TDP & Frekuensi)*: Jika counter RAPL dikunci root (`0400`) dan pengguna melewati `sudo`, Dolphin HUD otomatis menghitung estimasi Watt CPU secara real-time dari `constraint_0_max_power_uw` (batas TDP PL1 yang selalu dapat dibaca tanpa root di Intel/AMD) atau baseline TDP model CPU yang diskalakan dengan beban kerja dan rasio frekuensi boost—**tidak pernah tertahan di `0 W`**.
+    3. *Lapis 3 (Aturan udev `0440` Grup `render` Opsional)*: Opsi `dolphin-hud --setup` membuka akses baca counter RAPL khusus untuk anggota grup `GROUP="render", MODE="0440"` (jauh lebih aman daripada `0444`).
   - **Beban & Clock CPU Per-Core (`All-Core`)**: Pemantauan persentase beban kerja dan frekuensi (MHz) setiap thread CPU hingga 64 thread secara real-time tanpa alokasi heap dinamis.
   - **Kecepatan Disk I/O, Suhu NVMe & Kecepatan Jaringan (100% Bebas Sudo)**: Kecepatan baca/tulis disk fisik real-time (`/proc/diskstats`), suhu NVMe/SATA (`nvme` / `drivetemp` `hwmon`), serta kecepatan unduh/unggah jaringan aktif (`/proc/net/dev` dengan skala otomatis `KB/s` <-> `MB/s`).
   - **Deteksi Layer Translasi Render API (`VULKAN`, `DX12`, `DX11`, `DX9`, `OPENGL`)**: Memindai `/proc/self/maps` untuk mendeteksi secara otomatis apakah game berjalan melalui `vkd3d-proton` (`DX12`), `dxvk` (`DX11` / `DX9`), `VULKAN` murni, atau `OPENGL`.
@@ -130,17 +130,17 @@ FPSHUD ditulis dalam ISO C++26 menggunakan penyimpanan inline tetap (`std::inpla
 - **Keterbacaan Kontras Tinggi & Smart Color Alerts (14 Metrik)**:
   - Badge warna kategori (`FPS` Emas, `GPU` Hijau, `CPU` Cyan, `RAM` Ungu, `SYS` Perak), opsi peredup label satuan (`Dim Unit & Sub-Labels`), pemisah titik tengah (`·`), dan **Smart Color Alerts (Kuning/Merah)** pada 14 metrik (termasuk Suhu GPU/CPU **Kuning saat `>= 72°C`**, **Merah saat `>= 82°C`**, Beban GPU/CPU, FPS/1% Low, Frametime, VRAM, Kipas, RAM, Swap, PSI, Suhu/IO Disk, dan Baterai).
 - **Grafik Mini Frametime & Perekam Benchmark CSV (`F9`)**:
-  - Tersedia opsi grafik gelombang frametime langsung di HUD, serta perekam benchmark CSV (`~/Documents/fpshud_benchmark.csv` atau `~/Dokumen/fpshud_benchmark.csv`) yang mencatat rata-rata FPS, 1% Low, 0.1% Low, serta suhu & daya maksimum GPU/CPU.
+  - Tersedia opsi grafik gelombang frametime langsung di HUD, serta perekam benchmark CSV (`~/Documents/dolphin_hud_benchmark.csv` atau `~/Dokumen/dolphin_hud_benchmark.csv`) yang mencatat rata-rata FPS, 1% Low, 0.1% Low, serta suhu & daya maksimum GPU/CPU.
 - **Optimasi Toolchain LLVM/Clang & Keamanan Memori**:
   - Dikompilasi menggunakan modern Clang, linker LLD, ThinLTO (`-flto=thin`), dan `-O3` menghasilkan biner shared library ramping **1.3 MB** dengan keamanan memori yang diverifikasi melalui AddressSanitizer & UndefinedBehaviorSanitizer.
 
 ### Komparasi dengan MangoHud
 
-| Aspek | **MangoHud** | **FPSHUD** |
+| Aspek | **MangoHud** | **Dolphin HUD** |
 | :--- | :--- | :--- |
 | **Filosofi Utama** | Overlay standar industri Linux dengan opsi konfigurasi berbasis berkas teks yang sangat mendalam. | Pengalaman modern serba-ada di dalam game dengan konfigurasi visual langsung (*live*). |
 | **Alur Konfigurasi** | Memerlukan keluar dari game dan mengedit berkas teks konfigurasi (`~/.config/MangoHud/MangoHud.conf`) atau memanfaatkan aplikasi GUI eksternal seperti GOverlay. | **In-game 3-Column GUI (`Insert` / `F12`)**: ubah posisi, tata letak, 31 sensor, font, warna, skala GUI, dan tombol pintas 1/2 tombol langsung di layar tanpa keluar dari permainan. |
-| **Perekaman Layar & Replay** | Membutuhkan perangkat lunak capture eksternal terpisah (OBS Studio, GPU Screen Recorder, ReplaySorcery). | **Built-in companion daemon perekam (`fpshud_recorder`)** dengan tombol rekam 1-klik (`F7`), Instant Replay (`F8`), Lossless Screenshot (`F10`), HEVC/H.264 CQP, dan mixing audio. |
+| **Perekaman Layar & Replay** | Membutuhkan perangkat lunak capture eksternal terpisah (OBS Studio, GPU Screen Recorder, ReplaySorcery). | **Built-in companion daemon perekam (`dolphin_hud_recorder`)** dengan tombol rekam 1-klik (`F7`), Instant Replay (`F8`), Lossless Screenshot (`F10`), HEVC/H.264 CQP, dan mixing audio. |
 | **Maturitas & Ekosistem** | Sangat matang, diadopsi luas di berbagai distro Linux, menjadi overlay standar di SteamOS GameScope. | Alternatif modern dan ramping bagi gamer yang menginginkan kustomisasi visual instan dan perekam klip terintegrasi. |
 
 ---
@@ -150,48 +150,48 @@ FPSHUD ditulis dalam ISO C++26 menggunakan penyimpanan inline tetap (`std::inpla
 ### Instalasi 1 Perintah (Instalasi Cepat Otomatis)
 Penginstal mengunduh paket rilis biner portabel siap pakai langsung dari GitHub Releases dan memverifikasi integritas hash SHA256 secara kriptografis sebelum ekstraksi (tanpa perlu kompilasi atau toolchain apa pun):
 ```bash
-curl -fsSL https://raw.githubusercontent.com/budicuy/FPS_HUD_FOR_LINUX/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/budicuy/dolphin-hud/main/install.sh | bash
 ```
 
 ### Opsi B: Instalasi Manual dengan Verifikasi Checksum SHA256
 Bagi Anda yang memilih tidak menggunakan perintah pipe remote script ke `bash`, Anda dapat mengunduh dan memverifikasi arsip biner rilis secara manual:
 ```bash
 # 1. Unduh arsip rilis portabel dan berkas hash checksum dari GitHub Releases:
-curl -LO https://github.com/budicuy/FPS_HUD_FOR_LINUX/releases/latest/download/fpshud-linux-x86_64.tar.gz
-curl -LO https://github.com/budicuy/FPS_HUD_FOR_LINUX/releases/latest/download/fpshud-linux-x86_64.tar.gz.sha256
+curl -LO https://github.com/budicuy/dolphin-hud/releases/latest/download/dolphin-hud-linux-x86_64.tar.gz
+curl -LO https://github.com/budicuy/dolphin-hud/releases/latest/download/dolphin-hud-linux-x86_64.tar.gz.sha256
 
 # 2. Verifikasi integritas arsip secara kriptografis:
-sha256sum -c fpshud-linux-x86_64.tar.gz.sha256
+sha256sum -c dolphin-hud-linux-x86_64.tar.gz.sha256
 
 # 3. Ekstrak pustaka dan biner ke folder pengguna (~/.local):
-mkdir -p ~/.local/lib/fpshud ~/.local/bin ~/.local/share/vulkan/implicit_layer.d
-tar -xzf fpshud-linux-x86_64.tar.gz -C ~/.local/lib/fpshud/
-cp -f ~/.local/lib/fpshud/fpshud ~/.local/bin/fpshud
-cp -f ~/.local/lib/fpshud/fpshud_recorder ~/.local/bin/fpshud_recorder 2>/dev/null || true
-cp -f ~/.local/lib/fpshud/fpshud_recorder_bin ~/.local/bin/fpshud_recorder_bin 2>/dev/null || true
-chmod 755 ~/.local/bin/fpshud* ~/.local/lib/fpshud/libfpshud.so
+mkdir -p ~/.local/lib/dolphin-hud ~/.local/bin ~/.local/share/vulkan/implicit_layer.d
+tar -xzf dolphin-hud-linux-x86_64.tar.gz -C ~/.local/lib/dolphin-hud/
+cp -f ~/.local/lib/dolphin-hud/dolphin-hud ~/.local/bin/dolphin-hud
+cp -f ~/.local/lib/dolphin-hud/dolphin_hud_recorder ~/.local/bin/dolphin_hud_recorder 2>/dev/null || true
+cp -f ~/.local/lib/dolphin-hud/dolphin_hud_recorder_bin ~/.local/bin/dolphin_hud_recorder_bin 2>/dev/null || true
+chmod 755 ~/.local/bin/dolphin-hud* ~/.local/lib/dolphin-hud/libdolphin_hud.so
 
 # 4. Hasilkan berkas manifes Vulkan implicit layer:
-cat > ~/.local/share/vulkan/implicit_layer.d/VkLayer_FPSHUD_overlay.json << EOF
+cat > ~/.local/share/vulkan/implicit_layer.d/VkLayer_DOLPHIN_HUD_overlay.json << EOF
 {
     "file_format_version": "1.2.1",
     "layer": {
-        "name": "VK_LAYER_FPSHUD_overlay",
+        "name": "VK_LAYER_DOLPHIN_HUD_overlay",
         "type": "GLOBAL",
-        "library_path": "$HOME/.local/lib/fpshud/libfpshud.so",
+        "library_path": "$HOME/.local/lib/dolphin-hud/libdolphin_hud.so",
         "api_version": "1.3.0",
         "implementation_version": "1",
-        "description": "FPSHUD Minimalist Performance Overlay Layer",
+        "description": "Dolphin HUD Minimalist Performance Overlay Layer",
         "functions": {
             "vkNegotiateLoaderLayerInterfaceVersion": "vkNegotiateLoaderLayerInterfaceVersion",
             "vkGetInstanceProcAddr": "vkGetInstanceProcAddr",
             "vkGetDeviceProcAddr": "vkGetDeviceProcAddr"
         },
         "enable_environment": {
-            "FPS_HUD": "1"
+            "DOLPHIN_HUD": "1"
         },
         "disable_environment": {
-            "DISABLE_FPS_HUD": "1"
+            "DISABLE_DOLPHIN_HUD": "1"
         }
     }
 }
@@ -201,41 +201,41 @@ EOF
 ### Izin Akses Perangkat Keras, Transparansi `sudo` & Model Keamanan
 > [!NOTE]
 > **Arsitektur Bebas Sudo**
-> FPSHUD beroperasi tanpa hak root untuk seluruh fitur, termasuk metrik daya CPU:
+> Dolphin HUD beroperasi tanpa hak root untuk seluruh fitur, termasuk metrik daya CPU:
 > - **Shortcut Keyboard & Navigasi GUI In-Game**: Ditangani langsung secara in-process melalui hooked event queue Wayland display (`wl_keyboard` / `wl_pointer`) dan X11 tanpa memerlukan grup `input` atau akses root `/dev/input/event*`.
 > - **Metrik RAM**: Kapasitas memori dinamis, konsumsi game resident (`VmRSS`), Swap/ZRAM, dan memory stall pressure (PSI) dibaca secara aman langsung dari `/proc/meminfo`, `/proc/self/status`, dan `/proc/pressure/memory` (100% world-readable).
 > - **Telemetri Grafis**: FPS, frametimes, dan sensor GPU (NVIDIA NVML, AMD sysfs, Intel Level Zero + DRM hibrida) beroperasi penuh tanpa hak root.
 > - **Daya CPU 3-Lapis (Tidak Pernah `0 W` Meski Tanpa Sudo)**:
 >   1. **Lapis 1 (Sensor Hardware Langsung)**: Membaca sensor daya `hwmon` bebas sudo (`amd_energy`, `zenergy`, `zenpower`, `k10temp`) atau counter RAPL `/sys/class/powercap/*rapl*/energy_uj` jika sudah dapat dibaca.
->   2. **Lapis 2 (Estimasi Dinamis TDP Bebas Sudo)**: Jika counter RAPL dikunci ke root (`0400`), FPSHUD otomatis membaca batas daya paket (`constraint_0_max_power_uw` PL1 pada Intel/AMD yang berizin `0444`) atau nilai TDP model CPU lalu menghitung daya secara dinamis berdasarkan beban kerja CPU dan rasio frekuensi boost.
->   3. **Lapis 3 (Aturan udev `0440` Terbatas Opsional)**: Bagi pengguna yang menginginkan pembacaan counter energi hardware RAPL secara langsung, `fpshud --setup` menyediakan aturan udev terbatas untuk grup `render`.
+>   2. **Lapis 2 (Estimasi Dinamis TDP Bebas Sudo)**: Jika counter RAPL dikunci ke root (`0400`), Dolphin HUD otomatis membaca batas daya paket (`constraint_0_max_power_uw` PL1 pada Intel/AMD yang berizin `0444`) atau nilai TDP model CPU lalu menghitung daya secara dinamis berdasarkan beban kerja CPU dan rasio frekuensi boost.
+>   3. **Lapis 3 (Aturan udev `0440` Terbatas Opsional)**: Bagi pengguna yang menginginkan pembacaan counter energi hardware RAPL secara langsung, `dolphin-hud --setup` menyediakan aturan udev terbatas untuk grup `render`.
 
 > [!IMPORTANT]
 > **Tindakan Sudo dan Mitigasi Platypus (CVE-2020-8694)**
 > Game dan hook overlay tidak pernah dijalankan sebagai root. Akses sudo bersifat opsional dan hanya diminta jika pengguna menyetujui pemasangan aturan udev RAPL saat instalasi atau memilih pembersihan sistem saat uninstalasi:
-> 1. **Saat menjalankan `fpshud --setup` (atau menyetujui prompt di `install.sh`)**:
->    - Membuat satu berkas aturan udev di `/etc/udev/rules.d/99-fpshud-rapl.rules` yang berisi:
+> 1. **Saat menjalankan `dolphin-hud --setup` (atau menyetujui prompt di `install.sh`)**:
+>    - Membuat satu berkas aturan udev di `/etc/udev/rules.d/99-dolphin-hud-rapl.rules` yang berisi:
 >      ```udev
 >      SUBSYSTEM=="powercap", ACTION=="add|change", KERNEL=="*rapl*", ATTR{energy_uj}!="", GROUP="render", MODE="0440"
 >      SUBSYSTEM=="powercap", ACTION=="add|change", KERNEL=="*rapl:*", ATTR{energy_uj}!="", GROUP="render", MODE="0440"
 >      ```
->    - Mengapa menggunakan `GROUP="render", MODE="0440"` dan bukan `0444`? Kernel Linux membatasi file `energy_uj` (`0400`) untuk memitigasi serangan side-channel **Platypus** (`CVE-2020-8694`). Alih-alih membuka izin baca ke semua akun di sistem (`0444`), FPSHUD membatasi izin baca (`0440`) hanya untuk grup `render` (pengguna lokal desktop/GPU gaming Anda), sehingga layanan latar belakang atau proses asing tanpa grup `render` tetap terblokir.
+>    - Mengapa menggunakan `GROUP="render", MODE="0440"` dan bukan `0444`? Kernel Linux membatasi file `energy_uj` (`0400`) untuk memitigasi serangan side-channel **Platypus** (`CVE-2020-8694`). Alih-alih membuka izin baca ke semua akun di sistem (`0444`), Dolphin HUD membatasi izin baca (`0440`) hanya untuk grup `render` (pengguna lokal desktop/GPU gaming Anda), sehingga layanan latar belakang atau proses asing tanpa grup `render` tetap terblokir.
 >    - Memuat ulang aturan udev dengan perintah `sudo udevadm control --reload-rules` dan `sudo udevadm trigger --subsystem-match=powercap`.
 >    - Jika terdeteksi instalasi Flatpak Steam (`~/.var/app/com.valvesoftware.Steam`), memastikan kepemilikan folder manifes Vulkan Implicit Layer tetap milik akun pengguna biasa Anda (`chown -R $USER`).
-> 2. **Saat menjalankan `fpshud --uninstall`**:
->    - Seluruh file utama di ruang pengguna (`~/.local/lib/fpshud`, `~/.local/bin/fpshud*`, manifes layer Vulkan, dan `~/.config/fpshud`) dihapus **terlebih dahulu tanpa `sudo`**.
->    - Jika Anda tidak pernah mengaktifkan `sudo` saat instalasi, maka `fpshud --uninstall` langsung selesai secara instan tanpa menanyakan `sudo` sama sekali.
->    - Hanya jika file `/etc/udev/rules.d/99-fpshud-*.rules` terdeteksi di sistem, skrip akan menanyakan konfirmasi opsional `[y/N]` apakah Anda ingin sekalian menghapus file aturan udev tersebut dengan `sudo` (Anda bebas menekan `N`/`Enter` untuk melewati `sudo`).
+> 2. **Saat menjalankan `dolphin-hud --uninstall`**:
+>    - Seluruh file utama di ruang pengguna (`~/.local/lib/dolphin-hud`, `~/.local/bin/dolphin-hud*`, manifes layer Vulkan, dan `~/.config/dolphin-hud`) dihapus **terlebih dahulu tanpa `sudo`**.
+>    - Jika Anda tidak pernah mengaktifkan `sudo` saat instalasi, maka `dolphin-hud --uninstall` langsung selesai secara instan tanpa menanyakan `sudo` sama sekali.
+>    - Hanya jika file `/etc/udev/rules.d/99-dolphin-hud-*.rules` terdeteksi di sistem, skrip akan menanyakan konfirmasi opsional `[y/N]` apakah Anda ingin sekalian menghapus file aturan udev tersebut dengan `sudo` (Anda bebas menekan `N`/`Enter` untuk melewati `sudo`).
 
 > [!NOTE]
 > **Verifikasi Izin Sensor**
 > Izin sensor RAPL opsional dapat dikonfigurasi atau diperiksa kapan saja:
 > ```bash
-> ~/.local/bin/fpshud --setup
+> ~/.local/bin/dolphin-hud --setup
 > ```
 > Untuk memeriksa status keterbacaan sensor hardware pada akun Anda:
 > ```bash
-> ~/.local/bin/fpshud --status
+> ~/.local/bin/dolphin-hud --status
 > ```
 
 > [!TIP]
@@ -244,7 +244,7 @@ EOF
 
 ### Uninstall 1 Perintah (Hapus Bersih Secara Lokal)
 ```bash
-~/.local/bin/fpshud --uninstall
+~/.local/bin/dolphin-hud --uninstall
 ```
 
 ---
@@ -254,59 +254,59 @@ EOF
 ### 1. Steam (Game Proton & Native — Sangat Direkomendasikan)
 Klik kanan game di Steam -> **Properties** -> **General** -> **Launch Options**:
 ```bash
-~/.local/bin/fpshud %command%
+~/.local/bin/dolphin-hud %command%
 ```
-*(Atau injeksi murni Vulkan layer tanpa LD_PRELOAD: `FPS_HUD=1 %command%`. Penggunaan `~/.local/bin/fpshud %command%` sangat direkomendasikan pada game Steam Proton agar isolasi mouse, rotasi kamera, dan tombol klik terisolasi sempurna saat menu GUI overlay dibuka).*
+*(Atau injeksi murni Vulkan layer tanpa LD_PRELOAD: `DOLPHIN_HUD=1 %command%`. Penggunaan `~/.local/bin/dolphin-hud %command%` sangat direkomendasikan pada game Steam Proton agar isolasi mouse, rotasi kamera, dan tombol klik terisolasi sempurna saat menu GUI overlay dibuka).*
 
 > [!NOTE]
-> Seluruh game Windows yang berjalan melalui Proton, DXVK, serta game native Linux (Vulkan & OpenGL) bekerja langsung dengan `~/.local/bin/fpshud %command%`.
+> Seluruh game Windows yang berjalan melalui Proton, DXVK, serta game native Linux (Vulkan & OpenGL) bekerja langsung dengan `~/.local/bin/dolphin-hud %command%`.
 
 ### 2. Peluncuran Terminal (Executable Native & Wine/Proton)
 Jalankan game apa saja langsung dari terminal:
 ```bash
-~/.local/bin/fpshud ./game_anda
+~/.local/bin/dolphin-hud ./game_anda
 ```
 
 ### 3. Lutris & Heroic Games Launcher
 Buka **Game Settings / Configuration** -> **System / Environment Variables** -> Tambahkan:
-- **Key**: `FPS_HUD`
+- **Key**: `DOLPHIN_HUD`
 - **Value**: `1`
 
 ### 4. Terminal / Command Line
 ```bash
 # Menjalankan game atau aplikasi berbasis Vulkan:
-FPS_HUD=1 ./nama_game
+DOLPHIN_HUD=1 ./nama_game
 
 # Menjalankan game atau aplikasi berbasis OpenGL:
-~/.local/bin/fpshud ./nama_game
+~/.local/bin/dolphin-hud ./nama_game
 ```
 
 ### Peringatan Terkait Anti-Cheat (EAC, BattlEye, VAC, Ricochet)
 > [!WARNING]
 > **Game Online Multiplayer dan Anti-Cheat (EAC, BattlEye, VAC, Ricochet)**
-> Serupa dengan MangoHud, OBS Game Capture, dan ReShade, FPSHUD bekerja dengan menyisipkan hook ke pipeline rendering grafis via Vulkan implicit layer atau `LD_PRELOAD`.
+> Serupa dengan MangoHud, OBS Game Capture, dan ReShade, Dolphin HUD bekerja dengan menyisipkan hook ke pipeline rendering grafis via Vulkan implicit layer atau `LD_PRELOAD`.
 > Kendati overlay hanya memantau performa, perangkat lunak anti-cheat pada game multiplayer kompetitif (seperti Easy Anti-Cheat, BattlEye, Valve Anti-Cheat, atau Ricochet) dapat mendeteksi injeksi pustaka pihak ketiga sebagai pelanggaran integritas, yang berisiko menggagalkan peluncuran game atau memicu sanksi akun.
 >
-> **Rekomendasi:** Saat memainkan game online kompetitif dengan anti-cheat, nonaktifkan overlay dengan menyetel `FPS_HUD=0 %command%` atau hapus variabel `FPS_HUD` dari launch options.
+> **Rekomendasi:** Saat memainkan game online kompetitif dengan anti-cheat, nonaktifkan overlay dengan menyetel `DOLPHIN_HUD=0 %command%` atau hapus variabel `DOLPHIN_HUD` dari launch options.
 
 ### Kompatibilitas Game 32-Bit
 > [!NOTE]
-> FPSHUD dibangun sebagai pustaka 64-bit (`x86_64`) untuk game Linux dan Proton modern. Saat menjalankan game 32-bit lawas, loader sistem mengabaikan layer 64-bit ini tanpa menimbulkan kesalahan sistem, dan tampilan HUD tidak muncul.
+> Dolphin HUD dibangun sebagai pustaka 64-bit (`x86_64`) untuk game Linux dan Proton modern. Saat menjalankan game 32-bit lawas, loader sistem mengabaikan layer 64-bit ini tanpa menimbulkan kesalahan sistem, dan tampilan HUD tidak muncul.
 
 ---
 
 ## 4. Panduan Menu In-Game GUI & Tombol Shortcut
 
-Saat game berjalan dengan `FPS_HUD=1`, gunakan tombol shortcut berikut. Seluruh 6 pintasan mendukung **perekaman interaktif 1 tombol atau kombinasi 2 tombol (`Modifier + Tombol`, misal `Alt + F` atau `Ctrl + Shift`)** langsung di Kolom 1 GUI:
+Saat game berjalan dengan `DOLPHIN_HUD=1`, gunakan tombol shortcut berikut. Seluruh 6 pintasan mendukung **perekaman interaktif 1 tombol atau kombinasi 2 tombol (`Modifier + Tombol`, misal `Alt + F` atau `Ctrl + Shift`)** langsung di Kolom 1 GUI:
 
 | Tombol Default | Fungsi |
 | :--- | :--- |
-| **`Insert` / `F12`** | Membuka atau Menutup menu **`FPSHUD Configuration Tool`** |
+| **`Insert` / `F12`** | Membuka atau Menutup menu **`Dolphin HUD Configuration Tool`** |
 | **`F11`** | Menyembunyikan atau Menampilkan HUD dengan cepat tanpa membuka menu |
-| **`F7`** | Memulai atau Menghentikan **Perekam Layar Hardware** (`~/Videos/FPSHUD`) |
+| **`F7`** | Memulai atau Menghentikan **Perekam Layar Hardware** (`~/Videos/DolphinHUD`) |
 | **`F8`** | Menyimpan klip **Instant Replay** (menyimpan 15s–120s terakhir dari buffer RAM ke disk) |
 | **`F10`** | Mengambil **Lossless PNG Screenshot** (Clean Game tanpa HUD, atau With HUD) |
-| **`F9`** | Memulai atau Menghentikan perekaman **Benchmark CSV** (`~/Documents/fpshud_benchmark.csv`) |
+| **`F9`** | Memulai atau Menghentikan perekaman **Benchmark CSV** (`~/Documents/dolphin_hud_benchmark.csv`) |
 | **`ESC`** | Menutup menu GUI (atau membatalkan perekaman tombol pintas) dan mengembalikan kursor ke game |
 | **`F`** *(Di Pemutar Video)* | Berganti antara mode Windowed dan Fullscreen |
 | **`Klik Ganda`** *(Pada Video)* | Berganti antara mode Windowed dan Fullscreen |
@@ -320,10 +320,10 @@ Saat game berjalan dengan `FPS_HUD=1`, gunakan tombol shortcut berikut. Seluruh 
 - **`Minimal`**: Hanya menampilkan `FPS` dan `Frametime (ms)`.
 - **`Standard`**: Menampilkan `FPS`, `Frametime`, `GPU (Load, Clock, Temp)`, `CPU (Load, Clock, Temp)`, dan `RAM`.
 - **`Advance`**: Menampilkan lengkap **31 sensor** (`FPS`, `AVG`, `1% Low`, `0.1% Low`, `Frametime`, 8 sensor `GPU` termasuk `VRAM Clock`, 6 sensor `CPU` termasuk `All-Core Load` & `All-Core Clock`, 4 sensor `RAM/Memori`, `Disk I/O & Suhu NVMe`, `Kecepatan Jaringan`, `Render API`, `Model GPU/CPU`, `Local Clock`, dan `Battery & Power`).
-- **`Custom`**: Kustomisasi kombinasi sensor dan tata letak favoritmu lalu simpan langsung ke `~/.config/fpshud/config.ini`.
+- **`Custom`**: Kustomisasi kombinasi sensor dan tata letak favoritmu lalu simpan langsung ke `~/.config/dolphin-hud/config.ini`.
 
 ### Smart Color Alerts (14 Metrik) & Ambang Batas
-Saat opsi **Smart Color Alerts (Yellow/Red)** diaktifkan di GUI, FPSHUD memberikan peringatan warna dinamis pada 14 metrik performa dan perangkat keras:
+Saat opsi **Smart Color Alerts (Yellow/Red)** diaktifkan di GUI, Dolphin HUD memberikan peringatan warna dinamis pada 14 metrik performa dan perangkat keras:
 - **Suhu GPU & CPU**: **Kuning** saat **`>= 72°C`**, **Merah** saat **`>= 82°C`**
 - **Suhu NVMe / SSD**: **Kuning** saat **`>= 65°C`**, **Merah** saat **`>= 75°C`**
 - **Beban Kerja GPU, CPU & Per-Core**: **Kuning** saat **`>= 80%`**, **Merah** saat **`>= 95%`**
@@ -340,7 +340,7 @@ Saat opsi **Smart Color Alerts (Yellow/Red)** diaktifkan di GUI, FPSHUD memberik
 
 ## 5. Perekam Layar, Instant Replay & Lossless Screenshot
 
-FPSHUD dilengkapi dengan daemon perekam layar latar belakang khusus yang sangat ringan (`fpshud_recorder`) dan berjalan terpisah dari proses game utama. Frame dikirimkan melalui triple-buffered POSIX Shared Memory di dalam direktori runtime privat `0700` (`$XDG_RUNTIME_DIR/fpshud`), memastikan bahwa proses encoding video hardware tidak pernah menyebabkan stutter (*frame drop*) atau *micro-freeze* pada permainan Anda.
+Dolphin HUD dilengkapi dengan daemon perekam layar latar belakang khusus yang sangat ringan (`dolphin_hud_recorder`) dan berjalan terpisah dari proses game utama. Frame dikirimkan melalui triple-buffered POSIX Shared Memory di dalam direktori runtime privat `0700` (`$XDG_RUNTIME_DIR/dolphin-hud`), memastikan bahwa proses encoding video hardware tidak pernah menyebabkan stutter (*frame drop*) atau *micro-freeze* pada permainan Anda.
 
 ### Arsitektur Hardware Encoder & GPU Readback
 Untuk memastikan performa framerate game tetap mulus selama proses perekaman aktif:
@@ -351,7 +351,7 @@ Untuk memastikan performa framerate game tetap mulus selama proses perekaman akt
 - **Pipeline GPU Readback Asinkron**:
   - **Vulkan**: Salinan staging buffer *double-buffered* menggunakan `vkCmdCopyImageToBuffer` ke memori *host-cached* dengan batas waktu fence terukur 2 detik. Pengiriman frame ke shared memory IPC dipipelinemen di balik fence transfer GPU, sehingga meniadakan jeda tunggu (stall) pada thread presentasi CPU.
   - **OpenGL**: Ring buffer *dual-PBO* (`GL_PIXEL_PACK_BUFFER`) asinkron. Perekaman frame menjalankan *DMA readback* non-blocking pada `pbo[write]` sembari memetakan frame yang sudah selesai dari `pbo[read]`.
-  - **Daemon Terpisah**: Proses encoding video, muxing kontainer, dan mixing audio dijalankan sepenuhnya di dalam daemon mandiri `fpshud_recorder` lewat POSIX shared memory privat (`$XDG_RUNTIME_DIR/fpshud`), sehingga beban komputasi encoder tidak membebani render thread game.
+  - **Daemon Terpisah**: Proses encoding video, muxing kontainer, dan mixing audio dijalankan sepenuhnya di dalam daemon mandiri `dolphin_hud_recorder` lewat POSIX shared memory privat (`$XDG_RUNTIME_DIR/dolphin-hud`), sehingga beban komputasi encoder tidak membebani render thread game.
 
 ### Fitur Utama & Opsi Codec
 
@@ -365,7 +365,7 @@ Untuk memastikan performa framerate game tetap mulus selama proses perekaman akt
 | **Instant Replay (`F8`)** | **In-RAM Encoded Packet Ring Buffer** (**OFF / `0 MB` RAM**, **15s**, **30s**, **60s**, atau **120s**) | Nol keausan tulis SSD/NVMe selama buffering; tekan **`F8`** untuk menyimpan `Replay_YYYYMMDD_HHMMSS.<ext>` ke disk. |
 | **Lossless Screenshot (`F10`)** | **Encoder PNG Latar Belakang Bebas Dependensi** (**Clean Game Tanpa HUD** atau **With HUD**, 8-bit & 10-bit HDR) | Disimpan secara asinkron ke `Screenshot_YYYYMMDD_HHMMSS_mmm.png` tanpa menghambat render game. |
 | **Perekaman Audio** | Rekam audio latensi rendah via PulseAudio / PipeWire: **Game Audio Saja**, **Mikrofon Saja**, **Game + Mikrofon (Stereo Mixed)**, atau **Mute**. | **Game Audio Saja** |
-| **Lokasi Penyimpanan** | Otomatis disimpan ke `$XDG_VIDEOS_DIR/FPSHUD` (`~/Videos/FPSHUD` atau `~/Video/FPSHUD`). | `~/Videos/FPSHUD` |
+| **Lokasi Penyimpanan** | Otomatis disimpan ke `$XDG_VIDEOS_DIR/Dolphin HUD` (`~/Videos/DolphinHUD` atau `~/Video/Dolphin HUD`). | `~/Videos/DolphinHUD` |
 
 ### Cara Menggunakan Perekam Layar, Instant Replay & Screenshot
 
@@ -453,9 +453,9 @@ Untuk memastikan performa framerate game tetap mulus selama proses perekaman akt
 
 ```mermaid
 flowchart TD
-    Env["Launch Option: FPS_HUD=1"] --> Init["Manajer Konfigurasi (~/.config/fpshud/config.ini)"]
+    Env["Launch Option: DOLPHIN_HUD=1"] --> Init["Manajer Konfigurasi (~/.config/dolphin-hud/config.ini)"]
     subgraph GameProcess["Proses Game (Vulkan / Proton / DXVK / vkd3d / OpenGL)"]
-        VK["Vulkan Loader (VkLayer_FPSHUD_overlay)"] --> HUD["Dashboard 3-Column Split View & In-Game GUI"]
+        VK["Vulkan Loader (VkLayer_DOLPHIN_HUD_overlay)"] --> HUD["Dashboard 3-Column Split View & In-Game GUI"]
         GL["OpenGL Wrapper (glXSwapBuffers / eglSwapBuffers)"] --> HUD
         Input["In-Process Wayland + X11 + evdev Input Manager"] --> HUD
         HUD <--> Init
@@ -465,14 +465,14 @@ flowchart TD
             CPU["CPU, RAM, Storage & Net: /proc + cpufreq + RAPL + hwmon"]
         end
         Worker -->|Snapshot Bebas Hambatan| HUD
-        HUD -->|Private 0700 $XDG_RUNTIME_DIR/fpshud SHM| RecDaemon["Daemon Perekam & Instant Replay (fpshud_recorder)"]
+        HUD -->|Private 0700 $XDG_RUNTIME_DIR/dolphin-hud SHM| RecDaemon["Daemon Perekam & Instant Replay (dolphin_hud_recorder)"]
         HUD -->|Thread Pekerja Asinkron| PNG["Penulis Lossless PNG Screenshot"]
     end
 ```
 
 ### Tolok Ukur Performa Riil & Pemakaian Sumber Daya (Data Empiris)
 
-Untuk transparansi penuh tanpa spekulasi, beban overhead FPSHUD diuji secara terisolasi langsung pada perangkat keras fisik (**Intel Core i3-12100F @ 4.10 GHz, NVIDIA GeForce GTX 1660 SUPER, Linux 6.x Wayland**) selama **10.000 frame berturut-turut** dan **500 siklus telemetri hardware** menggunakan glibc `mallinfo2()` dan `std::chrono::high_resolution_clock`:
+Untuk transparansi penuh tanpa spekulasi, beban overhead Dolphin HUD diuji secara terisolasi langsung pada perangkat keras fisik (**Intel Core i3-12100F @ 4.10 GHz, NVIDIA GeForce GTX 1660 SUPER, Linux 6.x Wayland**) selama **10.000 frame berturut-turut** dan **500 siklus telemetri hardware** menggunakan glibc `mallinfo2()` dan `std::chrono::high_resolution_clock`:
 
 | Metrik / Skenario | Hasil Ukur Riil | Dampak Performa & Sumber Daya |
 | :--- | :---: | :--- |
@@ -491,7 +491,7 @@ Untuk transparansi penuh tanpa spekulasi, beban overhead FPSHUD diuji secara ter
 > **Ringkasan Konsumsi Sumber Daya**
 > - **Rentang Penggunaan CPU:** **0,01% – 0,05% dari 1 core CPU** saat bermain game pada 60 FPS (**0,03% – 0,11% @ 144 FPS**); thread telemetri hardware menambah **~0,045% dari 1 core**. Beban terhadap total prosesor multi-core adalah **< 0,01% dari total kapasitas CPU**.
 > - **Rentang Pemakaian Memori (RAM):** **~4,5 MB** memori internal & font atlas (**~17 MB** total VmRSS proses terisolasi), dengan **0 byte/frame** alokasi heap saat gameplay berjalan.
-> - **Transparansi Perangkat Uji:** Tolok ukur empiris langsung di atas diukur pada sistem uji referensi Linux kami (**Intel Core i3-12100F @ 4.10 GHz, NVIDIA GeForce GTX 1660 SUPER, Linux 6.x Wayland**). Implementasi telemetri AMD Radeon (`amdgpu`/`hwmon`) dan Intel Arc (`i915`/`xe`/Level Zero) divalidasi menggunakan suite modular pengujian otomatis doctest (`./build/fpshud_test`). Kontribusi hasil pengujian pada perangkat keras AMD dan Intel Arc dapat dikirimkan melalui issues atau pull requests.
+> - **Transparansi Perangkat Uji:** Tolok ukur empiris langsung di atas diukur pada sistem uji referensi Linux kami (**Intel Core i3-12100F @ 4.10 GHz, NVIDIA GeForce GTX 1660 SUPER, Linux 6.x Wayland**). Implementasi telemetri AMD Radeon (`amdgpu`/`hwmon`) dan Intel Arc (`i915`/`xe`/Level Zero) divalidasi menggunakan suite modular pengujian otomatis doctest (`./build/dolphin_hud_test`). Kontribusi hasil pengujian pada perangkat keras AMD dan Intel Arc dapat dikirimkan melalui issues atau pull requests.
 
 ---
 
@@ -501,7 +501,7 @@ Bagi pengembang (*developer*) yang ingin memodifikasi kode sumber atau melakukan
 
 ### 1. Persyaratan Sistem & Toolchain (Requirements)
 
-Untuk mengompilasi FPSHUD dari kode sumber, pastikan lingkungan Anda memenuhi spesifikasi berikut:
+Untuk mengompilasi Dolphin HUD dari kode sumber, pastikan lingkungan Anda memenuhi spesifikasi berikut:
 
 | Kebutuhan | Versi Minimum / Spesifikasi | Fungsi |
 | :--- | :--- | :--- |
@@ -522,14 +522,14 @@ Untuk mengompilasi FPSHUD dari kode sumber, pastikan lingkungan Anda memenuhi sp
 
 ### 2. Clone, Compile & Jalankan Pengujian Simulasi 5 Perangkat
 ```bash
-git clone https://github.com/budicuy/FPS_HUD_FOR_LINUX.git
-cd FPS_HUD_FOR_LINUX
+git clone https://github.com/budicuy/dolphin-hud.git
+cd dolphin-hud
 
 # 1. Kompilasi Performa Ekstrem dengan Clang 23 + LLD + ThinLTO (-O3 Extreme)
 ./scripts/build_clang.sh
 
 # 2. Jalankan rangkaian pengujian otomatis modular doctest pada profil perangkat, verifikasi ABI, dan ketahanan memori:
-./build/fpshud_test
+./build/dolphin_hud_test
 
 # 3. (Opsional) Instal build lokal langsung ke ~/.local (offline / tanpa download):
 ./scripts/install.sh
@@ -543,18 +543,18 @@ ninja -C build clang-tidy
 
 ### Struktur Proyek
 ```text
-FPS_HUD_FOR_LINUX/
+dolphin-hud/
 ├── .github/workflows/ci.yml             # Otomatisasi CI build, pengujian 5 perangkat, matriks multi-distro & rilis GitHub
 ├── .clang-tidy                          # Aturan analisis statis memori & keamanan kode C++
 ├── CMakeLists.txt                       # Konfigurasi build C++26 dengan ThinLTO, LLD, ASan/UBSan & static libstdc++
 ├── install.sh                           # Skrip instalasi instan curl
 ├── manifest/
-│   ├── libfpshud.version                # Peta ekspor simbol (menyembunyikan simbol internal dari game)
-│   └── VkLayer_FPSHUD_overlay.json.in   # Templat manifes Vulkan Implicit Layer
+│   ├── libdolphin_hud.version                # Peta ekspor simbol (menyembunyikan simbol internal dari game)
+│   └── VkLayer_DOLPHIN_HUD_overlay.json.in   # Templat manifes Vulkan Implicit Layer
 ├── README.md / README.id.md             # Dokumentasi lengkap Bahasa Inggris & Bahasa Indonesia
 ├── scripts/
 │   ├── build_clang.sh                   # Skrip kompilasi Clang 23 + LLD + ThinLTO
-│   ├── fpshud.in                        # Skrip pembungkus CLI manajemen & LD_PRELOAD OpenGL
+│   ├── dolphin-hud.in                        # Skrip pembungkus CLI manajemen & LD_PRELOAD OpenGL
 │   ├── gen_embedded_fonts.py            # Konversi file font TTF menjadi C++ byte array
 │   ├── install.sh / uninstall.sh        # Skrip instalasi & uninstalasi build lokal pengembang
 │   ├── package_release.sh               # Pembuat paket rilis standalone untuk distribusi portabel
@@ -581,25 +581,25 @@ FPS_HUD_FOR_LINUX/
 ## 9. Troubleshooting & Tanya Jawab (FAQ)
 
 1. **Penanganan input, isolasi kursor mouse, dan tombol shortcut:**
-   - **Mencegah klik mouse tembus ke game (Steam Proton & Native)**: Pada game Steam Proton, gunakan launch options `~/.local/bin/fpshud %command%`. FPSHUD menangkap kursor mouse secara in-process dengan `EVIOCGRAB` non-blocking sehingga klik mouse saat menavigasi menu GUI tidak akan bocor ke game, kamera tidak berputar sendiri, dan tidak ada kursor ganda (*double cursor*).
+   - **Mencegah klik mouse tembus ke game (Steam Proton & Native)**: Pada game Steam Proton, gunakan launch options `~/.local/bin/dolphin-hud %command%`. Dolphin HUD menangkap kursor mouse secara in-process dengan `EVIOCGRAB` non-blocking sehingga klik mouse saat menavigasi menu GUI tidak akan bocor ke game, kamera tidak berputar sendiri, dan tidak ada kursor ganda (*double cursor*).
    - **Navigasi tombol `ESC` & `F` di pemutar video**: Jika pemutar video sedang dibuka, `InputManager` memprioritaskan pemutar: menekan `ESC` pertama kali keluar dari mode fullscreen ke windowed, dan menekan `ESC` kedua kali menutup pemutar video tanpa menutup menu utama HUD. Tombol `F` dapat ditekan kapan saja di dalam pemutar untuk beralih layar penuh. Menekan `ESC` saat pemutar video sudah tertutup akan menutup menu konfigurasi GUI dan mengembalikan kendali mouse ke game.
 2. **Mekanisme `sudo` dan pembacaan daya CPU:**
-   - **100% Bebas Sudo secara Default**: FPSHUD diinstal dan dijalankan sepenuhnya di ruang pengguna (`~/.local/`). Seluruh metrik (FPS, frametime, sensor GPU NVIDIA/AMD/Intel, RAM, Swap, PSI, Disk I/O, NVMe, Jaringan, dan shortcut input) beroperasi tanpa memerlukan hak root maupun grup khusus.
-   - **Daya CPU Tanpa Sudo**: Jika counter RAPL dikunci root (`0400`), FPSHUD secara otomatis menggunakan Lapis 2 (estimasi dinamis Watt berbasis batas daya PL1 `constraint_0_max_power_uw` dan rasio frekuensi boost)—angka Watt tetap akurat dan tidak pernah bernilai `0 W`.
-   - **Kapan Sudo Dibutuhkan?**: Akses `sudo` hanya opsional saat Anda menjalankan `~/.local/bin/fpshud --setup` jika Anda secara spesifik ingin membaca counter energi hardware RAPL langsung. Perintah ini membuat aturan udev berizin terbatas `GROUP="render", MODE="0440"` untuk memitigasi serangan side-channel Platypus (`CVE-2020-8694`).
+   - **100% Bebas Sudo secara Default**: Dolphin HUD diinstal dan dijalankan sepenuhnya di ruang pengguna (`~/.local/`). Seluruh metrik (FPS, frametime, sensor GPU NVIDIA/AMD/Intel, RAM, Swap, PSI, Disk I/O, NVMe, Jaringan, dan shortcut input) beroperasi tanpa memerlukan hak root maupun grup khusus.
+   - **Daya CPU Tanpa Sudo**: Jika counter RAPL dikunci root (`0400`), Dolphin HUD secara otomatis menggunakan Lapis 2 (estimasi dinamis Watt berbasis batas daya PL1 `constraint_0_max_power_uw` dan rasio frekuensi boost)—angka Watt tetap akurat dan tidak pernah bernilai `0 W`.
+   - **Kapan Sudo Dibutuhkan?**: Akses `sudo` hanya opsional saat Anda menjalankan `~/.local/bin/dolphin-hud --setup` jika Anda secara spesifik ingin membaca counter energi hardware RAPL langsung. Perintah ini membuat aturan udev berizin terbatas `GROUP="render", MODE="0440"` untuk memitigasi serangan side-channel Platypus (`CVE-2020-8694`).
 3. **Mengembalikan pengaturan ke default:**
-   - Pada menu in-game GUI (`Insert` / `F12`), pilih **File -> Reset to Standard Default** di bilah menu atas, atau hapus berkas `~/.config/fpshud/config.ini`.
+   - Pada menu in-game GUI (`Insert` / `F12`), pilih **File -> Reset to Standard Default** di bilah menu atas, atau hapus berkas `~/.config/dolphin-hud/config.ini`.
 4. **Kompatibilitas anti-cheat di game online:**
-   - Lihat [Peringatan Terkait Anti-Cheat](#peringatan-terkait-anti-cheat-eac-battleye-vac-ricochet). Untuk game kompetitif online dengan proteksi EAC, BattlEye, VAC, atau Ricochet, nonaktifkan overlay dengan `FPS_HUD=0 %command%` atau hapus variabel `FPS_HUD` dari launch options.
+   - Lihat [Peringatan Terkait Anti-Cheat](#peringatan-terkait-anti-cheat-eac-battleye-vac-ricochet). Untuk game kompetitif online dengan proteksi EAC, BattlEye, VAC, atau Ricochet, nonaktifkan overlay dengan `DOLPHIN_HUD=0 %command%` atau hapus variabel `DOLPHIN_HUD` dari launch options.
 5. **Dukungan game 32-bit:**
-   - FPSHUD menargetkan game 64-bit (`x86_64`). Saat game 32-bit dijalankan, loader sistem melewati layer 64-bit secara otomatis dan overlay tidak akan ditampilkan.
+   - Dolphin HUD menargetkan game 64-bit (`x86_64`). Saat game 32-bit dijalankan, loader sistem melewati layer 64-bit secara otomatis dan overlay tidak akan ditampilkan.
 
 ---
 
 ## 10. Kontribusi, Kredit & Lisensi
 
 ### Kontribusi
-Kontribusi kode, laporan kendala (*Issues*), maupun masukan pengujian di berbagai perangkat sangat disambut! Sebelum mengirimkan *Pull Request*, pastikan seluruh rangkaian pengujian modular doctest dan pengujian ketahanan memori lulus (`PASS`) dengan menjalankan `./build/fpshud_test`.
+Kontribusi kode, laporan kendala (*Issues*), maupun masukan pengujian di berbagai perangkat sangat disambut! Sebelum mengirimkan *Pull Request*, pastikan seluruh rangkaian pengujian modular doctest dan pengujian ketahanan memori lulus (`PASS`) dengan menjalankan `./build/dolphin_hud_test`.
 
 ### Kredit & Penghargaan
 - **[Dear ImGui](https://github.com/ocornut/imgui)** oleh Omar Cornut — Pustaka antarmuka grafis *Immediate Mode* yang menjadi fondasi tampilan HUD dan menu interaktif.
