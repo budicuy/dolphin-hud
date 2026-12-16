@@ -274,74 +274,15 @@ void X11Backend::worker_loop() {
   }
 }
 
-void X11Backend::set_grab(bool grab) {
-  if (!grab && !x11_display_) {
-    is_grabbed_.store(false, std::memory_order_relaxed);
-    keyboard_grabbed_.store(false, std::memory_order_relaxed);
-    pointer_cursor_hidden_.store(false, std::memory_order_relaxed);
-    return;
-  }
-  init_x11();
-  if (!x11_display_ || !x11_lib_) {
-    is_grabbed_.store(false, std::memory_order_relaxed);
-    keyboard_grabbed_.store(false, std::memory_order_relaxed);
-    pointer_cursor_hidden_.store(false, std::memory_order_relaxed);
-    return;
-  }
-
-  auto* dpy = static_cast<Display*>(x11_display_);
-  std::lock_guard<std::mutex> dpy_lock(dpy_mutex_);
-  if (grab) {
-    Window root = fn_xdefault_root_ ? fn_xdefault_root_(dpy) : 0;
-    Window grab_win = static_cast<Window>(target_window_.load(std::memory_order_relaxed));
-    if ((grab_win == 0 || grab_win == root) && fn_xget_input_focus_) {
-      unsigned long focused_win = 0;
-      int revert_to = 0;
-      fn_xget_input_focus_(dpy, &focused_win, &revert_to);
-      if (focused_win > 1 && focused_win != root) {
-        grab_win = static_cast<Window>(focused_win);
-      }
-    }
-
-    // Grab ONLY the pointer (never XGrabKeyboard!) using the native OS arrow cursor:
-    // - Spawns the system default cursor while GUI is open (no custom ImGui cursor).
-    // - Prevents mouse clicks from leaking into the game behind the HUD menu.
-    // - Avoids sending FocusOut (NotifyGrab) to Wine's winex11.drv (no UE4 hangs or desktop lock).
-    ensure_native_cursor_locked(dpy);
-    const unsigned long cursor_arg = native_cursor_;
-
-    bool ptr_ok = false;
-    if (fn_xgrab_pointer_) {
-      // PointerMotionMask (64) | ButtonPressMask (4) | ButtonReleaseMask (8) = 76
-      // GrabModeAsync = 1, CurrentTime = 0
-      if (grab_win > 1 && grab_win != root) {
-        const int res = fn_xgrab_pointer_(dpy, grab_win, False, 76u, 1, 1, 0, cursor_arg, 0);
-        ptr_ok = (res == 0 /* GrabSuccess */);
-      }
-      if (!ptr_ok && root != 0) {
-        const int res = fn_xgrab_pointer_(dpy, root, False, 76u, 1, 1, 0, cursor_arg, 0);
-        ptr_ok = (res == 0 /* GrabSuccess */);
-      }
-    }
-
-    is_grabbed_.store(ptr_ok, std::memory_order_relaxed);
-    keyboard_grabbed_.store(false, std::memory_order_relaxed);
-    // Keep pointer_cursor_hidden_ false so ImGui does not draw a duplicate custom software cursor.
-    pointer_cursor_hidden_.store(false, std::memory_order_relaxed);
-  } else {
-    if (fn_xungrab_pointer_) {
-      fn_xungrab_pointer_(dpy, 0);
-    }
-    is_grabbed_.store(false, std::memory_order_relaxed);
-    keyboard_grabbed_.store(false, std::memory_order_relaxed);
-    pointer_cursor_hidden_.store(false, std::memory_order_relaxed);
-    for (int i = 0; i < 3; ++i) {
-      mouse_down_[i].store(false, std::memory_order_relaxed);
-    }
-  }
-  if (fn_xflush_) {
-    fn_xflush_(dpy);
-  }
+void X11Backend::set_grab(bool /*grab*/) {
+  // Never call XGrabPointer or XGrabKeyboard on X11/XWayland:
+  // Proven via live Proton/UE4 (Wuthering Waves) profiling that XGrabPointer with
+  // owner_events=False deadlocks winex11.drv's main message loop ("Hang detected on GameThread").
+  // Non-blocking XQueryPointer / XTranslateCoordinates / XQueryKeymap in worker_loop() remain
+  // active; full hardware click isolation is provided by EvdevBackend (EVIOCGRAB) when available.
+  is_grabbed_.store(false, std::memory_order_relaxed);
+  keyboard_grabbed_.store(false, std::memory_order_relaxed);
+  pointer_cursor_hidden_.store(false, std::memory_order_relaxed);
 }
 
 void X11Backend::dispatch_mouse_buttons(InputManager& mgr, bool left, bool right, bool middle,
