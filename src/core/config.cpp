@@ -878,7 +878,7 @@ std::string format_keybind(const Keybind& kb) {
 std::string get_default_record_dir() {
   static const std::string cached_dir = []() -> std::string {
     if (const char* xdg_vid = std::getenv("XDG_VIDEOS_DIR"); xdg_vid && *xdg_vid) {
-      return std::string(xdg_vid) + "/Dolphin HUD";
+      return std::string(xdg_vid) + "/DolphinHUD";
     }
     if (const char* home = std::getenv("HOME"); home && *home) {
       std::error_code ec;
@@ -888,7 +888,7 @@ std::string get_default_record_dir() {
       }
       return (fs::path(home) / "Videos" / "DolphinHUD").string();
     }
-    return "/tmp/Dolphin HUD";
+    return "/tmp/DolphinHUD";
   }();
   return cached_dir;
 }

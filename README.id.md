@@ -103,7 +103,7 @@ Dolphin HUD ditulis dalam ISO C++26 menggunakan penyimpanan inline tetap (`std::
   - Mendukung akselerasi hardware **HEVC (H.265 / `hvc1`)** dan **H.264** via NVIDIA NVENC dan VAAPI dalam format **`.mp4 (FastStart)`**, **`.mkv (Matroska)`**, atau **`.webm (WebM)`** dengan kualitas **Adaptive CQP (CQ 16–30)** + **VBV Max Bitrate Ceiling (`4–80 Mbps`)** atau **Fixed VBR**, serta **Experimental Pure `1:1` Adaptive VFR**.
   - **Instant Replay Bebas Aus Disk (`F8`)**: Ring buffer paket video terkompresi di dalam RAM (`15s`, `30s`, `60s`, atau `120s`, `0 MB` RAM saat dimatikan) yang menyimpan N detik terakhir ke disk secara instan saat diminta.
   - **Lossless PNG Screenshot (`F10`)**: Encoder PNG latar belakang bebas dependensi dengan pilihan mode **Clean Game (Tanpa HUD)** atau **With HUD (Dengan HUD)**, mendukung swapchain 8-bit (`RGBA`/`BGRA`) maupun 10-bit HDR (`A2B10G10R10`/`A2R10G10B10`).
-  - Perekaman audio multi-sumber (Game Audio Saja, Mikrofon Saja, Game + Mikrofon stereo mixed, atau Mute) via PulseAudio/PipeWire yang langsung tersimpan rapi ke folder `$XDG_VIDEOS_DIR/Dolphin HUD` (`~/Videos/DolphinHUD` atau `~/Video/Dolphin HUD`).
+  - Perekaman audio multi-sumber (Game Audio Saja, Mikrofon Saja, Game + Mikrofon stereo mixed, atau Mute) via PulseAudio/PipeWire yang langsung tersimpan rapi ke folder `$XDG_VIDEOS_DIR/DolphinHUD` (`~/Videos/DolphinHUD` atau `~/Video/DolphinHUD`).
 - **Pemutar Video In-Game & Galeri Klip Rekaman**:
   - Tonton dan kelola video rekaman langsung di Kolom 3 menu konfigurasi (`Insert` / `F12`) tanpa perlu keluar dari game.
   - **Decoding Multi-Thread 60/120 FPS**: Pemutar video memanfaatkan thread decoding multi-core dengan sinkronisasi jam dan frame dropping adaptif saat beban sistem tinggi, menjaga audio dan video tetap sinkron tanpa stutter pada rekaman 60 maupun 120 FPS.
@@ -169,7 +169,7 @@ tar -xzf dolphin-hud-linux-x86_64.tar.gz -C ~/.local/lib/dolphin-hud/
 cp -f ~/.local/lib/dolphin-hud/dolphin-hud ~/.local/bin/dolphin-hud
 cp -f ~/.local/lib/dolphin-hud/dolphin_hud_recorder ~/.local/bin/dolphin_hud_recorder 2>/dev/null || true
 cp -f ~/.local/lib/dolphin-hud/dolphin_hud_recorder_bin ~/.local/bin/dolphin_hud_recorder_bin 2>/dev/null || true
-chmod 755 ~/.local/bin/dolphin-hud* ~/.local/lib/dolphin-hud/libdolphin_hud.so
+chmod 755 ~/.local/bin/dolphin-hud ~/.local/bin/dolphin_hud_recorder* ~/.local/lib/dolphin-hud/libdolphin_hud.so
 
 # 4. Hasilkan berkas manifes Vulkan implicit layer:
 cat > ~/.local/share/vulkan/implicit_layer.d/VkLayer_DOLPHIN_HUD_overlay.json << EOF
@@ -223,7 +223,7 @@ EOF
 >    - Memuat ulang aturan udev dengan perintah `sudo udevadm control --reload-rules` dan `sudo udevadm trigger --subsystem-match=powercap`.
 >    - Jika terdeteksi instalasi Flatpak Steam (`~/.var/app/com.valvesoftware.Steam`), memastikan kepemilikan folder manifes Vulkan Implicit Layer tetap milik akun pengguna biasa Anda (`chown -R $USER`).
 > 2. **Saat menjalankan `dolphin-hud --uninstall`**:
->    - Seluruh file utama di ruang pengguna (`~/.local/lib/dolphin-hud`, `~/.local/bin/dolphin-hud*`, manifes layer Vulkan, dan `~/.config/dolphin-hud`) dihapus **terlebih dahulu tanpa `sudo`**.
+>    - Seluruh file utama di ruang pengguna (`~/.local/lib/dolphin-hud`, `~/.local/bin/dolphin-hud ~/.local/bin/dolphin_hud_recorder*`, manifes layer Vulkan, dan `~/.config/dolphin-hud`) dihapus **terlebih dahulu tanpa `sudo`**.
 >    - Jika Anda tidak pernah mengaktifkan `sudo` saat instalasi, maka `dolphin-hud --uninstall` langsung selesai secara instan tanpa menanyakan `sudo` sama sekali.
 >    - Hanya jika file `/etc/udev/rules.d/99-dolphin-hud-*.rules` terdeteksi di sistem, skrip akan menanyakan konfirmasi opsional `[y/N]` apakah Anda ingin sekalian menghapus file aturan udev tersebut dengan `sudo` (Anda bebas menekan `N`/`Enter` untuk melewati `sudo`).
 
@@ -365,7 +365,7 @@ Untuk memastikan performa framerate game tetap mulus selama proses perekaman akt
 | **Instant Replay (`F8`)** | **In-RAM Encoded Packet Ring Buffer** (**OFF / `0 MB` RAM**, **15s**, **30s**, **60s**, atau **120s**) | Nol keausan tulis SSD/NVMe selama buffering; tekan **`F8`** untuk menyimpan `Replay_YYYYMMDD_HHMMSS.<ext>` ke disk. |
 | **Lossless Screenshot (`F10`)** | **Encoder PNG Latar Belakang Bebas Dependensi** (**Clean Game Tanpa HUD** atau **With HUD**, 8-bit & 10-bit HDR) | Disimpan secara asinkron ke `Screenshot_YYYYMMDD_HHMMSS_mmm.png` tanpa menghambat render game. |
 | **Perekaman Audio** | Rekam audio latensi rendah via PulseAudio / PipeWire: **Game Audio Saja**, **Mikrofon Saja**, **Game + Mikrofon (Stereo Mixed)**, atau **Mute**. | **Game Audio Saja** |
-| **Lokasi Penyimpanan** | Otomatis disimpan ke `$XDG_VIDEOS_DIR/Dolphin HUD` (`~/Videos/DolphinHUD` atau `~/Video/Dolphin HUD`). | `~/Videos/DolphinHUD` |
+| **Lokasi Penyimpanan** | Otomatis disimpan ke `$XDG_VIDEOS_DIR/DolphinHUD` (`~/Videos/DolphinHUD` atau `~/Video/DolphinHUD`). | `~/Videos/DolphinHUD` |
 
 ### Cara Menggunakan Perekam Layar, Instant Replay & Screenshot
 

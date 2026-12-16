@@ -353,7 +353,7 @@ void TelemetryCollector::update_api_vram_info(uint64_t used_bytes, uint64_t tota
 
 void TelemetryCollector::worker_loop() {
 #if defined(__linux__)
-  pthread_setname_np(pthread_self(), "dolphin_hud_telem");
+  pthread_setname_np(pthread_self(), "dhud_telem");
   // Set nice +10 to guarantee game engine and render threads take scheduling priority
   setpriority(PRIO_PROCESS, 0, 10);
 #endif

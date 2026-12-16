@@ -103,7 +103,7 @@ Dolphin HUD is written in ISO C++26 using fixed inline storage (`std::inplace_ve
   - Supports hardware-accelerated **HEVC (H.265 / `hvc1`)** and **H.264** via NVIDIA NVENC and VAAPI in **`.mp4 (FastStart)`**, **`.mkv (Matroska)`**, or **`.webm (WebM)`** containers, with **Adaptive CQP (CQ 16–30)** + **VBV Max Bitrate Ceiling (`4–80 Mbps`)** or **Fixed VBR**, plus **Experimental Pure `1:1` Adaptive VFR**.
   - **Zero-Disk-Wear Instant Replay (`F8`)**: Optional In-RAM encoded packet ring buffer (`15s`, `30s`, `60s`, or `120s`, `0 MB` RAM when disabled) that flushes the last N seconds to disk on demand.
   - **Lossless PNG Screenshot (`F10`)**: Dependency-free background PNG encoder with **Clean Game (Without HUD)** or **With HUD** capture modes, supporting both 8-bit (`RGBA`/`BGRA`) and 10-bit HDR (`A2B10G10R10`/`A2R10G10B10`) swapchains.
-  - Multi-source audio recording (Game Audio, Microphone Only, Game + Microphone mixed in stereo, or Mute) via PulseAudio/PipeWire saved directly to `$XDG_VIDEOS_DIR/Dolphin HUD` (`~/Videos/DolphinHUD` or `~/Video/Dolphin HUD`).
+  - Multi-source audio recording (Game Audio, Microphone Only, Game + Microphone mixed in stereo, or Mute) via PulseAudio/PipeWire saved directly to `$XDG_VIDEOS_DIR/DolphinHUD` (`~/Videos/DolphinHUD` or `~/Video/DolphinHUD`).
 - **In-Game Video Player & Recorded Clips Gallery**:
   - Review saved clips directly in Column 3 of the configuration menu (`Insert` / `F12`) without leaving your game.
   - **Multi-Threaded 60/120 FPS Decoding**: Video decoding uses multi-core decoding threads with clock resync and adaptive frame dropping under high system load, keeping audio and video tightly synchronized on 60 FPS and 120 FPS clips without stutter.
@@ -169,7 +169,7 @@ tar -xzf dolphin-hud-linux-x86_64.tar.gz -C ~/.local/lib/dolphin-hud/
 cp -f ~/.local/lib/dolphin-hud/dolphin-hud ~/.local/bin/dolphin-hud
 cp -f ~/.local/lib/dolphin-hud/dolphin_hud_recorder ~/.local/bin/dolphin_hud_recorder 2>/dev/null || true
 cp -f ~/.local/lib/dolphin-hud/dolphin_hud_recorder_bin ~/.local/bin/dolphin_hud_recorder_bin 2>/dev/null || true
-chmod 755 ~/.local/bin/dolphin-hud* ~/.local/lib/dolphin-hud/libdolphin_hud.so
+chmod 755 ~/.local/bin/dolphin-hud ~/.local/bin/dolphin_hud_recorder* ~/.local/lib/dolphin-hud/libdolphin_hud.so
 
 # 4. Generate Vulkan implicit layer manifest:
 cat > ~/.local/share/vulkan/implicit_layer.d/VkLayer_DOLPHIN_HUD_overlay.json << EOF
@@ -223,7 +223,7 @@ EOF
 >    - Reloads udev rules via `sudo udevadm control --reload-rules` and `sudo udevadm trigger --subsystem-match=powercap`.
 >    - If Flatpak Steam (`~/.var/app/com.valvesoftware.Steam`) is installed, ensures the copied Vulkan layer manifest directory is owned by your normal user account (`chown -R $USER`).
 > 2. **During `dolphin-hud --uninstall`**:
->    - All user-space files (`~/.local/lib/dolphin-hud`, `~/.local/bin/dolphin-hud*`, Vulkan layer manifest, and `~/.config/dolphin-hud`) are removed **first without `sudo`**.
+>    - All user-space files (`~/.local/lib/dolphin-hud`, `~/.local/bin/dolphin-hud ~/.local/bin/dolphin_hud_recorder*`, Vulkan layer manifest, and `~/.config/dolphin-hud`) are removed **first without `sudo`**.
 >    - If you never enabled `sudo` during installation, `dolphin-hud --uninstall` finishes immediately without asking for `sudo`.
 >    - Only if `/etc/udev/rules.d/99-dolphin-hud-*.rules` exists on your system, it asks an optional `[y/N]` prompt whether you also want to remove the system udev rule via `sudo` (so you can press `N` to skip `sudo` at any time).
 
@@ -365,7 +365,7 @@ To ensure high-framerate gameplay is never penalized during active recording:
 | **Instant Replay (`F8`)** | **In-RAM Encoded Packet Ring Buffer** (**OFF / `0 MB` RAM**, **15s**, **30s**, **60s**, or **120s**) | Zero SSD/NVMe disk wear while buffering; press **`F8`** to flush `Replay_YYYYMMDD_HHMMSS.<ext>` to disk. |
 | **Lossless Screenshot (`F10`)** | **Dependency-Free Background PNG Writer** (**Clean Game Without HUD** or **With HUD**, 8-bit & 10-bit HDR) | Saved asynchronously to `Screenshot_YYYYMMDD_HHMMSS_mmm.png` with zero render stall. |
 | **Audio Capture** | Low-latency audio via PulseAudio / PipeWire: **Game Audio Only**, **Microphone Only**, **Game + Microphone (Stereo Mixed)**, or **Mute**. | **Game Audio Only** |
-| **Storage Destination** | Automatically saved to `$XDG_VIDEOS_DIR/Dolphin HUD` (`~/Videos/DolphinHUD` or `~/Video/Dolphin HUD`). | `~/Videos/DolphinHUD` |
+| **Storage Destination** | Automatically saved to `$XDG_VIDEOS_DIR/DolphinHUD` (`~/Videos/DolphinHUD` or `~/Video/DolphinHUD`). | `~/Videos/DolphinHUD` |
 
 ### How to Use Screen Recorder, Instant Replay & Screenshot
 
