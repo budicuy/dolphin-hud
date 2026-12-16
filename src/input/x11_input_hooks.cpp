@@ -94,7 +94,9 @@ using PFN_XGrabPointer = int (*)(Display*, Window, Bool, unsigned int, int, int,
 using PFN_XUngrabPointer = int (*)(Display*, Time);
 using PFN_XDefineCursor = int (*)(Display*, Window, Cursor);
 using PFN_XUndefineCursor = int (*)(Display*, Window);
+using PFN_XQueryExtension = Bool (*)(Display*, const char*, int*, int*, int*);
 using PFN_XFixesShowCursor = void (*)(Display*, Window);
+using PFN_XFixesHideCursor = void (*)(Display*, Window);
 
 std::atomic<void*> g_real_XNextEvent{nullptr};
 std::atomic<void*> g_real_XPeekEvent{nullptr};
@@ -112,7 +114,9 @@ std::atomic<void*> g_real_XGrabPointer{nullptr};
 std::atomic<void*> g_real_XUngrabPointer{nullptr};
 std::atomic<void*> g_real_XDefineCursor{nullptr};
 std::atomic<void*> g_real_XUndefineCursor{nullptr};
+std::atomic<void*> g_real_XQueryExtension{nullptr};
 std::atomic<void*> g_real_XFixesShowCursor{nullptr};
+std::atomic<void*> g_real_XFixesHideCursor{nullptr};
 
 // Per-thread state for the game's own X11 thread/Display (e.g., Wine's winex11.drv).
 struct SavedGameGrab {
@@ -135,6 +139,8 @@ thread_local Window tl_cursor_window = 0;
 thread_local Cursor tl_saved_cursor = 0;
 thread_local bool tl_cursor_overridden = false;
 thread_local Window tl_xfixes_shown_window = 0;
+thread_local Display* tl_xi_opcode_display = nullptr;
+thread_local int tl_xi_opcode = -1;
 
 // Frozen pointer coordinates for XQueryPointer while HUD menu is open.
 thread_local bool tl_has_frozen_ptr = false;
@@ -159,6 +165,40 @@ void emit_wheel_dedup(int dir, Time ev_time) noexcept {
 bool is_xi2_mouse_event(int evtype) noexcept {
   return evtype == kXiButtonPress || evtype == kXiButtonRelease || evtype == kXiMotion ||
          evtype == kXiRawButtonPress || evtype == kXiRawButtonRelease || evtype == kXiRawMotion;
+}
+
+int get_xi2_opcode(Display* dpy) noexcept {
+  if (!dpy) return -1;
+  if (tl_xi_opcode_display == dpy && tl_xi_opcode >= 0) {
+    return tl_xi_opcode;
+  }
+  auto fn_qext = resolve_x11_fn<PFN_XQueryExtension>("XQueryExtension", g_real_XQueryExtension);
+  if (!fn_qext) return -1;
+  int opcode = 0;
+  int event_base = 0;
+  int error_base = 0;
+  if (fn_qext(dpy, "XInputExtension", &opcode, &event_base, &error_base)) {
+    tl_xi_opcode_display = dpy;
+    tl_xi_opcode = opcode;
+    return opcode;
+  }
+  return -1;
+}
+
+Window safe_event_window(const XEvent* ev) noexcept {
+  if (!ev) return 0;
+  switch (ev->type) {
+    case ButtonPress:
+    case ButtonRelease:
+    case MotionNotify:
+    case KeyPress:
+    case KeyRelease:
+    case EnterNotify:
+    case FocusIn:
+      return ev->xany.window;
+    default:
+      return 0;
+  }
 }
 
 void sync_game_cursor_and_grab_on_this_thread(Display* dpy, Window live_window) noexcept {
@@ -186,16 +226,22 @@ void sync_game_cursor_and_grab_on_this_thread(Display* dpy, Window live_window) 
   }
 
   // 2. Unhide cursor if Wine hid it via XFixesHideCursor (libXfixes.so.3).
-  //    Wine's winex11.drv may hide the cursor on either the game window or root window;
-  //    XFixesShowCursor is per-client idempotent (safe no-op if not hidden).
-  Window target_win = (live_window != 0) ? live_window : tl_cursor_window;
+  //    CRITICAL: XFixesShowCursor generates a fatal BadMatch X11 error if the cursor is NOT
+  //    currently hidden for this client on that window. Calling XFixesHideCursor immediately
+  //    followed by XFixesShowCursor is 100% idempotent and error-free on Xorg/XWayland
+  //    whether the cursor was already hidden or not.
+  Window target_win = (tl_cursor_window != 0) ? tl_cursor_window : live_window;
   if (suppressed && target_win != 0 && tl_xfixes_shown_window == 0) {
+    auto fn_hide =
+        resolve_xfixes_fn<PFN_XFixesHideCursor>("XFixesHideCursor", g_real_XFixesHideCursor);
     auto fn_show =
         resolve_xfixes_fn<PFN_XFixesShowCursor>("XFixesShowCursor", g_real_XFixesShowCursor);
-    if (fn_show) {
+    if (fn_hide && fn_show) {
+      fn_hide(dpy, target_win);
       fn_show(dpy, target_win);
       Window root_win = DefaultRootWindow(dpy);
       if (root_win != 0 && root_win != target_win) {
+        fn_hide(dpy, root_win);
         fn_show(dpy, root_win);
       }
       tl_xfixes_shown_window = target_win;
@@ -247,7 +293,13 @@ void suppress_event_if_mouse(Display* dpy, XEvent* ev) noexcept {
   // 2. XInput2 GenericEvent (XI_RawMotion, XI_Motion, XI_RawButtonPress/Release, etc.)
   //    Intercepted directly here because Wine's winex11.so resolves XGetEventData via dlsym()
   //    instead of PLT, which would otherwise bypass an LD_PRELOAD XGetEventData hook.
+  //    Verify ev->xcookie.extension matches XInputExtension opcode so non-XI2 generic events
+  //    (Present/DRI3/RandR) are never touched.
   if (ev->type == GenericEvent && is_xi2_mouse_event(ev->xcookie.evtype)) {
+    const int xi_opcode = get_xi2_opcode(dpy);
+    if (xi_opcode >= 0 && ev->xcookie.extension != xi_opcode) {
+      return;
+    }
     auto get_fn = resolve_x11_fn<PFN_XGetEventData>("XGetEventData", g_real_XGetEventData);
     auto free_fn = resolve_x11_fn<PFN_XFreeEventData>("XFreeEventData", g_real_XFreeEventData);
     if (get_fn && get_fn(dpy, &ev->xcookie)) {
@@ -277,7 +329,7 @@ __attribute__((visibility("default"))) int XNextEvent(Display* display, XEvent* 
   if (!real_fn) return 0;
   int res = real_fn(display, event_return);
   if (event_return) {
-    Window live_w = (event_return->type == GenericEvent) ? 0 : event_return->xany.window;
+    Window live_w = safe_event_window(event_return);
     sync_game_cursor_and_grab_on_this_thread(display, live_w);
   }
   if (dolphin_hud::is_x11_game_input_suppressed()) {
@@ -291,7 +343,7 @@ __attribute__((visibility("default"))) int XPeekEvent(Display* display, XEvent* 
   if (!real_fn) return 0;
   int res = real_fn(display, event_return);
   if (event_return) {
-    Window live_w = (event_return->type == GenericEvent) ? 0 : event_return->xany.window;
+    Window live_w = safe_event_window(event_return);
     sync_game_cursor_and_grab_on_this_thread(display, live_w);
   }
   if (dolphin_hud::is_x11_game_input_suppressed()) {
@@ -306,7 +358,7 @@ __attribute__((visibility("default"))) Bool XCheckMaskEvent(Display* display, lo
   if (!real_fn) return False;
   Bool res = real_fn(display, event_mask, event_return);
   if (res && event_return) {
-    Window live_w = (event_return->type == GenericEvent) ? 0 : event_return->xany.window;
+    Window live_w = safe_event_window(event_return);
     sync_game_cursor_and_grab_on_this_thread(display, live_w);
     if (dolphin_hud::is_x11_game_input_suppressed()) {
       suppress_event_if_mouse(display, event_return);
@@ -335,7 +387,7 @@ __attribute__((visibility("default"))) Bool XCheckTypedEvent(Display* display, i
   if (!real_fn) return False;
   Bool res = real_fn(display, event_type, event_return);
   if (res && event_return) {
-    Window live_w = (event_return->type == GenericEvent) ? 0 : event_return->xany.window;
+    Window live_w = safe_event_window(event_return);
     sync_game_cursor_and_grab_on_this_thread(display, live_w);
     if (dolphin_hud::is_x11_game_input_suppressed()) {
       suppress_event_if_mouse(display, event_return);
@@ -366,7 +418,7 @@ __attribute__((visibility("default"))) Bool XCheckIfEvent(Display* display, XEve
   if (!real_fn) return False;
   Bool res = real_fn(display, event_return, predicate, arg);
   if (res && event_return) {
-    Window live_w = (event_return->type == GenericEvent) ? 0 : event_return->xany.window;
+    Window live_w = safe_event_window(event_return);
     sync_game_cursor_and_grab_on_this_thread(display, live_w);
     if (dolphin_hud::is_x11_game_input_suppressed()) {
       suppress_event_if_mouse(display, event_return);
