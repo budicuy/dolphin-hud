@@ -150,13 +150,22 @@ ImU32 get_metric_value_color(MetricType m, const TelemetryData& d, const HudConf
       if (val > 0.1f && val < 45.0f) return col_yellow;
       break;
     }
-    case MetricType::Fps1Low:
-    case MetricType::Fps01Low: {
-      float val = (m == MetricType::Fps1Low) ? d.fps_1pct_low : d.fps_01pct_low;
+    case MetricType::Fps1Low: {
+      float val = d.fps_1pct_low;
       if (val > 0.1f && (val < 25.0f || (d.fps_avg > 10.0f && val < 0.45f * d.fps_avg))) {
         return col_red;
       }
-      if (val > 0.1f && (val < 45.0f || (d.fps_avg > 10.0f && val < 0.60f * d.fps_avg))) {
+      if (val > 0.1f && (val < 40.0f || (d.fps_avg > 10.0f && val < 0.65f * d.fps_avg))) {
+        return col_yellow;
+      }
+      break;
+    }
+    case MetricType::Fps01Low: {
+      float val = d.fps_01pct_low;
+      if (val > 0.1f && (val < 15.0f || (d.fps_avg > 10.0f && val < 0.30f * d.fps_avg))) {
+        return col_red;
+      }
+      if (val > 0.1f && (val < 30.0f || (d.fps_avg > 10.0f && val < 0.50f * d.fps_avg))) {
         return col_yellow;
       }
       break;
