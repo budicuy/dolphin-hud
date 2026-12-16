@@ -538,6 +538,12 @@ HudConfig init_config_from_env(const char* env_value) {
   if (!load_config_from_disk(cfg)) {
     apply_preset_standard(cfg);
   }
+  if (cfg.enabled) {
+    const char* open_gui_env = std::getenv("DOLPHIN_HUD_OPEN_GUI");
+    if (open_gui_env && std::strcmp(open_gui_env, "1") == 0) {
+      cfg.gui_open = true;
+    }
+  }
   return cfg;
 }
 

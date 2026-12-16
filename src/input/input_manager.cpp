@@ -394,15 +394,6 @@ void InputManager::sync_grab_state(ImGuiIO& io, const HudConfig& cfg) {
     pending_ungrab_ = false;
     io.MouseDrawCursor = false;
   } else if (cfg.gui_open) {
-    if ((!evdev_backend_ || !evdev_backend_->is_mouse_grabbed()) && use_x11_grab &&
-        (!x11_backend_ || !x11_backend_->is_grabbed())) {
-      const auto now = std::chrono::steady_clock::now();
-      if (last_x11_grab_retry_ == std::chrono::steady_clock::time_point{} ||
-          (now - last_x11_grab_retry_) >= std::chrono::milliseconds(50)) {
-        set_x11_grab(true);
-        last_x11_grab_retry_ = now;
-      }
-    }
     io.MouseDrawCursor = should_draw_sw_cursor();
   }
   prev_gui_open_ = cfg.gui_open;
