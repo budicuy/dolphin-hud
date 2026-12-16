@@ -201,6 +201,10 @@ TEST_CASE("Core: GUI Presets & INI Persistence") {
     test_cfg.gui_scale = 1.35f;
     test_cfg.dim_labels_enabled = false;
     test_cfg.bind_toggle_hud = Keybind{56, 33};  // LeftAlt + F
+    test_cfg.bg_rounding_pct = 100.0f;
+    test_cfg.bg_color = {22, 18, 36, 255};
+    test_cfg.border_thickness = 2.5f;
+    test_cfg.border_color = {217, 38, 200, 255};
     CHECK(save_ini_file(ini_path, test_cfg, "Test Scale"));
 
     HudConfig loaded_cfg;
@@ -210,6 +214,14 @@ TEST_CASE("Core: GUI Presets & INI Persistence") {
     CHECK(loaded_cfg.bind_toggle_hud.mod_key == 56);
     CHECK(loaded_cfg.bind_toggle_hud.main_key == 33);
     CHECK(format_keybind(loaded_cfg.bind_toggle_hud) == "Alt + F");
+    CHECK(loaded_cfg.bg_rounding_pct == doctest::Approx(100.0f));
+    CHECK(loaded_cfg.bg_color.r == 22);
+    CHECK(loaded_cfg.bg_color.g == 18);
+    CHECK(loaded_cfg.bg_color.b == 36);
+    CHECK(loaded_cfg.border_thickness == doctest::Approx(2.5f));
+    CHECK(loaded_cfg.border_color.r == 217);
+    CHECK(loaded_cfg.border_color.g == 38);
+    CHECK(loaded_cfg.border_color.b == 200);
 
     fs::path rroot = find_repo_root();
     if (!rroot.empty()) {

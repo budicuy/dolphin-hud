@@ -196,6 +196,24 @@ static inline int safe_strtoi(std::string_view str, int fallback = 0) {
   return dolphin_hud::parse::parse_int_or(str, fallback);
 }
 
+bool parse_rgb_triplet(std::string_view sv, ColorRGBA& out) noexcept {
+  int r = 0, g = 0, b = 0;
+  if (!dolphin_hud::parse::parse_int_prefix(sv, r, &sv)) return false;
+  sv = dolphin_hud::parse::trim_leading_whitespace(sv);
+  if (!sv.starts_with(',')) return false;
+  sv.remove_prefix(1);
+  if (!dolphin_hud::parse::parse_int_prefix(sv, g, &sv)) return false;
+  sv = dolphin_hud::parse::trim_leading_whitespace(sv);
+  if (!sv.starts_with(',')) return false;
+  sv.remove_prefix(1);
+  if (!dolphin_hud::parse::parse_int(sv, b)) return false;
+  out.r = static_cast<uint8_t>(std::clamp(r, 0, 255));
+  out.g = static_cast<uint8_t>(std::clamp(g, 0, 255));
+  out.b = static_cast<uint8_t>(std::clamp(b, 0, 255));
+  out.a = 255;
+  return true;
+}
+
 }  // namespace
 
 float safe_strtof(std::string_view str, float fallback) noexcept {
@@ -245,6 +263,12 @@ bool save_ini_file(const std::string& path, const HudConfig& cfg, const char* he
                static_cast<int>(cfg.text_color.g), static_cast<int>(cfg.text_color.b));
   std::fprintf(fp, "text_opacity=%.3f\n", cfg.text_opacity);
   std::fprintf(fp, "bg_alpha=%.3f\n", cfg.bg_alpha);
+  std::fprintf(fp, "bg_rounding_pct=%.1f\n", std::clamp(cfg.bg_rounding_pct, 0.0f, 100.0f));
+  std::fprintf(fp, "bg_color=%d,%d,%d\n", static_cast<int>(cfg.bg_color.r),
+               static_cast<int>(cfg.bg_color.g), static_cast<int>(cfg.bg_color.b));
+  std::fprintf(fp, "border_thickness=%.2f\n", std::clamp(cfg.border_thickness, 0.0f, 6.0f));
+  std::fprintf(fp, "border_color=%d,%d,%d\n", static_cast<int>(cfg.border_color.r),
+               static_cast<int>(cfg.border_color.g), static_cast<int>(cfg.border_color.b));
   std::fprintf(fp, "outline_enabled=%d\n", cfg.outline_enabled ? 1 : 0);
   std::fprintf(fp, "outline_thickness=%.2f\n", cfg.outline_thickness);
   std::fprintf(fp, "shadow_enabled=%d\n", cfg.shadow_enabled ? 1 : 0);
@@ -347,32 +371,25 @@ bool load_ini_file(const std::string& path, HudConfig& cfg) {
       cfg.font_scale = cfg.font_size_px / kAtlasBaseFontSizePx;
       parsed_any = true;
     } else if (key == "text_color") {
-      int r = 255, g = 255, b = 255;
-      std::string_view sv = val;
-      if (dolphin_hud::parse::parse_int_prefix(sv, r, &sv)) {
-        sv = dolphin_hud::parse::trim_leading_whitespace(sv);
-        if (sv.starts_with(',')) {
-          sv.remove_prefix(1);
-          if (dolphin_hud::parse::parse_int_prefix(sv, g, &sv)) {
-            sv = dolphin_hud::parse::trim_leading_whitespace(sv);
-            if (sv.starts_with(',')) {
-              sv.remove_prefix(1);
-              if (dolphin_hud::parse::parse_int(sv, b)) {
-                cfg.text_color.r = static_cast<uint8_t>(std::clamp(r, 0, 255));
-                cfg.text_color.g = static_cast<uint8_t>(std::clamp(g, 0, 255));
-                cfg.text_color.b = static_cast<uint8_t>(std::clamp(b, 0, 255));
-                cfg.text_color.a = 255;
-              }
-            }
-          }
-        }
-      }
+      parse_rgb_triplet(val, cfg.text_color);
       parsed_any = true;
     } else if (key == "text_opacity") {
       cfg.text_opacity = std::clamp(safe_strtof(val, 1.0f), 0.05f, 1.0f);
       parsed_any = true;
     } else if (key == "bg_alpha") {
       cfg.bg_alpha = std::clamp(safe_strtof(val, 0.38f), 0.0f, 1.0f);
+      parsed_any = true;
+    } else if (key == "bg_rounding_pct") {
+      cfg.bg_rounding_pct = std::clamp(safe_strtof(val, 15.0f), 0.0f, 100.0f);
+      parsed_any = true;
+    } else if (key == "bg_color") {
+      parse_rgb_triplet(val, cfg.bg_color);
+      parsed_any = true;
+    } else if (key == "border_thickness") {
+      cfg.border_thickness = std::clamp(safe_strtof(val, 0.0f), 0.0f, 6.0f);
+      parsed_any = true;
+    } else if (key == "border_color") {
+      parse_rgb_triplet(val, cfg.border_color);
       parsed_any = true;
     } else if (key == "outline_enabled") {
       cfg.outline_enabled = (safe_strtoi(val, 1) != 0);

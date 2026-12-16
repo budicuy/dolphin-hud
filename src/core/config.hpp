@@ -132,9 +132,13 @@ struct HudConfig {
   float font_size_px = 20.0f;
   float font_scale = 20.0f / kAtlasBaseFontSizePx;
 
-  // Opacity controls (0.0f .. 1.0f)
+  // Opacity & HUD Box Styling controls
   float text_opacity = 1.0f;
   float bg_alpha = 0.38f;
+  float bg_rounding_pct = 15.0f;  // 0% (sharp) .. 100% (full pill/capsule)
+  ColorRGBA bg_color = {13, 13, 15, 255};
+  float border_thickness = 0.0f;  // 0.0px (off) .. 6.0px
+  ColorRGBA border_color = {217, 38, 200, 255};
 
   // Outline controls
   bool outline_enabled = true;

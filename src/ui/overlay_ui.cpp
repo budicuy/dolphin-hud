@@ -736,11 +736,16 @@ void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_
                                     static_cast<uint32_t>(ImGuiWindowFlags_NoMove) |
                                     static_cast<uint32_t>(ImGuiWindowFlags_NoInputs));
 
-  if (cfg.background == BackgroundStyle::None || cfg.bg_alpha <= 0.001f) {
+  const bool has_bg = (cfg.background != BackgroundStyle::None && cfg.bg_alpha > 0.001f);
+  const float border_px = std::clamp(cfg.border_thickness, 0.0f, 6.0f);
+  const bool has_border = (border_px > 0.05f);
+  const float effective_bg_alpha = has_bg ? cfg.bg_alpha : 0.0f;
+
+  if (!has_bg && !has_border) {
     flags = static_cast<ImGuiWindowFlags>(static_cast<uint32_t>(flags) |
                                           static_cast<uint32_t>(ImGuiWindowFlags_NoBackground));
   } else {
-    ImGui::SetNextWindowBgAlpha(cfg.bg_alpha);
+    ImGui::SetNextWindowBgAlpha(effective_bg_alpha);
   }
 
   static ImVec2 s_last_hud_size(160.0f, 48.0f);
@@ -784,12 +789,23 @@ void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_
 
   ImGui::SetNextWindowPos(pos, ImGuiCond_Always, pivot);
 
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, cfg.background == BackgroundStyle::None
-                                                       ? ImVec2(4.0f, 4.0f)
-                                                       : ImVec2(12.0f, 8.0f));
-  ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.05f, 0.05f, 0.06f, cfg.bg_alpha));
+  const float rounding_frac = std::clamp(cfg.bg_rounding_pct, 0.0f, 100.0f) / 100.0f;
+  const float max_radius = std::max(0.0f, std::min(s_last_hud_size.x, s_last_hud_size.y) * 0.5f);
+  const float rounding_px = rounding_frac * max_radius;
+  const float pad_x = (has_bg || has_border) ? (12.0f + rounding_frac * 8.0f) : 4.0f;
+  const float pad_y = (has_bg || has_border) ? 8.0f : 4.0f;
+
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, has_border ? border_px : 0.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, rounding_px);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad_x, pad_y));
+  ImGui::PushStyleColor(ImGuiCol_WindowBg,
+                        ImVec4(static_cast<float>(cfg.bg_color.r) / 255.0f,
+                               static_cast<float>(cfg.bg_color.g) / 255.0f,
+                               static_cast<float>(cfg.bg_color.b) / 255.0f, effective_bg_alpha));
+  ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(static_cast<float>(cfg.border_color.r) / 255.0f,
+                                                static_cast<float>(cfg.border_color.g) / 255.0f,
+                                                static_cast<float>(cfg.border_color.b) / 255.0f,
+                                                has_border ? 1.0f : 0.0f));
 
   if (ImGui::Begin("##DolphinHUD_Overlay", nullptr, flags)) {
     ImVec2 cur_win_size = ImGui::GetWindowSize();
@@ -898,7 +914,7 @@ void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_
   }
   ImGui::End();
 
-  ImGui::PopStyleColor(1);
+  ImGui::PopStyleColor(2);
   ImGui::PopStyleVar(3);
   if (chosen_font) {
     ImGui::PopFont();
