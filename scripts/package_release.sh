@@ -33,11 +33,11 @@ fi
 echo "[✓] GLIBC portability gate PASSED (0 symbols >= GLIBC_2.36)."
 
 EXPORT_COUNT="$(nm -D --defined-only "$BUILD_DIR/libdolphin_hud.so" | wc -l | tr -d ' ')"
-if [ "$EXPORT_COUNT" -ne 8 ]; then
-    echo "[!] ERROR: Expected exactly 8 exported ABI symbols in libdolphin_hud.so, found $EXPORT_COUNT!" >&2
+if [ "$EXPORT_COUNT" -ne 19 ]; then
+    echo "[!] ERROR: Expected exactly 19 exported ABI symbols in libdolphin_hud.so, found $EXPORT_COUNT!" >&2
     exit 1
 fi
-echo "[✓] ABI symbol visibility gate PASSED (8 exported Vulkan/GLX/EGL entrypoints)."
+echo "[✓] ABI symbol visibility gate PASSED (19 exported Vulkan/GLX/EGL/X11 entrypoints)."
 
 echo "[*] Verifying zero DT_NEEDED dependencies on libGL/libGLX/libEGL/libOpenGL..."
 if LC_ALL=C readelf -d "$BUILD_DIR/libdolphin_hud.so" | grep NEEDED | grep -E "lib(GLX|EGL|OpenGL|GL)\.so"; then

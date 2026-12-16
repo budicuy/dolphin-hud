@@ -219,8 +219,8 @@ TEST_CASE("Input Manager") {
         bool sym_qptr = (dlsym(handle, "XQueryPointer") != nullptr);
         CHECK_MESSAGE(!sym_poll, "SDL_PollEvent not exported by libdolphin_hud.so");
         CHECK_MESSAGE(!sym_peep, "SDL_PeepEvents not exported by libdolphin_hud.so");
-        CHECK_MESSAGE(!sym_x11, "XNextEvent not exported by libdolphin_hud.so");
-        CHECK_MESSAGE(!sym_qptr, "XQueryPointer not exported by libdolphin_hud.so");
+        CHECK_MESSAGE(sym_x11, "XNextEvent exported for LD_PRELOAD in-process input isolation");
+        CHECK_MESSAGE(sym_qptr, "XQueryPointer exported for LD_PRELOAD in-process input isolation");
         dlclose(handle);
       }
     }
@@ -330,14 +330,16 @@ TEST_CASE("Input Manager") {
       std::string ver_src = read_text_file(rroot / "manifest" / "libdolphin_hud.version");
       clean_version_script =
           (ver_src.find("SDL_") == std::string::npos &&
-           ver_src.find("XNextEvent") == std::string::npos &&
-           ver_src.find("XQueryPointer") == std::string::npos &&
+           ver_src.find("XNextEvent") != std::string::npos &&
+           ver_src.find("XGetEventData") != std::string::npos &&
+           ver_src.find("XQueryPointer") != std::string::npos &&
+           ver_src.find("XWarpPointer") != std::string::npos &&
            ver_src.find("vkNegotiateLoaderLayerInterfaceVersion") != std::string::npos &&
            ver_src.find("glXSwapBuffers") != std::string::npos &&
            ver_src.find("eglSwapBuffers") != std::string::npos);
     }
     CHECK_MESSAGE(clean_version_script,
-                  "11.2 Clean DSO version script without polluting SDL or X11 intercept hooks");
+                  "11.2 Clean DSO version script with controlled Vulkan/GL/X11/XI2 exports only");
 
     bool launch_guidance_present = rroot.empty();
     if (!rroot.empty()) {

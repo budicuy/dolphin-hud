@@ -1,16 +1,20 @@
 #include "input_manager.hpp"
 #include "gui_menu.hpp"
+#include "x11_input_hooks.hpp"
 
 #include "imgui.h"
 
 #include <linux/input.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cfloat>
 
 namespace dolphin_hud {
 
 namespace {
+
+std::atomic<bool> g_x11_game_input_suppressed{false};
 
 void release_imgui_inputs(ImGuiIO& io) {
   io.MouseDrawCursor = false;
@@ -77,6 +81,14 @@ bool is_mod_held(uint32_t mod_key, const std::bitset<512>& keys_down) noexcept {
 
 }  // namespace
 
+void set_x11_game_input_suppressed(bool suppressed) noexcept {
+  g_x11_game_input_suppressed.store(suppressed, std::memory_order_release);
+}
+
+bool is_x11_game_input_suppressed() noexcept {
+  return g_x11_game_input_suppressed.load(std::memory_order_acquire);
+}
+
 bool matches_keybind(uint32_t code, const Keybind& kb, const std::bitset<512>& keys_down) noexcept {
   if (kb.main_key == 0 || code != kb.main_key) return false;
   if (kb.mod_key != 0) {
@@ -98,6 +110,7 @@ InputManager::InputManager()
 }
 
 InputManager::~InputManager() {
+  set_x11_game_input_suppressed(false);
   set_mouse_grab(false);
   set_x11_grab(false);
   if (evdev_backend_) evdev_backend_->shutdown();
@@ -356,6 +369,7 @@ void InputManager::sync_grab_state(ImGuiIO& io, const HudConfig& cfg) {
   };
 
   if (cfg.gui_open && !prev_gui_open_) {
+    set_x11_game_input_suppressed(true);
     // GUI just opened: center ImGui cursor and grab mouse device so clicks don't leak into game
     if (cursor_x_ < 0.0f || cursor_y_ < 0.0f) {
       cursor_x_ = io.DisplaySize.x * 0.5f;
@@ -376,6 +390,7 @@ void InputManager::sync_grab_state(ImGuiIO& io, const HudConfig& cfg) {
   } else if (!cfg.gui_open && prev_gui_open_) {
     // GUI just closed: auto-save current config, release ImGui cursor/inputs, and ungrab mouse back
     // to game
+    set_x11_game_input_suppressed(false);
     save_config_to_disk(cfg);
     release_imgui_inputs(io);
     io.MouseDrawCursor = false;
@@ -402,6 +417,7 @@ void InputManager::sync_grab_state(ImGuiIO& io, const HudConfig& cfg) {
 void InputManager::update_for_frame(ImGuiIO& io, HudConfig& cfg, float display_width,
                                     float display_height) {
   if (!cfg.enabled) {
+    set_x11_game_input_suppressed(false);
     if (prev_gui_open_) {
       release_imgui_inputs(io);
       set_mouse_grab(false);

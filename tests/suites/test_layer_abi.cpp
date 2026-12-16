@@ -169,24 +169,39 @@ ElfAuditResult audit_libdolphin_hud_elf(const fs::path& so_path) {
 TEST_CASE("Layer: ABI, Symbols, & Portability") {
   fs::path so_path = find_libdolphin_hud_path();
 
-  SUBCASE("Suite 7: Dynamic Symbol Audit (Exact 8 Exported Symbols)") {
+  SUBCASE("Suite 7: Dynamic Symbol Audit (Exact 19 Exported Symbols)") {
     ElfAuditResult audit = audit_libdolphin_hud_elf(so_path);
     CHECK_MESSAGE(audit.file_found, "libdolphin_hud.so binary must exist on disk");
     CHECK_MESSAGE(audit.elf_valid, "libdolphin_hud.so must be a valid 64-bit ELF shared object");
 
-    // Exact 8 exported ABI dynamic symbols required by the Vulkan layer and OpenGL/EGL hooks
+    // Exact 19 exported ABI dynamic symbols required by Vulkan, OpenGL/EGL, and X11/XI2 hooks
     const std::vector<std::string> expected_symbols = {
-        "eglGetProcAddress",     "eglSwapBuffers",
-        "glXGetProcAddress",     "glXGetProcAddressARB",
-        "glXSwapBuffers",        "vkGetDeviceProcAddr",
-        "vkGetInstanceProcAddr", "vkNegotiateLoaderLayerInterfaceVersion",
+        "XCheckIfEvent",
+        "XCheckMaskEvent",
+        "XCheckTypedEvent",
+        "XCheckTypedWindowEvent",
+        "XCheckWindowEvent",
+        "XDefineCursor",
+        "XGetEventData",
+        "XNextEvent",
+        "XPeekEvent",
+        "XQueryPointer",
+        "XWarpPointer",
+        "eglGetProcAddress",
+        "eglSwapBuffers",
+        "glXGetProcAddress",
+        "glXGetProcAddressARB",
+        "glXSwapBuffers",
+        "vkGetDeviceProcAddr",
+        "vkGetInstanceProcAddr",
+        "vkNegotiateLoaderLayerInterfaceVersion",
     };
 
     std::vector<std::string> actual_symbols = audit.defined_dynamic_symbols;
     std::sort(actual_symbols.begin(), actual_symbols.end());
 
-    CHECK_MESSAGE(actual_symbols.size() == 8,
-                  "Expected exactly 8 defined dynamic symbols in libdolphin_hud.so");
+    CHECK_MESSAGE(actual_symbols.size() == 19,
+                  "Expected exactly 19 defined dynamic symbols in libdolphin_hud.so");
     CHECK(actual_symbols == expected_symbols);
 
     for (const auto& sym : expected_symbols) {
@@ -303,11 +318,15 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
         CHECK(pfn_egl_gpa("eglSwapBuffers") != nullptr);
       }
 
-      // 3. Strict namespace pollution verification (no SDL, X11, or internal exports)
+      // 3. Strict namespace pollution verification (X11/XI2 hooks present; no SDL/Wayland/internal
+      // exports)
+      CHECK(dlsym(handle, "XNextEvent") != nullptr);
+      CHECK(dlsym(handle, "XGetEventData") != nullptr);
+      CHECK(dlsym(handle, "XQueryPointer") != nullptr);
+      CHECK(dlsym(handle, "XWarpPointer") != nullptr);
+      CHECK(dlsym(handle, "XDefineCursor") != nullptr);
       CHECK(dlsym(handle, "SDL_PollEvent") == nullptr);
       CHECK(dlsym(handle, "SDL_PeepEvents") == nullptr);
-      CHECK(dlsym(handle, "XNextEvent") == nullptr);
-      CHECK(dlsym(handle, "XQueryPointer") == nullptr);
       CHECK(dlsym(handle, "wl_display_connect") == nullptr);
       CHECK(dlsym(handle, "main") == nullptr);
 
