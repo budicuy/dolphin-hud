@@ -251,7 +251,7 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
           cfg.text_color = {255, 255, 255, 255};
           cfg.text_opacity = 1.0f;
           cfg.bg_alpha = 0.38f;
-          cfg.bg_rounding_pct = 15.0f;
+          cfg.bg_rounding_pct = 0.0f;
           cfg.bg_color = {13, 13, 15, 255};
           cfg.border_thickness = 0.0f;
           cfg.border_color = {217, 38, 200, 255};

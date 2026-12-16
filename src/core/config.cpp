@@ -380,7 +380,7 @@ bool load_ini_file(const std::string& path, HudConfig& cfg) {
       cfg.bg_alpha = std::clamp(safe_strtof(val, 0.38f), 0.0f, 1.0f);
       parsed_any = true;
     } else if (key == "bg_rounding_pct") {
-      cfg.bg_rounding_pct = std::clamp(safe_strtof(val, 15.0f), 0.0f, 100.0f);
+      cfg.bg_rounding_pct = std::clamp(safe_strtof(val, 0.0f), 0.0f, 100.0f);
       parsed_any = true;
     } else if (key == "bg_color") {
       parse_rgb_triplet(val, cfg.bg_color);
