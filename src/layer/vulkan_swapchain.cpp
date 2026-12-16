@@ -116,8 +116,20 @@ void destroy_swapchain_data(const std::shared_ptr<SwapchainData>& sd) {
   if (!sd->device_data) return;
   DeviceData* dd = sd->device_data;
 
-  if (dd->DeviceWaitIdle) {
-    dd->DeviceWaitIdle(dd->device);
+  // Wait only on our own swapchain frame fences (bounded 1s) instead of vkDeviceWaitIdle,
+  // which violates Vulkan external-synchronization rules if another thread is submitting.
+  if (dd->WaitForFences && !sd->frames.empty()) {
+    std::vector<VkFence> fences;
+    fences.reserve(sd->frames.size());
+    for (const auto& f : sd->frames) {
+      if (f.fence != VK_NULL_HANDLE) {
+        fences.push_back(f.fence);
+      }
+    }
+    if (!fences.empty()) {
+      dd->WaitForFences(dd->device, static_cast<uint32_t>(fences.size()), fences.data(), VK_TRUE,
+                        1000000000ULL);
+    }
   }
 
   if (sd->imgui_context) {
@@ -329,7 +341,11 @@ bool init_swapchain_overlay(SwapchainData* sd) {
 
     ImGui_ImplVulkan_InitInfo init_info = make_imgui_vulkan_init_info(dd, sd, img_count);
 
-    sd->imgui_initialized = ImGui_ImplVulkan_Init(&init_info);
+    // Serialize font texture upload submission against concurrent DXVK/app QueueSubmit calls.
+    {
+      std::lock_guard<std::mutex> qlock(dd->queue_mutex);
+      sd->imgui_initialized = ImGui_ImplVulkan_Init(&init_info);
+    }
   }
   return sd->imgui_initialized;
 }

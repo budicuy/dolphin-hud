@@ -109,12 +109,10 @@ void X11Backend::init_x11() {
   x11_lib_ = dlopen("libX11.so.6", RTLD_LAZY | RTLD_LOCAL);
   if (!x11_lib_) return;
 
+  // Note: Do NOT call XInitThreads() here — calling it after Wine/Proton has already opened
+  // X11 displays corrupts Xlib's global locking pointers. Our private x11_display_ is already
+  // serialized by dpy_mutex_.
   using PFN_XOpenDisplay = Display* (*)(const char*);
-  using PFN_XInitThreads = int (*)();
-  auto fnInitThreads = reinterpret_cast<PFN_XInitThreads>(dlsym(x11_lib_, "XInitThreads"));
-  if (fnInitThreads) {
-    fnInitThreads();
-  }
 
   auto fnOpen = reinterpret_cast<PFN_XOpenDisplay>(dlsym(x11_lib_, "XOpenDisplay"));
   fn_xclose_display_ = reinterpret_cast<PFN_XCloseDisplay>(dlsym(x11_lib_, "XCloseDisplay"));

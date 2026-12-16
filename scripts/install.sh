@@ -26,8 +26,7 @@ rm -f "$BIN_DIR/dolphin_hud_test" "$BIN_DIR/dolphin_hud_recorder" "$BIN_DIR/dolp
       "$LIB_DIR/dolphin_hud_recorder" "$LIB_DIR/dolphin_hud_recorder_bin"
 
 echo "[*] Installing local build binaries..."
-cp -f "$BUILD_DIR/libdolphin_hud.so" "$LIB_DIR/libdolphin_hud.so"
-chmod 755 "$LIB_DIR/libdolphin_hud.so"
+install -m 755 "$BUILD_DIR/libdolphin_hud.so" "$LIB_DIR/libdolphin_hud.so"
 
 if [ -f "$BUILD_DIR/dolphin_hud_test" ]; then
     cp -f "$BUILD_DIR/dolphin_hud_test" "$LIB_DIR/dolphin_hud_test"
