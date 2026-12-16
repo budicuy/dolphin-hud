@@ -22,7 +22,7 @@
 #include <thread>
 #include <vector>
 
-#if defined(FPSHUD_RECORDER_DAEMON)
+#if defined(DOLPHIN_HUD_RECORDER_DAEMON)
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -51,7 +51,7 @@ public:
     ml_ = pa_mainloop_new();
     if (!ml_) return false;
     pa_mainloop_api* api = pa_mainloop_get_api(ml_);
-    ctx_ = pa_context_new(api, "FPSHUD Video Player");
+    ctx_ = pa_context_new(api, "Dolphin HUD Video Player");
     if (!ctx_) {
       cleanup();
       return false;
@@ -251,13 +251,14 @@ void drain_audio(PulseAudioPlayback& pulse, std::vector<uint8_t>& pending,
 }  // namespace
 #endif
 
-namespace fpshud {
+namespace dolphin_hud {
 
 int run_player_worker(int argc, char** argv) {
   if (argc < 5) {
-    std::fprintf(stderr,
-                 "[FPSHUD Player] Usage: %s --player <shm_name> <socket_path> <video_file_path>\n",
-                 argv[0]);
+    std::fprintf(
+        stderr,
+        "[Dolphin HUD Player] Usage: %s --player <shm_name> <socket_path> <video_file_path>\n",
+        argv[0]);
     return 1;
   }
 
@@ -265,7 +266,7 @@ int run_player_worker(int argc, char** argv) {
   const std::string socket_path = argv[3];
   const std::string video_file = argv[4];
 
-#if !defined(FPSHUD_RECORDER_DAEMON)
+#if !defined(DOLPHIN_HUD_RECORDER_DAEMON)
   // Non-daemon build (e.g. unit tests): validate arguments and return success/error cleanly
   if (video_file.empty() || shm_name.empty() || socket_path.empty()) {
     return 1;
@@ -282,7 +283,8 @@ int run_player_worker(int argc, char** argv) {
     }
   };
 
-  std::fprintf(stdout, "[FPSHUD Player] Starting playback engine for: %s\n", video_file.c_str());
+  std::fprintf(stdout, "[Dolphin HUD Player] Starting playback engine for: %s\n",
+               video_file.c_str());
 
   // 1. Open video container
   AVFormatContext* fmt_ctx = nullptr;
@@ -290,7 +292,7 @@ int run_player_worker(int argc, char** argv) {
   if (open_res < 0) {
     char errbuf[256] = {0};
     av_strerror(open_res, errbuf, sizeof(errbuf));
-    std::fprintf(stderr, "[FPSHUD Player] ERROR: Could not open input file: %s (err %d: %s)\n",
+    std::fprintf(stderr, "[Dolphin HUD Player] ERROR: Could not open input file: %s (err %d: %s)\n",
                  video_file.c_str(), open_res, errbuf);
     ::unlink(socket_path.c_str());
     cleanup_shm_file();
@@ -298,7 +300,7 @@ int run_player_worker(int argc, char** argv) {
   }
 
   if (avformat_find_stream_info(fmt_ctx, nullptr) < 0) {
-    std::fprintf(stderr, "[FPSHUD Player] ERROR: Failed to retrieve stream info.\n");
+    std::fprintf(stderr, "[Dolphin HUD Player] ERROR: Failed to retrieve stream info.\n");
     avformat_close_input(&fmt_ctx);
     ::unlink(socket_path.c_str());
     cleanup_shm_file();
@@ -317,7 +319,7 @@ int run_player_worker(int argc, char** argv) {
   }
 
   if (video_stream_idx < 0) {
-    std::fprintf(stderr, "[FPSHUD Player] ERROR: No video stream found in container.\n");
+    std::fprintf(stderr, "[Dolphin HUD Player] ERROR: No video stream found in container.\n");
     avformat_close_input(&fmt_ctx);
     ::unlink(socket_path.c_str());
     cleanup_shm_file();
@@ -328,7 +330,8 @@ int run_player_worker(int argc, char** argv) {
   AVCodecParameters* codec_par = vid_stream->codecpar;
   const AVCodec* decoder = avcodec_find_decoder(codec_par->codec_id);
   if (!decoder) {
-    std::fprintf(stderr, "[FPSHUD Player] ERROR: Unsupported codec ID: %d\n", codec_par->codec_id);
+    std::fprintf(stderr, "[Dolphin HUD Player] ERROR: Unsupported codec ID: %d\n",
+                 codec_par->codec_id);
     avformat_close_input(&fmt_ctx);
     ::unlink(socket_path.c_str());
     cleanup_shm_file();
@@ -337,7 +340,8 @@ int run_player_worker(int argc, char** argv) {
 
   AVCodecContext* codec_ctx = avcodec_alloc_context3(decoder);
   if (!codec_ctx || avcodec_parameters_to_context(codec_ctx, codec_par) < 0) {
-    std::fprintf(stderr, "[FPSHUD Player] ERROR: Failed to initialize video decoder context.\n");
+    std::fprintf(stderr,
+                 "[Dolphin HUD Player] ERROR: Failed to initialize video decoder context.\n");
     if (codec_ctx) avcodec_free_context(&codec_ctx);
     avformat_close_input(&fmt_ctx);
     ::unlink(socket_path.c_str());
@@ -352,7 +356,7 @@ int run_player_worker(int argc, char** argv) {
                                             static_cast<uint32_t>(FF_THREAD_SLICE));
 #endif
   if (avcodec_open2(codec_ctx, decoder, nullptr) < 0) {
-    std::fprintf(stderr, "[FPSHUD Player] ERROR: Failed to open video decoder.\n");
+    std::fprintf(stderr, "[Dolphin HUD Player] ERROR: Failed to open video decoder.\n");
     avcodec_free_context(&codec_ctx);
     avformat_close_input(&fmt_ctx);
     ::unlink(socket_path.c_str());
@@ -406,7 +410,8 @@ int run_player_worker(int argc, char** argv) {
           swr_init(swr_audio);
         }
         if (pulse_out.init(48000, 2)) {
-          std::fprintf(stdout, "[FPSHUD Player] Audio engine active: PulseAudio 48kHz Stereo\n");
+          std::fprintf(stdout,
+                       "[Dolphin HUD Player] Audio engine active: PulseAudio 48kHz Stereo\n");
         }
       } else if (aud_codec_ctx) {
         avcodec_free_context(&aud_codec_ctx);
@@ -427,7 +432,7 @@ int run_player_worker(int argc, char** argv) {
   }
 
   if (shm_fd < 0) {
-    std::fprintf(stderr, "[FPSHUD Player] ERROR: shm_open failed for %s\n", shm_name.c_str());
+    std::fprintf(stderr, "[Dolphin HUD Player] ERROR: shm_open failed for %s\n", shm_name.c_str());
     if (swr_audio) swr_free(&swr_audio);
     av_channel_layout_uninit(&out_ch_layout);
     if (aud_codec_ctx) avcodec_free_context(&aud_codec_ctx);
@@ -439,7 +444,7 @@ int run_player_worker(int argc, char** argv) {
   }
 
   if (ftruncate(shm_fd, static_cast<off_t>(shm_total_size)) != 0) {
-    std::fprintf(stderr, "[FPSHUD Player] ERROR: ftruncate failed.\n");
+    std::fprintf(stderr, "[Dolphin HUD Player] ERROR: ftruncate failed.\n");
     close(shm_fd);
     cleanup_shm_file();
     if (swr_audio) swr_free(&swr_audio);
@@ -453,7 +458,7 @@ int run_player_worker(int argc, char** argv) {
 
   void* map_ptr = mmap(nullptr, shm_total_size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_fd, 0);
   if (map_ptr == MAP_FAILED) {
-    std::fprintf(stderr, "[FPSHUD Player] ERROR: mmap failed.\n");
+    std::fprintf(stderr, "[Dolphin HUD Player] ERROR: mmap failed.\n");
     close(shm_fd);
     cleanup_shm_file();
     if (swr_audio) swr_free(&swr_audio);
@@ -520,7 +525,7 @@ int run_player_worker(int argc, char** argv) {
                                    static_cast<int>(width), static_cast<int>(height),
                                    AV_PIX_FMT_RGBA, SWS_FAST_BILINEAR, nullptr, nullptr, nullptr);
   if (!sws) {
-    std::fprintf(stderr, "[FPSHUD Player] ERROR: sws_getContext failed.\n");
+    std::fprintf(stderr, "[Dolphin HUD Player] ERROR: sws_getContext failed.\n");
     close(server_sock);
     unlink(socket_path.c_str());
     munmap(map_ptr, shm_total_size);
@@ -545,7 +550,7 @@ int run_player_worker(int argc, char** argv) {
       (avg_fps.num > 0 && avg_fps.den > 0) ? (1.0 / av_q2d(avg_fps)) : (1.0 / 60.0);
 
   std::fprintf(
-      stdout, "[FPSHUD Player] Ready: %ux%u @ %.2f fps (duration: %.1f s). Listening on %s\n",
+      stdout, "[Dolphin HUD Player] Ready: %ux%u @ %.2f fps (duration: %.1f s). Listening on %s\n",
       width, height, (avg_fps.num > 0 ? av_q2d(avg_fps) : 60.0), duration_sec, socket_path.c_str());
 
   int client_sock = -1;
@@ -864,9 +869,9 @@ int run_player_worker(int argc, char** argv) {
   close(shm_fd);
   cleanup_shm_file();
 
-  std::fprintf(stdout, "[FPSHUD Player] Playback worker exited cleanly.\n");
+  std::fprintf(stdout, "[Dolphin HUD Player] Playback worker exited cleanly.\n");
   return 0;
 #endif
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <mutex>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 class InputManager;
 
@@ -59,4 +59,4 @@ private:
   std::atomic<float> wheel_y_{0.0f};
 };
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

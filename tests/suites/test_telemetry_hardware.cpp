@@ -17,7 +17,7 @@
 #include <thread>
 
 namespace fs = std::filesystem;
-using namespace fpshud;
+using namespace dolphin_hud;
 
 namespace {
 
@@ -29,7 +29,7 @@ struct RamExpect {
 };
 
 // Tests all 23 metrics, Low FPS engine, Scene-Stall Reset, API switching, and Benchmark CSV
-void verify_all_features_on_device(fpshud::TelemetryCollector& tc, const char* device_title,
+void verify_all_features_on_device(dolphin_hud::TelemetryCollector& tc, const char* device_title,
                                    const RamExpect* ram_expect = nullptr) {
   INFO("Device Profile: ", device_title);
 
@@ -159,7 +159,7 @@ TEST_CASE("Telemetry: Multi-Device Hardware Profiles") {
   }
 
   SUBCASE("Profile 2 [SIMULATED AMD PC]: Ryzen 7 7800X3D + Radeon RX 7800 XT") {
-    ScopedTempDir mock_dir("fpshud_mock_amd_");
+    ScopedTempDir mock_dir("dolphin_hud_mock_amd_");
     const fs::path& base = mock_dir.get();
     write_mock_file(base / "proc/cpuinfo",
                     "processor\t: 0\nmodel name\t: AMD Ryzen 7 7800X3D 8-Core Processor\n");
@@ -201,7 +201,7 @@ TEST_CASE("Telemetry: Multi-Device Hardware Profiles") {
   }
 
   SUBCASE("Profile 3 [SIMULATED INTEL PC]: Core i7-13700K + Intel Arc A770") {
-    ScopedTempDir mock_dir("fpshud_mock_intel_");
+    ScopedTempDir mock_dir("dolphin_hud_mock_intel_");
     const fs::path& base = mock_dir.get();
     write_mock_file(base / "proc/cpuinfo",
                     "processor\t: 0\nmodel name\t: 13th Gen Intel(R) Core(TM) i7-13700K\n");
@@ -244,7 +244,7 @@ TEST_CASE("Telemetry: Multi-Device Hardware Profiles") {
   }
 
   SUBCASE("Profile 4 [HYBRID LAPTOP]: Ryzen 7 6800H + dGPU") {
-    ScopedTempDir mock_dir("fpshud_mock_hybrid_");
+    ScopedTempDir mock_dir("dolphin_hud_mock_hybrid_");
     const fs::path& base = mock_dir.get();
     write_mock_file(base / "proc/cpuinfo",
                     "processor\t: 0\nmodel name\t: AMD Ryzen 7 6800H with Radeon Graphics\n");
@@ -287,7 +287,7 @@ TEST_CASE("Telemetry: Multi-Device Hardware Profiles") {
   }
 
   SUBCASE("Profile 5 [APU / STEAM DECK / iGPU]: Shared GTT Memory + Thermal Zone") {
-    ScopedTempDir mock_dir("fpshud_mock_apu_");
+    ScopedTempDir mock_dir("dolphin_hud_mock_apu_");
     const fs::path& base = mock_dir.get();
     write_mock_file(base / "proc/cpuinfo",
                     "processor\t: 0\nmodel name\t: AMD Custom APU 0405 (Steam Deck OLED)\n");
@@ -331,7 +331,7 @@ TEST_CASE("Telemetry: Multi-Device Hardware Profiles") {
 
 TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
   SUBCASE("Suite 13: CpuProvider & RamProvider Unit Tests") {
-    ScopedTempDir prov_dir("fpshud_test_providers_");
+    ScopedTempDir prov_dir("dolphin_hud_test_providers_");
     const fs::path& pdir = prov_dir.get();
     write_mock_file(pdir / "proc/cpuinfo",
                     "processor\t: 0\nmodel name\t: Test CPU Model\ncpu MHz\t: 3600.000\n"
@@ -350,9 +350,9 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
     write_mock_file(pdir / "proc/pressure/memory",
                     "some avg10=3.50 avg60=1.20 avg300=0.50 total=12345\n");
 
-    fpshud::CpuProvider cpu_prov(pdir.string());
+    dolphin_hud::CpuProvider cpu_prov(pdir.string());
     cpu_prov.init();
-    fpshud::HardwareTelemetryData hdata{};
+    dolphin_hud::HardwareTelemetryData hdata{};
     cpu_prov.poll(hdata);
 
     write_mock_file(pdir / "proc/stat",
@@ -361,7 +361,7 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
                     "cpu1 5300 0 1000 44200 0 0 0 0\n");
     cpu_prov.poll(hdata);
 
-    fpshud::RamProvider ram_prov(pdir.string());
+    dolphin_hud::RamProvider ram_prov(pdir.string());
     ram_prov.init();
     ram_prov.poll(hdata);
 
@@ -403,7 +403,7 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
   }
 
   SUBCASE("Suite 14: DrmGpuProvider AMD Sysfs") {
-    ScopedTempDir amd_dir("fpshud_test_drm_amd_");
+    ScopedTempDir amd_dir("dolphin_hud_test_drm_amd_");
     const fs::path& pdir = amd_dir.get();
     fs::path dev_dir = pdir / "sys/class/drm/card0/device";
     fs::path hm_dir = dev_dir / "hwmon/hwmon0";
@@ -423,12 +423,12 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
     write_mock_file(hm_dir / "pwm1", "178\n");
     write_mock_file(hm_dir / "power1_average", "285000000\n");
 
-    fpshud::DrmGpuProvider drm_amd;
+    dolphin_hud::DrmGpuProvider drm_amd;
     bool init_ok = drm_amd.init(pdir.string(), 0, 0);
-    fpshud::HardwareTelemetryData hdata{};
+    dolphin_hud::HardwareTelemetryData hdata{};
     drm_amd.poll(hdata);
 
-    bool be_ok = (drm_amd.get_backend_type() == fpshud::GpuBackendType::AmdSysfs);
+    bool be_ok = (drm_amd.get_backend_type() == dolphin_hud::GpuBackendType::AmdSysfs);
     bool avail_ok = hdata.gpu_available;
     bool load_ok = (hdata.gpu_load_pct >= 94.0f && hdata.gpu_load_pct <= 96.0f);
     bool clk_ok = (hdata.gpu_clock_mhz == 2500);
@@ -466,7 +466,7 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
   }
 
   SUBCASE("Suite 14: DrmGpuProvider Intel Sysfs") {
-    ScopedTempDir intel_dir("fpshud_test_drm_intel_");
+    ScopedTempDir intel_dir("dolphin_hud_test_drm_intel_");
     const fs::path& pdir = intel_dir.get();
     fs::path dev_dir = pdir / "sys/class/drm/card0/device";
     fs::path hm_dir = dev_dir / "hwmon/hwmon1";
@@ -485,12 +485,12 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
     write_mock_file(hm_dir / "pwm1", "128\n");
     write_mock_file(hm_dir / "power1_average", "150000000\n");
 
-    fpshud::DrmGpuProvider drm_intel;
+    dolphin_hud::DrmGpuProvider drm_intel;
     bool init_ok = drm_intel.init(pdir.string(), 0, 0);
-    fpshud::HardwareTelemetryData hdata{};
+    dolphin_hud::HardwareTelemetryData hdata{};
     drm_intel.poll(hdata);
 
-    bool be_ok = (drm_intel.get_backend_type() == fpshud::GpuBackendType::IntelSysfs);
+    bool be_ok = (drm_intel.get_backend_type() == dolphin_hud::GpuBackendType::IntelSysfs);
     bool avail_ok = hdata.gpu_available;
     bool load_ok = (hdata.gpu_load_pct >= 74.0f && hdata.gpu_load_pct <= 76.0f);
     bool clk_ok = (hdata.gpu_clock_mhz == 2100);
@@ -609,9 +609,9 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
       return 0;
     };
 
-    fpshud::LevelZeroGpuProvider lz_prov;
+    dolphin_hud::LevelZeroGpuProvider lz_prov;
     bool init_ok = lz_prov.init("", &ze_test_mock);
-    fpshud::HardwareTelemetryData hdata{};
+    dolphin_hud::HardwareTelemetryData hdata{};
     lz_prov.poll(hdata);  // initial sample
 
     s_ze_pwr_ts += 1000000;
@@ -647,7 +647,7 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
   }
 
   SUBCASE("Suite 14: NvidiaGpuProvider Vendor Gating & Lifecycle") {
-    fpshud::NvidiaGpuProvider nv_prov;
+    dolphin_hud::NvidiaGpuProvider nv_prov;
     // Should reject non-NVIDIA vendor bindings immediately
     bool non_nv_rejected = !nv_prov.init("", 0x8086, 0);
     bool mock_dir_rejected = !nv_prov.init("/nonexistent_mock_dir", 0, 0);
@@ -656,7 +656,7 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
     bool host_init = nv_prov.init("", 0, 0);
     bool host_polled = false;
     if (host_init) {
-      fpshud::HardwareTelemetryData hdata{};
+      dolphin_hud::HardwareTelemetryData hdata{};
       nv_prov.poll(hdata);
       host_polled = hdata.gpu_available && (std::strcmp(hdata.gpu_vendor, "NVIDIA") == 0) &&
                     (hdata.gpu_temp_c > 0);
@@ -676,11 +676,11 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
   }
 
   SUBCASE("Suite 15: Map Line Classification (DX9/DX11/DX12)") {
-    CHECK(std::string_view(
-              fpshud::TelemetryCollector::classify_maps_line("/usr/lib/dxvk/d3d9.dll")) == "DX9");
-    CHECK(std::string_view(
-              fpshud::TelemetryCollector::classify_maps_line("/usr/lib/dxvk/d3d11.dll")) == "DX11");
-    CHECK(std::string_view(fpshud::TelemetryCollector::classify_maps_line(
+    CHECK(std::string_view(dolphin_hud::TelemetryCollector::classify_maps_line(
+              "/usr/lib/dxvk/d3d9.dll")) == "DX9");
+    CHECK(std::string_view(dolphin_hud::TelemetryCollector::classify_maps_line(
+              "/usr/lib/dxvk/d3d11.dll")) == "DX11");
+    CHECK(std::string_view(dolphin_hud::TelemetryCollector::classify_maps_line(
               "/usr/lib/vkd3d-proton/d3d12core.dll")) == "DX12");
   }
 
@@ -739,10 +739,10 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
       return 0;
     };
 
-    fpshud::LevelZeroGpuProvider lz_prov;
+    dolphin_hud::LevelZeroGpuProvider lz_prov;
     bool init_ok = lz_prov.init("", &ze_wrap_mock);
     CHECK(init_ok);
-    fpshud::HardwareTelemetryData hdata{};
+    dolphin_hud::HardwareTelemetryData hdata{};
     lz_prov.poll(hdata);
 
     s_wrap_pwr_ts += 1000000;
@@ -761,7 +761,7 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
     lz_prov.shutdown();
 
     // Multi-card binding verification: ensure discover_hybrid_sysfs matches bound_device_id_
-    ScopedTempDir mock_multi_cards("fpshud_mock_lz_multi_cards");
+    ScopedTempDir mock_multi_cards("dolphin_hud_mock_lz_multi_cards");
     fs::path c0 = mock_multi_cards.path / "sys/class/drm/card0";
     fs::path c1 = mock_multi_cards.path / "sys/class/drm/card1";
     fs::create_directories(c0 / "device");
@@ -775,24 +775,24 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
     write_mock_file(c1 / "device/device", "0x56a0\n");
     write_mock_file(c1 / "gt_act_freq_mhz", "2100\n");
 
-    fpshud::LevelZeroGpuProvider lz_multi;
+    dolphin_hud::LevelZeroGpuProvider lz_multi;
     // When bound to 0x56a0, it should bind to card1 (2100 MHz) instead of card0 (300 MHz)
     CHECK(lz_multi.init(mock_multi_cards.path.string(), &ze_wrap_mock, 0x56a0));
-    fpshud::HardwareTelemetryData dgpu_data{};
+    dolphin_hud::HardwareTelemetryData dgpu_data{};
     lz_multi.poll(dgpu_data);
     CHECK(dgpu_data.gpu_clock_mhz == 2100);
     lz_multi.shutdown();
 
     // When bound to 0x46a6, it should bind to card0 (300 MHz)
     CHECK(lz_multi.init(mock_multi_cards.path.string(), &ze_wrap_mock, 0x46a6));
-    fpshud::HardwareTelemetryData igpu_data{};
+    dolphin_hud::HardwareTelemetryData igpu_data{};
     lz_multi.poll(igpu_data);
     CHECK(igpu_data.gpu_clock_mhz == 300);
     lz_multi.shutdown();
   }
 
   SUBCASE("Suite 17: CPU Power Tier-2 TDP Fallback") {
-    ScopedTempDir tmp_tdp("fpshud_cpu_tier2_tdp");
+    ScopedTempDir tmp_tdp("dolphin_hud_cpu_tier2_tdp");
     const fs::path& base = tmp_tdp.get();
     std::error_code ec;
     fs::create_directories(base / "sys/class/powercap/intel-rapl:0", ec);
@@ -800,23 +800,23 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
                     "65000000\n");
     write_mock_file(base / "sys/class/powercap/intel-rapl:0/energy_uj", "0000\n");
 
-    fpshud::CpuProvider cpu_prov(base.string());
+    dolphin_hud::CpuProvider cpu_prov(base.string());
     cpu_prov.init();
-    fpshud::HardwareTelemetryData hdata{};
+    dolphin_hud::HardwareTelemetryData hdata{};
     cpu_prov.poll(hdata);
     CHECK(hdata.cpu_power_w > 5.0f);
     CHECK(hdata.cpu_power_w <= 65.0f);
   }
 
   SUBCASE("Suite 18: NVIDIA D3cold Runtime Suspend Guard") {
-    ScopedTempDir tmp_nv_d3("fpshud_nv_d3cold");
+    ScopedTempDir tmp_nv_d3("dolphin_hud_nv_d3cold");
     const fs::path& base = tmp_nv_d3.get();
     std::error_code ec;
     fs::create_directories(base / "sys/bus/pci/devices/0000:01:00.0/power", ec);
     write_mock_file(base / "sys/bus/pci/devices/0000:01:00.0/vendor", "0x10de\n");
     write_mock_file(base / "sys/bus/pci/devices/0000:01:00.0/power/runtime_status", "suspended\n");
 
-    fpshud::NvidiaGpuProvider nv_prov;
+    dolphin_hud::NvidiaGpuProvider nv_prov;
     nv_prov.set_root_prefix(base.string());
     CHECK(nv_prov.is_d3cold_suspended() == true);
     bool init_ok = nv_prov.init(base.string(), 0, 0);

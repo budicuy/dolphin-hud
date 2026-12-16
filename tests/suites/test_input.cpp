@@ -20,7 +20,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace fpshud;
+using namespace dolphin_hud;
 
 TEST_CASE("Input Manager") {
   SUBCASE("Wayland Hook_DestroySurfaceKHR Display Preservation") {
@@ -162,11 +162,11 @@ TEST_CASE("Input Manager") {
     im.handle_key_event(KEY_F9, true, cfg, 1920.0f, 1080.0f);
     im.handle_key_event(KEY_F9, false, cfg, 1920.0f, 1080.0f);
     im.handle_key_event(KEY_LEFTSHIFT, false, cfg, 1920.0f, 1080.0f);
-    CHECK(fpshud::get_telemetry().is_benchmark_active());
+    CHECK(dolphin_hud::get_telemetry().is_benchmark_active());
 
     // Stop benchmark cleanly
-    fpshud::get_telemetry().toggle_benchmark();
-    CHECK(!fpshud::get_telemetry().is_benchmark_active());
+    dolphin_hud::get_telemetry().toggle_benchmark();
+    CHECK(!dolphin_hud::get_telemetry().is_benchmark_active());
 
     // 1-key capture
     im.start_keybind_capture(KeybindTarget::ToggleHud);
@@ -205,27 +205,27 @@ TEST_CASE("Input Manager") {
     // Rising-edge deduplication: duplicate down=true while key is held must NOT immediately
     // toggle Benchmark or GUI back off
     cfg.bind_benchmark = Keybind{0, KEY_F9};
-    CHECK(!fpshud::get_telemetry().is_benchmark_active());
+    CHECK(!dolphin_hud::get_telemetry().is_benchmark_active());
     im.handle_key_event(KEY_F9, true, cfg, 1920.0f, 1080.0f);
-    CHECK_MESSAGE(fpshud::get_telemetry().is_benchmark_active(),
+    CHECK_MESSAGE(dolphin_hud::get_telemetry().is_benchmark_active(),
                   "First KEY_F9 down=true starts benchmark");
     // Simulate duplicate key-down from secondary backend / device node before key release
     im.handle_key_event(KEY_F9, true, cfg, 1920.0f, 1080.0f);
-    CHECK_MESSAGE(fpshud::get_telemetry().is_benchmark_active(),
+    CHECK_MESSAGE(dolphin_hud::get_telemetry().is_benchmark_active(),
                   "Duplicate KEY_F9 down=true while held must not stop benchmark");
     im.handle_key_event(KEY_F9, false, cfg, 1920.0f, 1080.0f);
-    CHECK_MESSAGE(fpshud::get_telemetry().is_benchmark_active(),
+    CHECK_MESSAGE(dolphin_hud::get_telemetry().is_benchmark_active(),
                   "KEY_F9 release keeps benchmark running until next press");
 
     // Second distinct press stops benchmark
     im.handle_key_event(KEY_F9, true, cfg, 1920.0f, 1080.0f);
     im.handle_key_event(KEY_F9, false, cfg, 1920.0f, 1080.0f);
-    CHECK_MESSAGE(!fpshud::get_telemetry().is_benchmark_active(),
+    CHECK_MESSAGE(!dolphin_hud::get_telemetry().is_benchmark_active(),
                   "Second distinct KEY_F9 press stops benchmark");
   }
 
   SUBCASE("InputManager Mouse Isolation & Double-Cursor Safety") {
-    fs::path so_path = fpshud::test::find_libfpshud_path();
+    fs::path so_path = dolphin_hud::test::find_libdolphin_hud_path();
     if (!so_path.empty()) {
       void* handle = dlopen(so_path.c_str(), RTLD_LAZY | RTLD_LOCAL);
       if (handle) {
@@ -233,15 +233,15 @@ TEST_CASE("Input Manager") {
         bool sym_peep = (dlsym(handle, "SDL_PeepEvents") != nullptr);
         bool sym_x11 = (dlsym(handle, "XNextEvent") != nullptr);
         bool sym_qptr = (dlsym(handle, "XQueryPointer") != nullptr);
-        CHECK_MESSAGE(!sym_poll, "SDL_PollEvent not exported by libfpshud.so");
-        CHECK_MESSAGE(!sym_peep, "SDL_PeepEvents not exported by libfpshud.so");
-        CHECK_MESSAGE(!sym_x11, "XNextEvent not exported by libfpshud.so");
-        CHECK_MESSAGE(!sym_qptr, "XQueryPointer not exported by libfpshud.so");
+        CHECK_MESSAGE(!sym_poll, "SDL_PollEvent not exported by libdolphin_hud.so");
+        CHECK_MESSAGE(!sym_peep, "SDL_PeepEvents not exported by libdolphin_hud.so");
+        CHECK_MESSAGE(!sym_x11, "XNextEvent not exported by libdolphin_hud.so");
+        CHECK_MESSAGE(!sym_qptr, "XQueryPointer not exported by libdolphin_hud.so");
         dlclose(handle);
       }
     }
 
-    fpshud::InputManager& im = fpshud::get_input_manager();
+    dolphin_hud::InputManager& im = dolphin_hud::get_input_manager();
     ImGuiContext* prev_ctx = ImGui::GetCurrentContext();
     ImGuiContext* test_ctx = ImGui::CreateContext();
     ImGui::SetCurrentContext(test_ctx);
@@ -254,7 +254,7 @@ TEST_CASE("Input Manager") {
     int font_w = 0, font_h = 0;
     io.Fonts->GetTexDataAsRGBA32(&font_pixels, &font_w, &font_h);
 
-    fpshud::HudConfig test_cfg;
+    dolphin_hud::HudConfig test_cfg;
     test_cfg.enabled = true;
 
     // Reset baseline state from prior test suites
@@ -343,7 +343,7 @@ TEST_CASE("Input Manager") {
 
     bool clean_version_script = rroot.empty();
     if (!rroot.empty()) {
-      std::string ver_src = read_text_file(rroot / "manifest" / "libfpshud.version");
+      std::string ver_src = read_text_file(rroot / "manifest" / "libdolphin_hud.version");
       clean_version_script =
           (ver_src.find("SDL_") == std::string::npos &&
            ver_src.find("XNextEvent") == std::string::npos &&
@@ -357,16 +357,17 @@ TEST_CASE("Input Manager") {
 
     bool launch_guidance_present = rroot.empty();
     if (!rroot.empty()) {
-      std::string fpshud_in = read_text_file(rroot / "scripts" / "fpshud.in");
+      std::string dolphin_hud_in = read_text_file(rroot / "scripts" / "dolphin-hud.in");
       std::string readme_en = read_text_file(rroot / "README.md");
       std::string readme_id = read_text_file(rroot / "README.id.md");
       launch_guidance_present =
-          (fpshud_in.find("fpshud %command%") != std::string::npos &&
-           fpshud_in.find("Steam Launch Options for Proton & Native games") != std::string::npos &&
-           readme_en.find("~/.local/bin/fpshud %command%") != std::string::npos &&
-           readme_id.find("~/.local/bin/fpshud %command%") != std::string::npos);
+          (dolphin_hud_in.find("dolphin-hud %command%") != std::string::npos &&
+           dolphin_hud_in.find("Steam Launch Options for Proton & Native games") !=
+               std::string::npos &&
+           readme_en.find("~/.local/bin/dolphin-hud %command%") != std::string::npos &&
+           readme_id.find("~/.local/bin/dolphin-hud %command%") != std::string::npos);
     }
     CHECK_MESSAGE(launch_guidance_present,
-                  "11.3 Universal fpshud wrapper and Steam Proton input isolation documented");
+                  "11.3 Universal dolphin-hud wrapper and Steam Proton input isolation documented");
   }
 }

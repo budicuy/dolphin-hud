@@ -11,7 +11,7 @@
 #include <cstring>
 #include <string>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 RamProvider::RamProvider(std::string root_prefix) : root_prefix_(std::move(root_prefix)) {}
 
@@ -21,8 +21,8 @@ void RamProvider::init() {
   proc_status_path_ = root_prefix_ + "/proc/self/status";
   proc_pressure_mem_path_ = root_prefix_ + "/proc/pressure/memory";
 
-  FPSHUD_LOG_DEBUG(fpshud::log::Subsystem::Telemetry, "RamProvider initialized (prefix: %s)",
-                   root_prefix_.c_str());
+  DOLPHIN_HUD_LOG_DEBUG(dolphin_hud::log::Subsystem::Telemetry,
+                        "RamProvider initialized (prefix: %s)", root_prefix_.c_str());
 }
 
 void RamProvider::poll(HardwareTelemetryData& out_data) {
@@ -77,7 +77,8 @@ void RamProvider::poll_game_ram(HardwareTelemetryData& out_data) {
     unsigned long size = 0;
     unsigned long resident = 0;
     std::string_view sv(buf);
-    if (fpshud::parse::parse_int_prefix(sv, size, &sv) && fpshud::parse::parse_int(sv, resident)) {
+    if (dolphin_hud::parse::parse_int_prefix(sv, size, &sv) &&
+        dolphin_hud::parse::parse_int(sv, resident)) {
       static const long s_page_size = sysconf(_SC_PAGESIZE);
       double page_sz = static_cast<double>(s_page_size > 0 ? s_page_size : 4096);
       double bytes = static_cast<double>(resident) * page_sz;
@@ -111,7 +112,7 @@ void RamProvider::poll_mem_pressure(HardwareTelemetryData& out_data) {
     constexpr std::string_view kTarget = "some avg10=";
     auto pos = sv.find(kTarget);
     if (pos != std::string_view::npos) {
-      if (fpshud::parse::parse_float(sv.substr(pos + kTarget.size()), v)) {
+      if (dolphin_hud::parse::parse_float(sv.substr(pos + kTarget.size()), v)) {
         some_avg10 = std::clamp(v, 0.0f, 100.0f);
       }
     }
@@ -119,4 +120,4 @@ void RamProvider::poll_mem_pressure(HardwareTelemetryData& out_data) {
   out_data.mem_psi_some_pct = some_avg10;
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

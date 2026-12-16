@@ -15,7 +15,7 @@
 
 struct ImGuiIO;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 enum class KeybindTarget {
   None = 0,
@@ -121,4 +121,4 @@ private:
 
 InputManager& get_input_manager();
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

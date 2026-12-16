@@ -28,10 +28,10 @@ extern char** environ;
 
 namespace fs = std::filesystem;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 std::string get_helper_binary_path() {
-  // 1. Check next to running libfpshud.so via dladdr
+  // 1. Check next to running libdolphin_hud.so via dladdr
   Dl_info info;
   if (dladdr(reinterpret_cast<void*>(&get_helper_binary_path), &info) && info.dli_fname) {
     std::error_code ec;
@@ -40,30 +40,30 @@ std::string get_helper_binary_path() {
       base = fs::absolute(fs::path(info.dli_fname), ec);
     }
 
-    fs::path p = base.parent_path() / "fpshud_recorder";
+    fs::path p = base.parent_path() / "dolphin_hud_recorder";
     if (fs::exists(p, ec)) return fs::canonical(p, ec).string();
 
-    fs::path p_bin = base.parent_path().parent_path() / "bin" / "fpshud_recorder";
+    fs::path p_bin = base.parent_path().parent_path() / "bin" / "dolphin_hud_recorder";
     if (fs::exists(p_bin, ec)) return fs::canonical(p_bin, ec).string();
 
     fs::path p_prefix_bin =
-        base.parent_path().parent_path().parent_path() / "bin" / "fpshud_recorder";
+        base.parent_path().parent_path().parent_path() / "bin" / "dolphin_hud_recorder";
     if (fs::exists(p_prefix_bin, ec)) return fs::canonical(p_prefix_bin, ec).string();
   }
 
-  // 2. Standard user installation: ~/.local/bin/fpshud_recorder &
-  // ~/.local/lib/fpshud/fpshud_recorder
+  // 2. Standard user installation: ~/.local/bin/dolphin_hud_recorder &
+  // ~/.local/lib/dolphin-hud/dolphin_hud_recorder
   if (const char* home = std::getenv("HOME"); home && *home) {
-    fs::path p1 = fs::path(home) / ".local" / "bin" / "fpshud_recorder";
+    fs::path p1 = fs::path(home) / ".local" / "bin" / "dolphin_hud_recorder";
     std::error_code ec;
     if (fs::exists(p1, ec)) return fs::canonical(p1, ec).string();
 
-    fs::path p2 = fs::path(home) / ".local" / "lib" / "fpshud" / "fpshud_recorder";
+    fs::path p2 = fs::path(home) / ".local" / "lib" / "dolphin-hud" / "dolphin_hud_recorder";
     if (fs::exists(p2, ec)) return fs::canonical(p2, ec).string();
   }
 
   // 3. Fallback to system PATH lookup (relative ./ search removed for security hardening)
-  return "fpshud_recorder";
+  return "dolphin_hud_recorder";
 }
 
 namespace {
@@ -87,13 +87,13 @@ void reap_helper_process(pid_t pid) {
 std::string get_secure_runtime_dir() {
   const char* xdg = std::getenv("XDG_RUNTIME_DIR");
   if (xdg && xdg[0] != '\0') {
-    std::string dir = std::string(xdg) + "/fpshud";
+    std::string dir = std::string(xdg) + "/dolphin-hud";
     ::mkdir(dir.c_str(), 0700);
     ::chmod(dir.c_str(), 0700);
     return dir;
   }
 
-  std::string fallback = "/tmp/fpshud-" + std::to_string(::getuid());
+  std::string fallback = "/tmp/dolphin-hud-" + std::to_string(::getuid());
   struct stat st{};
   if (::lstat(fallback.c_str(), &st) == 0) {
     if (S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode) && st.st_uid == ::getuid() &&
@@ -113,7 +113,7 @@ std::string get_secure_runtime_dir() {
   }
 
   // Untrusted or compromised fallback; create a secure private directory via mkdtemp
-  char tmpl[] = "/tmp/fpshud-sec-XXXXXX";
+  char tmpl[] = "/tmp/dolphin-hud-sec-XXXXXX";
   char* safe_dir = ::mkdtemp(tmpl);
   if (safe_dir) {
     ::chmod(safe_dir, 0700);
@@ -129,8 +129,8 @@ RecorderController& RecorderController::instance() {
 
 RecorderController::RecorderController() {
   std::string rdir = get_secure_runtime_dir();
-  socket_path_ = rdir + "/fpshud_rec_" + std::to_string(getpid()) + ".sock";
-  shm_path_ = rdir + "/fpshud_rec_shm_" + std::to_string(getpid());
+  socket_path_ = rdir + "/dolphin_hud_rec_" + std::to_string(getpid()) + ".sock";
+  shm_path_ = rdir + "/dolphin_hud_rec_shm_" + std::to_string(getpid());
 }
 
 RecorderController::~RecorderController() {
@@ -267,7 +267,7 @@ void RecorderController::start_recording(const HudConfig& cfg, float display_w, 
   if (!spawn_helper_process(cfg, display_w, display_h)) {
     cleanup_shm();
     is_recording_.store(false, std::memory_order_relaxed);
-    set_toast("[!] Failed to launch fpshud_recorder binary.");
+    set_toast("[!] Failed to launch dolphin_hud_recorder binary.");
     return;
   }
 
@@ -301,7 +301,7 @@ void RecorderController::start_recording(const HudConfig& cfg, float display_w, 
   std::error_code ec;
   fs::create_directories(save_dir, ec);
   std::snprintf(payload.save_dir, sizeof(payload.save_dir), "%s", save_dir.c_str());
-  std::snprintf(payload.filename_prefix, sizeof(payload.filename_prefix), "FPSHUD");
+  std::snprintf(payload.filename_prefix, sizeof(payload.filename_prefix), "DolphinHUD");
 
   send_command(RecorderCommand::StartRecord, &payload, sizeof(payload));
 
@@ -468,11 +468,11 @@ bool RecorderController::spawn_helper_process(const HudConfig& cfg, float displa
 
   if (socket_path_.empty()) {
     std::string rdir = get_secure_runtime_dir();
-    socket_path_ = rdir + "/fpshud_rec_" + std::to_string(getpid()) + ".sock";
+    socket_path_ = rdir + "/dolphin_hud_rec_" + std::to_string(getpid()) + ".sock";
   }
   if (shm_path_.empty()) {
     std::string rdir = get_secure_runtime_dir();
-    shm_path_ = rdir + "/fpshud_rec_shm_" + std::to_string(getpid());
+    shm_path_ = rdir + "/dolphin_hud_rec_shm_" + std::to_string(getpid());
   }
 
   std::string bin_path = get_helper_binary_path();
@@ -552,14 +552,15 @@ bool RecorderController::spawn_helper_process(const HudConfig& cfg, float displa
   pid_t pid = 0;
   int res = posix_spawnp(&pid, bin_path.c_str(), nullptr, nullptr, argv, envp.data());
   if (res != 0 || pid <= 0) {
-    // Fallback to ~/.local/bin/fpshud_recorder or ~/.local/lib/fpshud/fpshud_recorder
-    std::string fallback =
-        std::string(std::getenv("HOME") ? std::getenv("HOME") : "") + "/.local/bin/fpshud_recorder";
+    // Fallback to ~/.local/bin/dolphin_hud_recorder or
+    // ~/.local/lib/dolphin-hud/dolphin_hud_recorder
+    std::string fallback = std::string(std::getenv("HOME") ? std::getenv("HOME") : "") +
+                           "/.local/bin/dolphin_hud_recorder";
     argv[0] = const_cast<char*>(fallback.c_str());
     res = posix_spawnp(&pid, fallback.c_str(), nullptr, nullptr, argv, envp.data());
     if (res != 0 || pid <= 0) {
       std::string fallback2 = std::string(std::getenv("HOME") ? std::getenv("HOME") : "") +
-                              "/.local/lib/fpshud/fpshud_recorder";
+                              "/.local/lib/dolphin-hud/dolphin_hud_recorder";
       argv[0] = const_cast<char*>(fallback2.c_str());
       res = posix_spawnp(&pid, fallback2.c_str(), nullptr, nullptr, argv, envp.data());
       if (res != 0 || pid <= 0) {
@@ -640,7 +641,7 @@ bool RecorderController::setup_shm(uint32_t width, uint32_t height) {
   cleanup_shm();
 
   std::string rdir = get_secure_runtime_dir();
-  shm_path_ = rdir + "/fpshud_rec_shm_" + std::to_string(getpid());
+  shm_path_ = rdir + "/dolphin_hud_rec_shm_" + std::to_string(getpid());
   size_t slot_sz = static_cast<size_t>(width) * height * 4;
   size_t total_sz = 4096 + slot_sz * 3;
 
@@ -982,7 +983,8 @@ void RecorderController::submit_screenshot(const void* pixels, uint32_t width, u
                   tm_buf.tm_min, tm_buf.tm_sec, static_cast<int>(ms));
 
     std::string out_path = target_dir + "/" + filename;
-    FPSHUD_LOG_DEBUG(fpshud::log::Subsystem::Recorder, "Saving screenshot: %s", out_path.c_str());
+    DOLPHIN_HUD_LOG_DEBUG(dolphin_hud::log::Subsystem::Recorder, "Saving screenshot: %s",
+                          out_path.c_str());
 
     bool ok = write_rgba_to_png(out_path, buf.data(), width, height, format, flip_y);
 
@@ -1252,4 +1254,4 @@ void VideoPlayerController::send_action(IpcPlaybackAction action, float value) {
   }
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

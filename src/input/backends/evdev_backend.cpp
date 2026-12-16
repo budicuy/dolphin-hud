@@ -15,7 +15,7 @@
 
 namespace fs = std::filesystem;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 namespace {
 
@@ -86,8 +86,8 @@ void EvdevBackend::close_devices() noexcept {
       if (dev.is_grabbed) {
         ioctl(dev.fd, EVIOCGRAB, 0);
         dev.is_grabbed = false;
-        FPSHUD_LOG_DEBUG(fpshud::log::Subsystem::Input, "Evdev mouse fd=%d ungrabbed on close",
-                         dev.fd);
+        DOLPHIN_HUD_LOG_DEBUG(dolphin_hud::log::Subsystem::Input,
+                              "Evdev mouse fd=%d ungrabbed on close", dev.fd);
       }
       close(dev.fd);
     }
@@ -101,12 +101,14 @@ void EvdevBackend::set_grab(bool grab) {
     if (grab && !dev.is_grabbed) {
       if (ioctl(dev.fd, EVIOCGRAB, 1) == 0) {
         dev.is_grabbed = true;
-        FPSHUD_LOG_DEBUG(fpshud::log::Subsystem::Input, "Evdev mouse fd=%d grabbed", dev.fd);
+        DOLPHIN_HUD_LOG_DEBUG(dolphin_hud::log::Subsystem::Input, "Evdev mouse fd=%d grabbed",
+                              dev.fd);
       }
     } else if (!grab && dev.is_grabbed) {
       ioctl(dev.fd, EVIOCGRAB, 0);
       dev.is_grabbed = false;
-      FPSHUD_LOG_DEBUG(fpshud::log::Subsystem::Input, "Evdev mouse fd=%d ungrabbed", dev.fd);
+      DOLPHIN_HUD_LOG_DEBUG(dolphin_hud::log::Subsystem::Input, "Evdev mouse fd=%d ungrabbed",
+                            dev.fd);
     }
   }
 }
@@ -167,4 +169,4 @@ void EvdevBackend::poll(InputManager& mgr, ImGuiIO* io, HudConfig* cfg, float di
   }
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

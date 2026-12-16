@@ -5,7 +5,7 @@
 
 struct ImGuiIO;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 class InputManager;
 struct HudConfig;
@@ -44,4 +44,4 @@ private:
   bool scanned_ = false;
 };
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

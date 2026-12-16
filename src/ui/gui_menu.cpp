@@ -1,5 +1,5 @@
 #include "gui_menu.hpp"
-#if FPSHUD_ENABLE_EXPERIMENTAL
+#if DOLPHIN_HUD_ENABLE_EXPERIMENTAL
 #include "adaptive_vfr.hpp"
 #endif
 #include "input_manager.hpp"
@@ -21,7 +21,7 @@
 #include <thread>
 #include <vector>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 static TextureProviderFn g_texture_provider = nullptr;
 static TextureReleaseFn g_texture_releaser = nullptr;
@@ -490,7 +490,7 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
                                       static_cast<uint32_t>(ImGuiWindowFlags_NoMove) |
                                       static_cast<uint32_t>(ImGuiWindowFlags_NoInputs));
     if (gui_font) ImGui::PushFont(gui_font);
-    if (ImGui::Begin("##FPSHUD_ToastHint", nullptr, toast_flags)) {
+    if (ImGui::Begin("##DolphinHUD_ToastHint", nullptr, toast_flags)) {
       ImGui::SetWindowFontScale(16.0f / base_gui_font_px);
       static Keybind s_last_gui_kb{0xFFFFFFFF, 0xFFFFFFFF};
       static Keybind s_last_hud_kb{0xFFFFFFFF, 0xFFFFFFFF};
@@ -512,7 +512,7 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
         s_bench_kb = format_keybind(cfg.bind_benchmark);
       }
       ImGui::TextColored(ImVec4(0.4f, 0.92f, 1.0f, 1.0f),
-                         "FPSHUD Active  |  GUI: %s  |  Hide HUD: %s  |  Benchmark: %s",
+                         "Dolphin HUD Active  |  GUI: %s  |  Hide HUD: %s  |  Benchmark: %s",
                          s_gui_kb.c_str(), s_hud_kb.c_str(), s_bench_kb.c_str());
     }
     ImGui::End();
@@ -569,7 +569,7 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
 
   if (gui_font) ImGui::PushFont(gui_font);
 
-  if (ImGui::Begin("FPSHUD Configuration Tool", &cfg.gui_open, ImGuiWindowFlags_MenuBar)) {
+  if (ImGui::Begin("Dolphin HUD Configuration", &cfg.gui_open, ImGuiWindowFlags_MenuBar)) {
     ImGui::SetWindowFontScale((15.5f * scale) / base_gui_font_px);
 
     // ====================================================================
@@ -618,9 +618,9 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
         ImGui::MenuItem("Dim Unit & Prefix Labels", nullptr, &cfg.dim_labels_enabled);
         ImGui::EndMenu();
       }
-#if FPSHUD_ENABLE_EXPERIMENTAL
+#if DOLPHIN_HUD_ENABLE_EXPERIMENTAL
       if (ImGui::BeginMenu("Experimental")) {
-        fpshud::experimental::draw_experimental_menu(cfg);
+        dolphin_hud::experimental::draw_experimental_menu(cfg);
         ImGui::EndMenu();
       }
 #endif
@@ -1739,4 +1739,4 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
   }
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

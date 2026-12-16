@@ -16,7 +16,7 @@
 
 namespace fs = std::filesystem;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 namespace {
 
@@ -247,12 +247,12 @@ void SystemProvider::poll_disk_io(HardwareTelemetryData& data) {
       sv = std::string_view(line, next_line - line);
     }
     bool parsed_disk = false;
-    if (fpshud::parse::parse_int_prefix(sv, maj, &sv) &&
-        fpshud::parse::parse_int_prefix(sv, min_id, &sv)) {
-      sv = fpshud::parse::trim_leading_whitespace(sv);
+    if (dolphin_hud::parse::parse_int_prefix(sv, maj, &sv) &&
+        dolphin_hud::parse::parse_int_prefix(sv, min_id, &sv)) {
+      sv = dolphin_hud::parse::trim_leading_whitespace(sv);
       if (!sv.empty()) {
         size_t name_len = 0;
-        while (name_len < sv.size() && !fpshud::parse::is_whitespace(sv[name_len])) {
+        while (name_len < sv.size() && !dolphin_hud::parse::is_whitespace(sv[name_len])) {
           ++name_len;
         }
         if (name_len > 0 && name_len < sizeof(dev_name)) {
@@ -263,7 +263,7 @@ void SystemProvider::poll_disk_io(HardwareTelemetryData& data) {
                                         &w_ios, &w_merges, &w_sec};
           int parsed = 0;
           for (auto* n : nums) {
-            if (fpshud::parse::parse_int_prefix(sv, *n, &sv)) {
+            if (dolphin_hud::parse::parse_int_prefix(sv, *n, &sv)) {
               ++parsed;
             } else {
               break;
@@ -345,7 +345,7 @@ void SystemProvider::poll_network(HardwareTelemetryData& data) {
                                       &rx_fr, &rx_c, &rx_m, &tx_b};
         int parsed = 0;
         for (auto* n : nums) {
-          if (fpshud::parse::parse_int_prefix(sv, *n, &sv)) {
+          if (dolphin_hud::parse::parse_int_prefix(sv, *n, &sv)) {
             ++parsed;
           } else {
             break;
@@ -391,4 +391,4 @@ void SystemProvider::poll_local_clock(HardwareTelemetryData& data) {
   std::memcpy(data.local_time_str, buf, sizeof(data.local_time_str));
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

@@ -14,7 +14,7 @@
 #include <mutex>
 #include <string>
 
-namespace fpshud::log {
+namespace dolphin_hud::log {
 
 namespace {
 
@@ -92,7 +92,7 @@ void init() noexcept {
   static char s_last_env_str[128] = {0};
   static bool s_has_run = false;
 
-  const char* env = std::getenv("FPS_HUD_LOG");
+  const char* env = std::getenv("DOLPHIN_HUD_LOG");
   const char* cur_env = env ? env : "";
 
   if (s_has_run && g_initialized.load(std::memory_order_acquire) &&
@@ -301,4 +301,4 @@ void write(Level level, Subsystem subsys, const char* file, int line, const char
   }
 }
 
-}  // namespace fpshud::log
+}  // namespace dolphin_hud::log

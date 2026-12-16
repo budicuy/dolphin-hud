@@ -4,7 +4,7 @@
 
 #include "config.hpp"
 
-namespace fpshud::vk {
+namespace dolphin_hud::vk {
 
 bool ensure_frame_capture_buffer(DeviceData* dd, SwapchainData* sd, FrameResources& frame);
 
@@ -13,4 +13,4 @@ void record_image_copy_to_staging(DeviceData* dd, SwapchainData* sd, FrameResour
 void process_frame_capture_readback(DeviceData* dd, SwapchainData* sd, FrameResources& frame,
                                     const HudConfig& cfg);
 
-}  // namespace fpshud::vk
+}  // namespace dolphin_hud::vk

@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 struct TelemetryData;
 using HardwareTelemetryData = TelemetryData;
@@ -48,4 +48,4 @@ private:
   int (*pfn_nvmlDeviceGetPciInfo_)(void*, void*) = nullptr;
 };
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

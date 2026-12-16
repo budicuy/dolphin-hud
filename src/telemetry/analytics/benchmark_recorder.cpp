@@ -18,7 +18,7 @@
 
 namespace fs = std::filesystem;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 namespace {
 
@@ -27,15 +27,15 @@ std::string get_default_benchmark_csv_path() {
     std::error_code ec;
     fs::path docs_en = fs::path(home) / "Documents";
     if (fs::exists(docs_en, ec)) {
-      return (docs_en / "fpshud_benchmark.csv").string();
+      return (docs_en / "dolphin_hud_benchmark.csv").string();
     }
     fs::path docs_id = fs::path(home) / "Dokumen";
     if (fs::exists(docs_id, ec)) {
-      return (docs_id / "fpshud_benchmark.csv").string();
+      return (docs_id / "dolphin_hud_benchmark.csv").string();
     }
-    return (fs::path(home) / "fpshud_benchmark.csv").string();
+    return (fs::path(home) / "dolphin_hud_benchmark.csv").string();
   }
-  return "/tmp/fpshud_benchmark.csv";
+  return "/tmp/dolphin_hud_benchmark.csv";
 }
 
 }  // namespace
@@ -295,4 +295,4 @@ std::string BenchmarkRecorder::get_csv_path() const {
   return custom_csv_path_;
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

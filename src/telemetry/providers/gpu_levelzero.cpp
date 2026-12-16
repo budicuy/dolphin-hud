@@ -13,7 +13,7 @@
 
 namespace fs = std::filesystem;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 LevelZeroGpuProvider::LevelZeroGpuProvider() = default;
 
@@ -426,4 +426,4 @@ void LevelZeroGpuProvider::shutdown() noexcept {
   drm_fan_max_path_.clear();
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

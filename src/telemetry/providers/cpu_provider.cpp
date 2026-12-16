@@ -16,7 +16,7 @@
 
 namespace fs = std::filesystem;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 CpuProvider::CpuProvider(std::string root_prefix) : root_prefix_(std::move(root_prefix)) {
   std::snprintf(cpu_name_, sizeof(cpu_name_), "CPU");
@@ -184,8 +184,8 @@ void CpuProvider::init() {
     }
   }
 
-  FPSHUD_LOG_DEBUG(fpshud::log::Subsystem::Telemetry, "CpuProvider initialized: %s (tdp=%.1fW)",
-                   cpu_name_, cpu_tdp_watts_);
+  DOLPHIN_HUD_LOG_DEBUG(dolphin_hud::log::Subsystem::Telemetry,
+                        "CpuProvider initialized: %s (tdp=%.1fW)", cpu_name_, cpu_tdp_watts_);
 }
 
 void CpuProvider::poll(HardwareTelemetryData& out_data) {
@@ -228,7 +228,7 @@ void CpuProvider::poll_cpu_load(HardwareTelemetryData& out_data) {
         int parsed = 0;
         uint64_t* fields[] = {&user, &nice, &system, &idle, &iowait, &irq, &softirq, &steal};
         for (auto* f : fields) {
-          if (fpshud::parse::parse_int_prefix(sv, *f, &sv)) {
+          if (dolphin_hud::parse::parse_int_prefix(sv, *f, &sv)) {
             ++parsed;
           } else {
             break;
@@ -252,13 +252,14 @@ void CpuProvider::poll_cpu_load(HardwareTelemetryData& out_data) {
         // Per-core line: cpu<N>
         long cpu_idx = 0;
         std::string_view sv(line + 3);
-        if (fpshud::parse::parse_int_prefix(sv, cpu_idx, &sv) && cpu_idx >= 0 && cpu_idx < 512) {
+        if (dolphin_hud::parse::parse_int_prefix(sv, cpu_idx, &sv) && cpu_idx >= 0 &&
+            cpu_idx < 512) {
           uint64_t user = 0, nice = 0, system = 0, idle = 0, iowait = 0, irq = 0, softirq = 0,
                    steal = 0;
           int parsed = 0;
           uint64_t* fields[] = {&user, &nice, &system, &idle, &iowait, &irq, &softirq, &steal};
           for (auto* f : fields) {
-            if (fpshud::parse::parse_int_prefix(sv, *f, &sv)) {
+            if (dolphin_hud::parse::parse_int_prefix(sv, *f, &sv)) {
               ++parsed;
             } else {
               break;
@@ -329,7 +330,7 @@ void CpuProvider::poll_cpu_clock(HardwareTelemetryData& out_data) {
           if (std::strncmp(p, "processor", 9) == 0) {
             const char* colon = std::strchr(p, ':');
             if (colon) {
-              cur_processor = fpshud::parse::parse_int_or(colon + 1, -1);
+              cur_processor = dolphin_hud::parse::parse_int_or(colon + 1, -1);
             }
           } else if (std::strncmp(p, "cpu MHz", 7) == 0 && cur_processor >= 0) {
             const char* colon = std::strchr(p, ':');
@@ -457,4 +458,4 @@ void CpuProvider::poll_cpu_power(HardwareTelemetryData& out_data) {
   }
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

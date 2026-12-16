@@ -8,7 +8,7 @@
 #include <system_error>
 #include <type_traits>
 
-namespace fpshud::parse {
+namespace dolphin_hud::parse {
 
 inline constexpr bool is_whitespace(char c) noexcept {
   return c == ' ' || c == '\t' || c == '\n' || c == '\r';
@@ -171,4 +171,4 @@ template <typename IntT>
   return fallback;
 }
 
-}  // namespace fpshud::parse
+}  // namespace dolphin_hud::parse

@@ -7,14 +7,14 @@
 #if __has_include(<experimental/simd>)
 #include <experimental/simd>
 namespace stdx = std::experimental;
-#define FPSHUD_HAS_SIMD 1
+#define DOLPHIN_HUD_HAS_SIMD 1
 #endif
 
-namespace fpshud {
+namespace dolphin_hud {
 
 namespace {
 
-#if defined(FPSHUD_HAS_SIMD)
+#if defined(DOLPHIN_HUD_HAS_SIMD)
 template <size_t Width>
 SimdStatsResult reduce_frametime_simd_impl(const float* data, size_t n) noexcept {
   using Abi = stdx::simd_abi::deduce_t<float, Width>;
@@ -102,7 +102,7 @@ SimdStatsResult reduce_frametime_sse2(const float* data, size_t n) noexcept {
 SimdStatsResult compute_frametime_stats_simd(const std::vector<float>& data) {
   if (data.empty()) return SimdStatsResult{};
 
-#if defined(FPSHUD_HAS_SIMD)
+#if defined(DOLPHIN_HUD_HAS_SIMD)
 #if defined(__x86_64__) && defined(__clang__)
   static const bool s_has_avx2 = __builtin_cpu_supports("avx2");
   if (s_has_avx2) {
@@ -253,4 +253,4 @@ void FrametimeAnalyzer::on_frame(float dt_ms, bool force_update) {
   }
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

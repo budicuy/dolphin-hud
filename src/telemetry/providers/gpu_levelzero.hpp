@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 namespace intel_ze {
 
@@ -142,4 +142,4 @@ private:
   std::string drm_fan_max_path_;
 };
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

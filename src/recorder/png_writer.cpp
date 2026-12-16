@@ -5,7 +5,7 @@
 #include <cstring>
 #include <vector>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 namespace {
 
@@ -318,4 +318,4 @@ bool write_rgba_to_png(const std::string& path, const uint8_t* pixels, uint32_t 
   return written == png.size();
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

@@ -6,7 +6,7 @@
 
 #include <cstring>
 
-namespace fpshud::vk {
+namespace dolphin_hud::vk {
 
 VulkanPlayerState g_player_vk_state;
 namespace {
@@ -250,8 +250,8 @@ ImTextureID vulkan_player_texture_provider(const uint8_t* rgba, uint32_t w, uint
 void vulkan_player_texture_releaser() { g_player_vk_state.pending_release = true; }
 
 void register_vulkan_player_texture_backend() {
-  fpshud::register_player_texture_backend(vulkan_player_texture_provider,
-                                          vulkan_player_texture_releaser);
+  dolphin_hud::register_player_texture_backend(vulkan_player_texture_provider,
+                                               vulkan_player_texture_releaser);
 }
 
 void record_player_texture_upload(DeviceData* dd, VkCommandBuffer cmd) {
@@ -321,4 +321,4 @@ void record_player_texture_upload(DeviceData* dd, VkCommandBuffer cmd) {
   state.needs_copy = false;
 }
 
-}  // namespace fpshud::vk
+}  // namespace dolphin_hud::vk

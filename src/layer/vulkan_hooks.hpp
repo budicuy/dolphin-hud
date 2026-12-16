@@ -4,7 +4,7 @@
 
 #include <vulkan/vulkan_wayland.h>
 
-namespace fpshud::vk {
+namespace dolphin_hud::vk {
 
 VKAPI_ATTR VkResult VKAPI_CALL Hook_CreateInstance(const VkInstanceCreateInfo* pCreateInfo,
                                                    const VkAllocationCallbacks* pAllocator,
@@ -36,7 +36,7 @@ VKAPI_ATTR void VKAPI_CALL Hook_GetDeviceQueue2(VkDevice device,
                                                 const VkDeviceQueueInfo2* pQueueInfo,
                                                 VkQueue* pQueue);
 
-struct FpshudVkXlibSurfaceCreateInfoKHR {
+struct DolphinHudVkXlibSurfaceCreateInfoKHR {
   VkStructureType sType;
   const void* pNext;
   VkFlags flags;
@@ -44,7 +44,7 @@ struct FpshudVkXlibSurfaceCreateInfoKHR {
   unsigned long window;
 };
 
-struct FpshudVkXcbSurfaceCreateInfoKHR {
+struct DolphinHudVkXcbSurfaceCreateInfoKHR {
   VkStructureType sType;
   const void* pNext;
   VkFlags flags;
@@ -56,13 +56,13 @@ VKAPI_ATTR VkResult VKAPI_CALL
 Hook_CreateWaylandSurfaceKHR(VkInstance instance, const VkWaylandSurfaceCreateInfoKHR* pCreateInfo,
                              const VkAllocationCallbacks* pAllocator, VkSurfaceKHR* pSurface);
 
-VKAPI_ATTR VkResult VKAPI_CALL
-Hook_CreateXlibSurfaceKHR(VkInstance instance, const FpshudVkXlibSurfaceCreateInfoKHR* pCreateInfo,
-                          const VkAllocationCallbacks* pAllocator, VkSurfaceKHR* pSurface);
+VKAPI_ATTR VkResult VKAPI_CALL Hook_CreateXlibSurfaceKHR(
+    VkInstance instance, const DolphinHudVkXlibSurfaceCreateInfoKHR* pCreateInfo,
+    const VkAllocationCallbacks* pAllocator, VkSurfaceKHR* pSurface);
 
-VKAPI_ATTR VkResult VKAPI_CALL
-Hook_CreateXcbSurfaceKHR(VkInstance instance, const FpshudVkXcbSurfaceCreateInfoKHR* pCreateInfo,
-                         const VkAllocationCallbacks* pAllocator, VkSurfaceKHR* pSurface);
+VKAPI_ATTR VkResult VKAPI_CALL Hook_CreateXcbSurfaceKHR(
+    VkInstance instance, const DolphinHudVkXcbSurfaceCreateInfoKHR* pCreateInfo,
+    const VkAllocationCallbacks* pAllocator, VkSurfaceKHR* pSurface);
 
 void notify_swapchain_surface(VkSurfaceKHR surface);
 
@@ -72,7 +72,7 @@ VKAPI_ATTR void VKAPI_CALL Hook_DestroySurfaceKHR(VkInstance instance, VkSurface
 VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
                                                     const VkPresentInfoKHR* pPresentInfo);
 
-}  // namespace fpshud::vk
+}  // namespace dolphin_hud::vk
 
 extern "C" {
 

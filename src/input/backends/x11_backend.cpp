@@ -17,7 +17,7 @@
 #include <chrono>
 #include <cstring>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 X11Backend::~X11Backend() { shutdown(); }
 
@@ -153,7 +153,7 @@ void X11Backend::stop_worker() {
 
 void X11Backend::worker_loop() {
 #if defined(__linux__)
-  pthread_setname_np(pthread_self(), "fpshud_x11");
+  pthread_setname_np(pthread_self(), "dhud_x11");
   setpriority(PRIO_PROCESS, 0, 10);
 #endif
   while (worker_running_.load(std::memory_order_relaxed)) {
@@ -384,4 +384,4 @@ void X11Backend::poll(InputManager& mgr, ImGuiIO* io, HudConfig* cfg, float disp
   }
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 // ----------------------------------------------------------------------------
 // Pure Dynamic Wayland Client API Definitions (Zero DT_NEEDED)
@@ -583,4 +583,4 @@ void wl_ptr_axis_relative_direction(void* /*data*/, struct wl_pointer* /*pointer
 
 }  // namespace
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

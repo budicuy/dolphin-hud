@@ -25,7 +25,7 @@
 #include <type_traits>
 #include <vector>
 
-using namespace fpshud;
+using namespace dolphin_hud;
 
 TEST_CASE("Core: ISO C++26 Modernization Suite") {
   SUBCASE("C++26 standard and compiler feature macros") {
@@ -48,7 +48,7 @@ TEST_CASE("Core: ISO C++26 Modernization Suite") {
     CHECK_MESSAGE(pack_indexing_ok,
                   "C++26 pack indexing feature test macro (__cpp_pack_indexing >= 202311L)");
 
-    CHECK_MESSAGE(fpshud::has_simd_frametime_backend(),
+    CHECK_MESSAGE(dolphin_hud::has_simd_frametime_backend(),
                   "Hardware SIMD frametime acceleration backend must be active");
   }
 
@@ -84,34 +84,34 @@ TEST_CASE("Core: ISO C++26 Modernization Suite") {
     CHECK(hdr.is_valid());
 
     static_assert(
-        std::is_same_v<decltype(fpshud::pack_element<2>("first", 123, 45.67f, true)), float>);
+        std::is_same_v<decltype(dolphin_hud::pack_element<2>("first", 123, 45.67f, true)), float>);
     int lv = 10;
     const int clv = 20;
-    static_assert(std::is_same_v<decltype(fpshud::pack_element<0>(lv, clv)), int&>);
-    static_assert(std::is_same_v<decltype(fpshud::pack_element<1>(lv, clv)), const int&>);
-    fpshud::pack_element<0>(lv, clv) = 77;
+    static_assert(std::is_same_v<decltype(dolphin_hud::pack_element<0>(lv, clv)), int&>);
+    static_assert(std::is_same_v<decltype(dolphin_hud::pack_element<1>(lv, clv)), const int&>);
+    dolphin_hud::pack_element<0>(lv, clv) = 77;
     CHECK(lv == 77);
 
-    const auto& safe_ref = fpshud::pack_element<1>(lv, std::string("safe_lifetime"));
+    const auto& safe_ref = dolphin_hud::pack_element<1>(lv, std::string("safe_lifetime"));
     CHECK(safe_ref == "safe_lifetime");
 
-    auto move_ptr = fpshud::pack_element<0>(std::make_unique<int>(99), 42);
+    auto move_ptr = dolphin_hud::pack_element<0>(std::make_unique<int>(99), 42);
     REQUIRE(move_ptr != nullptr);
     CHECK(*move_ptr == 99);
 
-    auto val = fpshud::pack_element<2>("first", 123, 45.67f, true);
-    static_assert(std::is_same_v<fpshud::PackType<2, const char*, int, float, bool>, float>);
+    auto val = dolphin_hud::pack_element<2>("first", 123, 45.67f, true);
+    static_assert(std::is_same_v<dolphin_hud::PackType<2, const char*, int, float, bool>, float>);
     CHECK(val == 45.67f);
   }
 }
 
 TEST_CASE("Core Config") {
-  ScopedTempDir tmp("fpshud_keybind_neg1");
+  ScopedTempDir tmp("dolphin_hud_keybind_neg1");
   const char* prev_xdg = std::getenv("XDG_CONFIG_HOME");
   std::string saved_xdg_env = prev_xdg ? prev_xdg : "";
   ::setenv("XDG_CONFIG_HOME", tmp.c_str(), 1);
 
-  fpshud::HudConfig cfg{};
+  dolphin_hud::HudConfig cfg{};
   CHECK(cfg.record_codec == 0);
   CHECK(cfg.record_bitrate_kbps == 20000);
   CHECK(cfg.record_cq_level == 22);
@@ -120,12 +120,12 @@ TEST_CASE("Core Config") {
   cfg.key_benchmark = -1;
   cfg.key_record = -1;
   cfg.bind_toggle_gui = {29, 88};  // Ctrl (29) + F12 (88)
-  fpshud::get_mutable_config() = cfg;
-  fpshud::save_config_to_disk();
+  dolphin_hud::get_mutable_config() = cfg;
+  dolphin_hud::save_config_to_disk();
 
-  fpshud::get_mutable_config().key_toggle_gui = 0;
-  fpshud::load_config_from_disk();
-  const auto& loaded = fpshud::get_global_config();
+  dolphin_hud::get_mutable_config().key_toggle_gui = 0;
+  dolphin_hud::load_config_from_disk();
+  const auto& loaded = dolphin_hud::get_global_config();
   CHECK(loaded.key_toggle_gui == -1);
   CHECK(loaded.key_toggle_hud == -1);
   CHECK(loaded.key_benchmark == -1);
@@ -206,7 +206,7 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
   }
 
   SUBCASE("GUI Scale and Keybind INI Persistence") {
-    ScopedTempDir tmp("fpshud_core_scale_");
+    ScopedTempDir tmp("dolphin_hud_core_scale_");
     fs::path ini_path = tmp / "test_gui_scale.ini";
 
     HudConfig test_cfg;
@@ -225,7 +225,7 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
   }
 
   SUBCASE("Custom Preset Persistence in Single Config File") {
-    ScopedTempDir tmp_xdg("fpshud_xdg_");
+    ScopedTempDir tmp_xdg("dolphin_hud_xdg_");
     const char* prev_xdg = std::getenv("XDG_CONFIG_HOME");
     std::string saved_xdg_env = prev_xdg ? prev_xdg : "";
     ::setenv("XDG_CONFIG_HOME", tmp_xdg.c_str(), 1);
@@ -257,7 +257,7 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
   }
 
   SUBCASE("Custom Position Layout and Clamping") {
-    ScopedTempDir tmp("fpshud_pos_");
+    ScopedTempDir tmp("dolphin_hud_pos_");
     fs::path pos_ini = tmp / "test_custom_pos.ini";
 
     HudConfig custom_pos_cfg;
@@ -295,7 +295,7 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
   }
 
   SUBCASE("Industry-Standard HEVC + CQP Config & Resolution Scaling") {
-    ScopedTempDir tmp("fpshud_rec_");
+    ScopedTempDir tmp("dolphin_hud_rec_");
     fs::path rec_ini = tmp / "test_recorder_cfg.ini";
 
     HudConfig rec_cfg;
@@ -333,7 +333,7 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
   }
 
   SUBCASE("Interactive Bitrate Control & VBV Rate Ceiling") {
-    ScopedTempDir tmp("fpshud_br_");
+    ScopedTempDir tmp("dolphin_hud_br_");
     fs::path br_ini = tmp / "test_bitrate_cfg.ini";
 
     HudConfig br_cfg;
@@ -357,8 +357,8 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
   }
 
   SUBCASE("Experimental Adaptive VFR Config & Controller Logic") {
-    ScopedTempDir tmp("fpshud_vfr_");
-    fs::path vfr_ini = tmp / "test_fpshud_exp.ini";
+    ScopedTempDir tmp("dolphin_hud_vfr_");
+    fs::path vfr_ini = tmp / "test_dolphin_hud_exp.ini";
 
     HudConfig save_cfg{};
     save_cfg.record_adaptive_vfr = true;
@@ -377,11 +377,11 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
     auto t2 = t1 + std::chrono::milliseconds(2);  // 2ms elapsed (< 90% of 8.33ms @ 120 FPS)
     auto t3 = t1 + std::chrono::milliseconds(9);  // 9ms elapsed (>= 90% of 8.33ms @ 120 FPS)
 
-    CHECK(!fpshud::experimental::AdaptiveVfrController::is_vfr_active(off_cfg));
-    CHECK(fpshud::experimental::AdaptiveVfrController::is_vfr_active(save_cfg));
-    CHECK(fpshud::experimental::AdaptiveVfrController::should_capture_frame(t1, t0, 120));
-    CHECK(!fpshud::experimental::AdaptiveVfrController::should_capture_frame(t2, t1, 120));
-    CHECK(fpshud::experimental::AdaptiveVfrController::should_capture_frame(t3, t1, 120));
+    CHECK(!dolphin_hud::experimental::AdaptiveVfrController::is_vfr_active(off_cfg));
+    CHECK(dolphin_hud::experimental::AdaptiveVfrController::is_vfr_active(save_cfg));
+    CHECK(dolphin_hud::experimental::AdaptiveVfrController::should_capture_frame(t1, t0, 120));
+    CHECK(!dolphin_hud::experimental::AdaptiveVfrController::should_capture_frame(t2, t1, 120));
+    CHECK(dolphin_hud::experimental::AdaptiveVfrController::should_capture_frame(t3, t1, 120));
 
     [&]<typename T = BenchmarkSummary>() {
       static_assert(
@@ -399,16 +399,16 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
 
   SUBCASE("INI Newline and Carriage Return Sanitization") {
     std::string tainted_val = "custom\ninjected_key=1\r\n[InjectedSection]\nmalicious=true";
-    std::string sanitized_val = fpshud::sanitize_ini_value(tainted_val);
+    std::string sanitized_val = dolphin_hud::sanitize_ini_value(tainted_val);
     CHECK(sanitized_val.find('\r') == std::string::npos);
     CHECK(sanitized_val.find('\n') == std::string::npos);
 
-    fpshud::HudConfig test_inj_cfg;
+    dolphin_hud::HudConfig test_inj_cfg;
     test_inj_cfg.active_preset = "custom\ninjected_key=1";
     test_inj_cfg.record_directory = "/tmp/rec\nrogue_key=pwned";
-    ScopedTempDir tmp("fpshud_inj_");
+    ScopedTempDir tmp("dolphin_hud_inj_");
     fs::path test_ini_path = tmp / "test_inj.ini";
-    CHECK(fpshud::save_ini_file(test_ini_path, test_inj_cfg, "Test\nInjection"));
+    CHECK(dolphin_hud::save_ini_file(test_ini_path, test_inj_cfg, "Test\nInjection"));
 
     std::string ini_content = read_text_file(test_ini_path);
     CHECK(ini_content.find("\ninjected_key=1\n") == std::string::npos);
@@ -418,24 +418,24 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
   SUBCASE("ImGui Multi-Context Font Lifecycle Safety") {
     ImGuiContext* ctx_a = ImGui::CreateContext();
     ImGui::SetCurrentContext(ctx_a);
-    fpshud::setup_overlay_font(ImGui::GetIO());
+    dolphin_hud::setup_overlay_font(ImGui::GetIO());
     unsigned char* pixels = nullptr;
     int w = 0, h = 0;
     ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
 
     ImGuiContext* ctx_b = ImGui::CreateContext();
     ImGui::SetCurrentContext(ctx_b);
-    fpshud::setup_overlay_font(ImGui::GetIO());
+    dolphin_hud::setup_overlay_font(ImGui::GetIO());
     ImGui::DestroyContext(ctx_b);
 
     ImGui::SetCurrentContext(ctx_a);
     ImGui::GetIO().DisplaySize = ImVec2(1280.0f, 720.0f);
     ImGui::NewFrame();
-    fpshud::TelemetryData td{};
-    fpshud::HudConfig cfg = fpshud::get_global_config();
+    dolphin_hud::TelemetryData td{};
+    dolphin_hud::HudConfig cfg = dolphin_hud::get_global_config();
     cfg.enabled = true;
     cfg.hud_visible = true;
-    fpshud::render_overlay_ui(cfg, td, 1280.0f, 720.0f);
+    dolphin_hud::render_overlay_ui(cfg, td, 1280.0f, 720.0f);
     ImGui::Render();
     CHECK(ImGui::GetDrawData() != nullptr);
     ImGui::DestroyContext(ctx_a);
@@ -444,7 +444,7 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
   SUBCASE("Overlay UI Long Hardware Names & Core Indices") {
     ImGuiContext* ctx = ImGui::CreateContext();
     ImGui::SetCurrentContext(ctx);
-    fpshud::setup_overlay_font(ImGui::GetIO());
+    dolphin_hud::setup_overlay_font(ImGui::GetIO());
     unsigned char* pixels = nullptr;
     int w = 0, h = 0;
     ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
@@ -452,7 +452,7 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
     ImGui::GetIO().DisplaySize = ImVec2(1280.0f, 720.0f);
     ImGui::NewFrame();
 
-    fpshud::TelemetryData td{};
+    dolphin_hud::TelemetryData td{};
     std::memset(td.gpu_name, 'A', 47);
     td.gpu_name[47] = '\0';
     std::memset(td.cpu_name, 'B', 47);
@@ -463,7 +463,7 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
       td.cpu_core_clocks_mhz[i] = static_cast<uint16_t>(2000 + i * 25);
     }
 
-    fpshud::HudConfig cfg = fpshud::get_global_config();
+    dolphin_hud::HudConfig cfg = dolphin_hud::get_global_config();
     cfg.enabled = true;
     cfg.hud_visible = true;
     cfg.set_metric(MetricType::GpuModel, true);
@@ -471,7 +471,7 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
     cfg.set_metric(MetricType::CpuAllCoreLoad, true);
     cfg.set_metric(MetricType::CpuAllCoreClock, true);
 
-    fpshud::render_overlay_ui(cfg, td, 1280.0f, 720.0f);
+    dolphin_hud::render_overlay_ui(cfg, td, 1280.0f, 720.0f);
     ImGui::Render();
     CHECK(ImGui::GetDrawData() != nullptr);
     ImGui::DestroyContext(ctx);
@@ -480,33 +480,33 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
 
 TEST_CASE("Core: Zero-Cost C++26 Logging Engine") {
   SUBCASE("Logger initialization and default stderr fallback") {
-    ::unsetenv("FPS_HUD_LOG");
-    fpshud::log::init();
-    CHECK(fpshud::log::is_enabled(fpshud::log::Level::Warn));
-    CHECK(fpshud::log::is_enabled(fpshud::log::Level::Error));
-    CHECK(!fpshud::log::is_enabled(fpshud::log::Level::Debug));
+    ::unsetenv("DOLPHIN_HUD_LOG");
+    dolphin_hud::log::init();
+    CHECK(dolphin_hud::log::is_enabled(dolphin_hud::log::Level::Warn));
+    CHECK(dolphin_hud::log::is_enabled(dolphin_hud::log::Level::Error));
+    CHECK(!dolphin_hud::log::is_enabled(dolphin_hud::log::Level::Debug));
 
     // Verify info macro compiles and executes safely without crash
-    FPSHUD_LOG_INFO(fpshud::log::Subsystem::Core, "Test info %d", 42);
+    DOLPHIN_HUD_LOG_INFO(dolphin_hud::log::Subsystem::Core, "Test info %d", 42);
   }
 
   SUBCASE("Log file destination, formatting, and timestamp precision") {
-    ScopedTempDir tmp("fpshud_log_");
+    ScopedTempDir tmp("dolphin_hud_log_");
     fs::path log_path = tmp / "logger_output.log";
 
-    ::setenv("FPS_HUD_LOG", log_path.c_str(), 1);
-    fpshud::log::init();
+    ::setenv("DOLPHIN_HUD_LOG", log_path.c_str(), 1);
+    dolphin_hud::log::init();
 
-    CHECK(fpshud::log::is_enabled(fpshud::log::Level::Debug));
-    CHECK(fpshud::log::is_enabled(fpshud::log::Level::Info));
+    CHECK(dolphin_hud::log::is_enabled(dolphin_hud::log::Level::Debug));
+    CHECK(dolphin_hud::log::is_enabled(dolphin_hud::log::Level::Info));
 
-    FPSHUD_LOG_WARN(fpshud::log::Subsystem::Core, "Test warn %s", "captured");
-    fpshud::log::write(fpshud::log::Level::Info, fpshud::log::Subsystem::Core, "test_core.cpp", 132,
-                       "Logger test payload %d", 999);
+    DOLPHIN_HUD_LOG_WARN(dolphin_hud::log::Subsystem::Core, "Test warn %s", "captured");
+    dolphin_hud::log::write(dolphin_hud::log::Level::Info, dolphin_hud::log::Subsystem::Core,
+                            "test_core.cpp", 132, "Logger test payload %d", 999);
 
     // Reset logger back to stderr so the file descriptor is flushed and closed
-    ::unsetenv("FPS_HUD_LOG");
-    fpshud::log::init();
+    ::unsetenv("DOLPHIN_HUD_LOG");
+    dolphin_hud::log::init();
 
     std::string logged_content = read_text_file(log_path);
     CHECK(logged_content.find("[CORE]") != std::string::npos);
@@ -521,27 +521,29 @@ TEST_CASE("Core: Zero-Cost C++26 Logging Engine") {
   }
 
   SUBCASE("Log level string parsing and filtering") {
-    ::setenv("FPS_HUD_LOG", "error", 1);
-    fpshud::log::init();
-    CHECK(fpshud::log::is_enabled(fpshud::log::Level::Error));
-    CHECK(!fpshud::log::is_enabled(fpshud::log::Level::Warn));
-    CHECK(!fpshud::log::is_enabled(fpshud::log::Level::Info));
+    ::setenv("DOLPHIN_HUD_LOG", "error", 1);
+    dolphin_hud::log::init();
+    CHECK(dolphin_hud::log::is_enabled(dolphin_hud::log::Level::Error));
+    CHECK(!dolphin_hud::log::is_enabled(dolphin_hud::log::Level::Warn));
+    CHECK(!dolphin_hud::log::is_enabled(dolphin_hud::log::Level::Info));
 
-    ::setenv("FPS_HUD_LOG", "off", 1);
-    fpshud::log::init();
-    CHECK(!fpshud::log::is_enabled(fpshud::log::Level::Error));
-    CHECK(!fpshud::log::is_enabled(fpshud::log::Level::Warn));
-    CHECK(!fpshud::log::is_enabled(fpshud::log::Level::None));
+    ::setenv("DOLPHIN_HUD_LOG", "off", 1);
+    dolphin_hud::log::init();
+    CHECK(!dolphin_hud::log::is_enabled(dolphin_hud::log::Level::Error));
+    CHECK(!dolphin_hud::log::is_enabled(dolphin_hud::log::Level::Warn));
+    CHECK(!dolphin_hud::log::is_enabled(dolphin_hud::log::Level::None));
 
-    ::unsetenv("FPS_HUD_LOG");
-    fpshud::log::init();
+    ::unsetenv("DOLPHIN_HUD_LOG");
+    dolphin_hud::log::init();
   }
 
   SUBCASE("Release mode macro evaporation verification") {
     int side_effect_counter = 0;
-    FPSHUD_LOG_TRACE(fpshud::log::Subsystem::Core, "Trace counter: %d", ++side_effect_counter);
-    FPSHUD_LOG_DEBUG(fpshud::log::Subsystem::Core, "Debug counter: %d", ++side_effect_counter);
-#if !defined(FPSHUD_ENABLE_DEBUG_LOGGING)
+    DOLPHIN_HUD_LOG_TRACE(dolphin_hud::log::Subsystem::Core, "Trace counter: %d",
+                          ++side_effect_counter);
+    DOLPHIN_HUD_LOG_DEBUG(dolphin_hud::log::Subsystem::Core, "Debug counter: %d",
+                          ++side_effect_counter);
+#if !defined(DOLPHIN_HUD_ENABLE_DEBUG_LOGGING)
     CHECK(side_effect_counter == 0);
 #endif
   }
@@ -550,104 +552,104 @@ TEST_CASE("Core: Zero-Cost C++26 Logging Engine") {
 TEST_CASE("Core: Safe Integer and Float Parsing Utilities (parse_util)") {
   SUBCASE("Valid positive, negative, and hex integer parsing") {
     int val = 0;
-    CHECK(fpshud::parse::parse_int("42", val));
+    CHECK(dolphin_hud::parse::parse_int("42", val));
     CHECK(val == 42);
 
-    CHECK(fpshud::parse::parse_int("  -15", val));
+    CHECK(dolphin_hud::parse::parse_int("  -15", val));
     CHECK(val == -15);
 
     int hex_val = 0;
-    CHECK(fpshud::parse::parse_int("0x1f", hex_val, 16));
+    CHECK(dolphin_hud::parse::parse_int("0x1f", hex_val, 16));
     CHECK(hex_val == 0x1f);
 
-    CHECK(fpshud::parse::parse_int("0X2A", hex_val, 16));
+    CHECK(dolphin_hud::parse::parse_int("0X2A", hex_val, 16));
     CHECK(hex_val == 0x2a);
 
-    CHECK(fpshud::parse::parse_int("3B", hex_val, 16));
+    CHECK(dolphin_hud::parse::parse_int("3B", hex_val, 16));
     CHECK(hex_val == 0x3b);
   }
 
   SUBCASE("Empty string, whitespace only, and invalid letters") {
     int val = 123;
-    CHECK(!fpshud::parse::parse_int("", val));
-    CHECK(!fpshud::parse::parse_int("    ", val));
-    CHECK(!fpshud::parse::parse_int("\t \n", val));
-    CHECK(!fpshud::parse::parse_int("abc", val));
-    CHECK(!fpshud::parse::parse_int("  xyz123", val));
+    CHECK(!dolphin_hud::parse::parse_int("", val));
+    CHECK(!dolphin_hud::parse::parse_int("    ", val));
+    CHECK(!dolphin_hud::parse::parse_int("\t \n", val));
+    CHECK(!dolphin_hud::parse::parse_int("abc", val));
+    CHECK(!dolphin_hud::parse::parse_int("  xyz123", val));
   }
 
   SUBCASE("Exact mode vs prefix mode with trailing junk") {
     int val = 0;
     // Exact mode must reject trailing characters
-    CHECK(!fpshud::parse::parse_int_exact("12xyz", val));
+    CHECK(!dolphin_hud::parse::parse_int_exact("12xyz", val));
 
     // Prefix mode must parse the numeric prefix and return remaining view
     std::string_view remainder;
-    CHECK(fpshud::parse::parse_int_prefix("12xyz", val, &remainder));
+    CHECK(dolphin_hud::parse::parse_int_prefix("12xyz", val, &remainder));
     CHECK(val == 12);
     CHECK(remainder == "xyz");
 
     // Exact mode accepts trimmed trailing whitespace
-    CHECK(fpshud::parse::parse_int_exact("   123   ", val));
+    CHECK(dolphin_hud::parse::parse_int_exact("   123   ", val));
     CHECK(val == 123);
   }
 
   SUBCASE("Overflow detection without UB") {
     int val = 0;
-    CHECK(!fpshud::parse::parse_int("99999999999999999999999", val));
-    CHECK(!fpshud::parse::parse_int("-99999999999999999999999", val));
+    CHECK(!dolphin_hud::parse::parse_int("99999999999999999999999", val));
+    CHECK(!dolphin_hud::parse::parse_int("-99999999999999999999999", val));
 
     uint32_t u32_val = 0;
-    CHECK(!fpshud::parse::parse_int("99999999999999999999999", u32_val));
+    CHECK(!dolphin_hud::parse::parse_int("99999999999999999999999", u32_val));
 
     uint64_t u64_val = 0;
-    CHECK(!fpshud::parse::parse_int("99999999999999999999999", u64_val));
+    CHECK(!dolphin_hud::parse::parse_int("99999999999999999999999", u64_val));
   }
 
   SUBCASE("Negative numbers on unsigned types fail cleanly") {
     uint32_t uval = 0;
-    CHECK(!fpshud::parse::parse_int("-15", uval));
-    CHECK(!fpshud::parse::parse_int_exact("-15", uval));
+    CHECK(!dolphin_hud::parse::parse_int("-15", uval));
+    CHECK(!dolphin_hud::parse::parse_int_exact("-15", uval));
 
     uint64_t u64val = 0;
-    CHECK(!fpshud::parse::parse_int("-1", u64val));
-    CHECK(!fpshud::parse::parse_int_exact("-100", u64val));
+    CHECK(!dolphin_hud::parse::parse_int("-1", u64val));
+    CHECK(!dolphin_hud::parse::parse_int_exact("-100", u64val));
   }
 
   SUBCASE("parse_int_or fallback behavior") {
-    CHECK(fpshud::parse::parse_int_or("123", 999) == 123);
-    CHECK(fpshud::parse::parse_int_or("invalid", 999) == 999);
-    CHECK(fpshud::parse::parse_int_or("", 42) == 42);
-    CHECK(fpshud::parse::parse_int_or("-50", 10) == -50);
+    CHECK(dolphin_hud::parse::parse_int_or("123", 999) == 123);
+    CHECK(dolphin_hud::parse::parse_int_or("invalid", 999) == 999);
+    CHECK(dolphin_hud::parse::parse_int_or("", 42) == 42);
+    CHECK(dolphin_hud::parse::parse_int_or("-50", 10) == -50);
     uint32_t fallback = 500;
-    CHECK(fpshud::parse::parse_int_or("-50", fallback) == fallback);
+    CHECK(dolphin_hud::parse::parse_int_or("-50", fallback) == fallback);
   }
 
   SUBCASE("Floating point parsing with parse_float") {
     float f = 0.0f;
-    CHECK(fpshud::parse::parse_float("3.14159", f));
+    CHECK(dolphin_hud::parse::parse_float("3.14159", f));
     CHECK(std::abs(f - 3.14159f) < 0.0001f);
 
-    CHECK(fpshud::parse::parse_float("  -0.5", f));
+    CHECK(dolphin_hud::parse::parse_float("  -0.5", f));
     CHECK(f == -0.5f);
 
-    CHECK(fpshud::parse::parse_float("+10.25", f));
+    CHECK(dolphin_hud::parse::parse_float("+10.25", f));
     CHECK(f == 10.25f);
 
     // Prefix mode for float
     std::string_view remainder;
-    CHECK(fpshud::parse::parse_float_prefix("1.25abc", f, &remainder));
+    CHECK(dolphin_hud::parse::parse_float_prefix("1.25abc", f, &remainder));
     CHECK(f == 1.25f);
     CHECK(remainder == "abc");
 
     // Exact mode rejects trailing non-whitespace
-    CHECK(!fpshud::parse::parse_float_exact("1.25abc", f));
-    CHECK(fpshud::parse::parse_float_exact("  1.25  ", f));
+    CHECK(!dolphin_hud::parse::parse_float_exact("1.25abc", f));
+    CHECK(dolphin_hud::parse::parse_float_exact("  1.25  ", f));
     CHECK(f == 1.25f);
 
     // Fallback helper
-    CHECK(fpshud::parse::parse_float_or("invalid", 2.5f) == 2.5f);
-    CHECK(fpshud::parse::parse_float_or("7.5", 2.5f) == 7.5f);
-    CHECK(fpshud::parse::parse_float_or("", 1.0f) == 1.0f);
+    CHECK(dolphin_hud::parse::parse_float_or("invalid", 2.5f) == 2.5f);
+    CHECK(dolphin_hud::parse::parse_float_or("7.5", 2.5f) == 7.5f);
+    CHECK(dolphin_hud::parse::parse_float_or("", 1.0f) == 1.0f);
   }
 }

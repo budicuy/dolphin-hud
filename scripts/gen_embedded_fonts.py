@@ -9,7 +9,7 @@ if os.path.exists(out_path) and os.path.getsize(out_path) > 1000:
     sys.exit(0)
 
 opensans_candidates = [
-    os.path.expanduser("~/.local/share/fpshud/fonts/OpenSans-Bold.ttf"),
+    os.path.expanduser("~/.local/share/dolphin-hud/fonts/OpenSans-Bold.ttf"),
     "/usr/share/fonts/TTF/OpenSans-Bold.ttf",
     "/usr/share/fonts/truetype/open-sans/OpenSans-Bold.ttf",
     "/usr/share/fonts/open-sans/OpenSans-Bold.ttf",
@@ -18,7 +18,7 @@ opensans_candidates = [
 ]
 
 veramono_candidates = [
-    os.path.expanduser("~/.local/share/fpshud/fonts/VeraMoBd.ttf"),
+    os.path.expanduser("~/.local/share/dolphin-hud/fonts/VeraMoBd.ttf"),
     "/usr/share/fonts/TTF/VeraMoBd.ttf",
     "/usr/share/fonts/truetype/ttf-bitstream-vera/VeraMoBd.ttf",
     "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf",
@@ -48,11 +48,11 @@ def to_c_array(name, data):
 
 os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
 content = (
-    "#pragma once\n\nnamespace fpshud {\n\n"
+    "#pragma once\n\nnamespace dolphin_hud {\n\n"
     + to_c_array("kEmbeddedOpenSansBoldTTF", opensans_data)
     + "\n\n"
     + to_c_array("kEmbeddedVeraMonoBoldTTF", veramono_data)
-    + "\n\n} // namespace fpshud\n"
+    + "\n\n} // namespace dolphin_hud\n"
 )
 with open(out_path, "w") as f:
     f.write(content)

@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 struct SimdStatsResult {
   double total_ms = 0.0;
@@ -76,4 +76,4 @@ private:
   std::atomic<float> displayed_frametime_ms_{0.0f};
 };
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

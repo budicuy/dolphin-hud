@@ -1,5 +1,5 @@
 #include "config.hpp"
-#if FPSHUD_ENABLE_EXPERIMENTAL
+#if DOLPHIN_HUD_ENABLE_EXPERIMENTAL
 #include "adaptive_vfr.hpp"
 #endif
 #include "gui_menu.hpp"
@@ -102,12 +102,12 @@ static EGLDisplay Hook_eglGetPlatformDisplay(EGLenum platform, void* native_disp
   try {
     ensure_egl_resolved();
     if (platform == 0x31D8 && native_display) {  // EGL_PLATFORM_WAYLAND_KHR
-      fpshud::get_input_manager().attach_wayland_display(native_display);
+      dolphin_hud::get_input_manager().attach_wayland_display(native_display);
     }
   } catch (const std::exception& e) {
-    fpshud::log::log_hook_exception(__func__, e.what());
+    dolphin_hud::log::log_hook_exception(__func__, e.what());
   } catch (...) {
-    fpshud::log::log_hook_exception(__func__, nullptr);
+    dolphin_hud::log::log_hook_exception(__func__, nullptr);
   }
   return real_eglGetPlatformDisplay
              ? real_eglGetPlatformDisplay(platform, native_display, attrib_list)
@@ -119,12 +119,12 @@ static EGLDisplay Hook_eglGetPlatformDisplayEXT(EGLenum platform, void* native_d
   try {
     ensure_egl_resolved();
     if (platform == 0x31D8 && native_display) {  // EGL_PLATFORM_WAYLAND_EXT
-      fpshud::get_input_manager().attach_wayland_display(native_display);
+      dolphin_hud::get_input_manager().attach_wayland_display(native_display);
     }
   } catch (const std::exception& e) {
-    fpshud::log::log_hook_exception(__func__, e.what());
+    dolphin_hud::log::log_hook_exception(__func__, e.what());
   } catch (...) {
-    fpshud::log::log_hook_exception(__func__, nullptr);
+    dolphin_hud::log::log_hook_exception(__func__, nullptr);
   }
   return real_eglGetPlatformDisplayEXT
              ? real_eglGetPlatformDisplayEXT(platform, native_display, attrib_list)
@@ -532,7 +532,7 @@ public:
         }
 
         if (mapped_ptr) {
-          fpshud::RecorderController::instance().submit_frame(
+          dolphin_hud::RecorderController::instance().submit_frame(
               reinterpret_cast<const uint8_t*>(mapped_ptr), width, height, 0 /* BGRA */,
               true /* flip_y */
           );
@@ -557,7 +557,7 @@ public:
       if (gl.glReadPixels) {
         gl.glReadPixels(0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height), GL_BGRA,
                         GL_UNSIGNED_BYTE, s_client_pixels.data());
-        fpshud::RecorderController::instance().submit_frame(
+        dolphin_hud::RecorderController::instance().submit_frame(
             s_client_pixels.data(), width, height, 0 /* BGRA */, true /* flip_y */
         );
       }
@@ -675,18 +675,18 @@ static bool g_player_gl_pending_release = false;
 static void opengl_player_texture_releaser() { g_player_gl_pending_release = true; }
 
 void render_gl_frame(void* current_ctx, unsigned int fallback_w, unsigned int fallback_h) {
-  auto& cfg = fpshud::get_mutable_config();
+  auto& cfg = dolphin_hud::get_mutable_config();
   if (!cfg.enabled || !current_ctx) return;
 
-  auto& telemetry = fpshud::get_telemetry();
+  auto& telemetry = dolphin_hud::get_telemetry();
   telemetry.set_render_api("OPENGL");
   telemetry.on_frame();
 
   std::lock_guard<std::mutex> lock(g_gl_mutex);
 
   if (g_last_gl_context != current_ctx) {
-    FPSHUD_LOG_DEBUG(fpshud::log::Subsystem::OpenGL, "OpenGL context switched: %p -> %p",
-                     g_last_gl_context, current_ctx);
+    DOLPHIN_HUD_LOG_DEBUG(dolphin_hud::log::Subsystem::OpenGL, "OpenGL context switched: %p -> %p",
+                          g_last_gl_context, current_ctx);
     if (g_gl_backend_initialized && g_gl_imgui_ctx) {
       ImGui::SetCurrentContext(g_gl_imgui_ctx);
       ImGui_ImplOpenGL3_Shutdown();
@@ -713,7 +713,7 @@ void render_gl_frame(void* current_ctx, unsigned int fallback_w, unsigned int fa
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
     ImGui::StyleColorsDark();
-    fpshud::setup_overlay_font(io);
+    dolphin_hud::setup_overlay_font(io);
 
     const char* gl_ver =
         g_gl.glGetString ? reinterpret_cast<const char*>(g_gl.glGetString(GL_VERSION)) : nullptr;
@@ -724,8 +724,8 @@ void render_gl_frame(void* current_ctx, unsigned int fallback_w, unsigned int fa
     }
     g_gl_backend_initialized = ImGui_ImplOpenGL3_Init(glsl_version);
     if (g_gl_backend_initialized) {
-      fpshud::register_player_texture_backend(opengl_player_texture_provider,
-                                              opengl_player_texture_releaser);
+      dolphin_hud::register_player_texture_backend(opengl_player_texture_provider,
+                                                   opengl_player_texture_releaser);
     }
   }
 
@@ -748,8 +748,8 @@ void render_gl_frame(void* current_ctx, unsigned int fallback_w, unsigned int fa
   io.DisplaySize = ImVec2(width, height);
 
   {
-    std::lock_guard<std::mutex> cfg_lock(fpshud::get_config_mutex());
-    fpshud::get_input_manager().update_for_frame(io, cfg, width, height);
+    std::lock_guard<std::mutex> cfg_lock(dolphin_hud::get_config_mutex());
+    dolphin_hud::get_input_manager().update_for_frame(io, cfg, width, height);
 
     if (g_player_gl_pending_release) {
       if (g_player_gl_tex != 0 && g_gl.glDeleteTextures) {
@@ -765,11 +765,11 @@ void render_gl_frame(void* current_ctx, unsigned int fallback_w, unsigned int fa
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
 
-    fpshud::render_overlay_ui(cfg, telemetry.get_snapshot(), width, height);
+    dolphin_hud::render_overlay_ui(cfg, telemetry.get_snapshot(), width, height);
 
     ImGui::Render();
   }
-  bool take_shot = fpshud::RecorderController::instance().consume_screenshot_request();
+  bool take_shot = dolphin_hud::RecorderController::instance().consume_screenshot_request();
   auto capture_gl_screenshot = [&]() {
     if (!g_gl.glReadPixels) return;
     GLint prev_pbo = 0;
@@ -797,9 +797,9 @@ void render_gl_frame(void* current_ctx, unsigned int fallback_w, unsigned int fa
     std::vector<uint8_t> shot_buf(static_cast<size_t>(uw) * uh * 4);
     g_gl.glReadPixels(0, 0, static_cast<GLsizei>(uw), static_cast<GLsizei>(uh), GL_BGRA,
                       GL_UNSIGNED_BYTE, shot_buf.data());
-    fpshud::RecorderController::instance().submit_screenshot(shot_buf.data(), uw, uh, 0 /*BGRA*/,
-                                                             true /*flip_y*/,
-                                                             fpshud::get_effective_record_dir(cfg));
+    dolphin_hud::RecorderController::instance().submit_screenshot(
+        shot_buf.data(), uw, uh, 0 /*BGRA*/, true /*flip_y*/,
+        dolphin_hud::get_effective_record_dir(cfg));
     if (g_gl.glBindFramebuffer && prev_read_fbo != 0) {
       g_gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(prev_read_fbo));
     }
@@ -834,15 +834,15 @@ void render_gl_frame(void* current_ctx, unsigned int fallback_w, unsigned int fa
     capture_gl_screenshot();
   }
 
-  fpshud::RecorderController::instance().sync_replay_state(cfg, width, height);
+  dolphin_hud::RecorderController::instance().sync_replay_state(cfg, width, height);
 
-  if (fpshud::RecorderController::instance().is_capturing_frames() && width > 0.0f &&
+  if (dolphin_hud::RecorderController::instance().is_capturing_frames() && width > 0.0f &&
       height > 0.0f) {
     auto now = std::chrono::steady_clock::now();
     bool should_capture = false;
-#if FPSHUD_ENABLE_EXPERIMENTAL
-    if (fpshud::experimental::AdaptiveVfrController::is_vfr_active(cfg)) {
-      if (fpshud::experimental::AdaptiveVfrController::should_capture_frame(
+#if DOLPHIN_HUD_ENABLE_EXPERIMENTAL
+    if (dolphin_hud::experimental::AdaptiveVfrController::is_vfr_active(cfg)) {
+      if (dolphin_hud::experimental::AdaptiveVfrController::should_capture_frame(
               now, gl_pbo_ring().last_capture_time(), cfg.record_vfr_max_fps)) {
         should_capture = true;
       }
@@ -879,7 +879,7 @@ extern "C" {
 __attribute__((visibility("default"))) void glXSwapBuffers(Display* dpy, GLXDrawable drawable) {
   try {
     ensure_glx_resolved();
-    if (fpshud::get_global_config().enabled) {
+    if (dolphin_hud::get_global_config().enabled) {
       GLXContext ctx = g_gl.glXGetCurrentContext ? g_gl.glXGetCurrentContext() : nullptr;
       unsigned int w = 0, h = 0;
       if (dpy && drawable && g_gl.glXQueryDrawable) {
@@ -889,9 +889,9 @@ __attribute__((visibility("default"))) void glXSwapBuffers(Display* dpy, GLXDraw
       render_gl_frame(reinterpret_cast<void*>(ctx), w, h);
     }
   } catch (const std::exception& e) {
-    fpshud::log::log_hook_exception(__func__, e.what());
+    dolphin_hud::log::log_hook_exception(__func__, e.what());
   } catch (...) {
-    fpshud::log::log_hook_exception(__func__, nullptr);
+    dolphin_hud::log::log_hook_exception(__func__, nullptr);
   }
   if (real_glXSwapBuffers) {
     real_glXSwapBuffers(dpy, drawable);
@@ -933,7 +933,7 @@ __attribute__((visibility("default"))) EGLBoolean eglSwapBuffers(EGLDisplay dpy,
                                                                  EGLSurface surface) {
   try {
     ensure_egl_resolved();
-    if (fpshud::get_global_config().enabled) {
+    if (dolphin_hud::get_global_config().enabled) {
       EGLContext ctx = g_gl.eglGetCurrentContext ? g_gl.eglGetCurrentContext() : nullptr;
       EGLint w = 0, h = 0;
       if (dpy != EGL_NO_DISPLAY && surface != EGL_NO_SURFACE && g_gl.eglQuerySurface) {
@@ -944,9 +944,9 @@ __attribute__((visibility("default"))) EGLBoolean eglSwapBuffers(EGLDisplay dpy,
                       static_cast<unsigned int>(h));
     }
   } catch (const std::exception& e) {
-    fpshud::log::log_hook_exception(__func__, e.what());
+    dolphin_hud::log::log_hook_exception(__func__, e.what());
   } catch (...) {
-    fpshud::log::log_hook_exception(__func__, nullptr);
+    dolphin_hud::log::log_hook_exception(__func__, nullptr);
   }
   return real_eglSwapBuffers ? real_eglSwapBuffers(dpy, surface) : EGL_FALSE;
 }

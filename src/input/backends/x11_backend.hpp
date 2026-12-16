@@ -8,7 +8,7 @@
 
 struct ImGuiIO;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 class InputManager;
 struct HudConfig;
@@ -109,4 +109,4 @@ private:
   std::atomic<bool> gui_active_{false};
 };
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

@@ -15,7 +15,7 @@
 
 namespace fs = std::filesystem;
 
-namespace fpshud::tools {
+namespace dolphin_hud::tools {
 
 void print_probe_row(const char* name, bool available, const char* value_or_reason, int& avail_cnt,
                      int& total_cnt) {
@@ -31,7 +31,7 @@ void print_probe_row(const char* name, bool available, const char* value_or_reas
 }
 
 void run_sensor_probe() {
-  using namespace fpshud;
+  using namespace dolphin_hud;
   TelemetryCollector tc;
   tc.poll_once_sync();
   std::this_thread::sleep_for(std::chrono::milliseconds(120));
@@ -56,7 +56,7 @@ void run_sensor_probe() {
   }
 
   std::printf("\n==============================================================================\n");
-  std::printf("  FPSHUD — Live Hardware Sensor Readability Test (31 Telemetry Sensors)\n");
+  std::printf("  Dolphin HUD — Live Hardware Sensor Readability Test (31 Telemetry Sensors)\n");
   std::printf("==============================================================================\n");
 
   int avail = 0;
@@ -179,7 +179,7 @@ void run_sensor_probe() {
         rapl_readable ? "Direct Hardware Counter / RAPL" : "TDP + Frequency Dynamic Estimation");
     print_probe_row("18. CPU Package Power", true, buf, avail, total);
   } else {
-    print_probe_row("18. CPU Package Power", false, "0.0 W (Run: ~/.local/bin/fpshud --setup)",
+    print_probe_row("18. CPU Package Power", false, "0.0 W (Run: ~/.local/bin/dolphin-hud --setup)",
                     avail, total);
   }
 
@@ -278,10 +278,11 @@ void run_sensor_probe() {
   if (!rapl_readable) {
     std::printf(
         "  [i] Info: CPU Power is using Sudo-Free TDP Estimation (%.1f W). To enable\n"
-        "      direct hardware RAPL counter access anytime, run: ~/.local/bin/fpshud --setup\n",
+        "      direct hardware RAPL counter access anytime, run: ~/.local/bin/dolphin-hud "
+        "--setup\n",
         d.cpu_power_w);
   }
   std::printf("==============================================================================\n");
 }
 
-}  // namespace fpshud::tools
+}  // namespace dolphin_hud::tools

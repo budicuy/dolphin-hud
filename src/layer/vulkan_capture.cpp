@@ -2,7 +2,7 @@
 
 #include "recorder_ipc.hpp"
 
-namespace fpshud::vk {
+namespace dolphin_hud::vk {
 
 bool ensure_frame_capture_buffer(DeviceData* dd, SwapchainData* sd, FrameResources& frame) {
   if (!dd || !sd || sd->extent.width == 0 || sd->extent.height == 0) {
@@ -251,17 +251,18 @@ void process_frame_capture_readback(DeviceData* dd, SwapchainData* sd, FrameReso
   }
 
   if (frame.has_valid_screenshot) {
-    fpshud::RecorderController::instance().submit_screenshot(frame.mapped_ptr, sd->extent.width,
-                                                             sd->extent.height, fmt, false,
-                                                             fpshud::get_effective_record_dir(cfg));
+    dolphin_hud::RecorderController::instance().submit_screenshot(
+        frame.mapped_ptr, sd->extent.width, sd->extent.height, fmt, false,
+        dolphin_hud::get_effective_record_dir(cfg));
     frame.has_valid_screenshot = false;
   }
 
-  if (frame.has_valid_capture && fpshud::RecorderController::instance().is_capturing_frames()) {
-    fpshud::RecorderController::instance().submit_frame(frame.mapped_ptr, sd->extent.width,
-                                                        sd->extent.height, fmt, false);
+  if (frame.has_valid_capture &&
+      dolphin_hud::RecorderController::instance().is_capturing_frames()) {
+    dolphin_hud::RecorderController::instance().submit_frame(frame.mapped_ptr, sd->extent.width,
+                                                             sd->extent.height, fmt, false);
   }
   frame.has_valid_capture = false;
 }
 
-}  // namespace fpshud::vk
+}  // namespace dolphin_hud::vk

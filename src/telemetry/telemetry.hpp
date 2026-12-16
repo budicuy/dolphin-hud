@@ -26,7 +26,7 @@
 #include "providers/system_provider.hpp"
 #include "sysfs_util.hpp"
 
-namespace fpshud {
+namespace dolphin_hud {
 
 // Trivially copyable snapshot struct (zero heap allocations per frame!)
 struct TelemetryData {
@@ -234,4 +234,4 @@ TelemetryCollector& get_telemetry();
 const char* detect_effective_render_api(const char* base_api,
                                         const char* maps_path = "/proc/self/maps") noexcept;
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

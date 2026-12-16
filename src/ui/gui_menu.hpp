@@ -4,7 +4,7 @@
 #include "imgui.h"
 #include "telemetry.hpp"
 
-namespace fpshud {
+namespace dolphin_hud {
 
 // Renders the interactive Dear ImGui configuration window when cfg.gui_open is true,
 // and a brief startup notification hint when cfg.gui_enabled is true.
@@ -31,4 +31,4 @@ struct RecordedClipInfo {
 
 std::vector<RecordedClipInfo> scan_recorded_clips(const std::string& dir_path);
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

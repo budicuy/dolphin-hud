@@ -4,7 +4,7 @@
 #include "vulkan_swapchain.hpp"
 
 #include "config.hpp"
-#if FPSHUD_ENABLE_EXPERIMENTAL
+#if DOLPHIN_HUD_ENABLE_EXPERIMENTAL
 #include "adaptive_vfr.hpp"
 #endif
 #include "input_manager.hpp"
@@ -14,7 +14,7 @@
 
 #include "backends/imgui_impl_vulkan.h"
 
-namespace fpshud::vk {
+namespace dolphin_hud::vk {
 
 VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
                                                     const VkPresentInfoKHR* pPresentInfo) {
@@ -33,12 +33,12 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
       return VK_ERROR_DEVICE_LOST;
     }
 
-    auto& cfg = fpshud::get_mutable_config();
+    auto& cfg = dolphin_hud::get_mutable_config();
     if (!cfg.enabled || !pPresentInfo || pPresentInfo->swapchainCount == 0) {
       return dd->QueuePresentKHR(queue, pPresentInfo);
     }
 
-    auto& telemetry = fpshud::get_telemetry();
+    auto& telemetry = dolphin_hud::get_telemetry();
     telemetry.set_render_api("VULKAN");
     telemetry.on_frame();
 
@@ -107,7 +107,7 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
     float w = static_cast<float>(sd->extent.width);
     float h = static_cast<float>(sd->extent.height);
 
-    bool take_shot = fpshud::RecorderController::instance().consume_screenshot_request() &&
+    bool take_shot = dolphin_hud::RecorderController::instance().consume_screenshot_request() &&
                      sd->supports_transfer_src;
     bool clean_shot_recorded = false;
 
@@ -134,13 +134,13 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
       check_and_perform_player_release(dd);
 
       {
-        std::lock_guard<std::mutex> cfg_lock(fpshud::get_config_mutex());
-        fpshud::get_input_manager().update_for_frame(io, cfg, w, h);
+        std::lock_guard<std::mutex> cfg_lock(dolphin_hud::get_config_mutex());
+        dolphin_hud::get_input_manager().update_for_frame(io, cfg, w, h);
 
         ImGui_ImplVulkan_NewFrame();
         ImGui::NewFrame();
 
-        fpshud::render_overlay_ui(cfg, telemetry.get_snapshot(), w, h);
+        dolphin_hud::render_overlay_ui(cfg, telemetry.get_snapshot(), w, h);
 
         ImGui::Render();
       }
@@ -165,11 +165,12 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
     // Record GPU copy of swapchain image to staging buffer if recording/replay is active (with
     // jitter-resilient pacing / adaptive VFR) or if Screenshot With HUD was requested
     bool should_capture_frame = false;
-    if (fpshud::RecorderController::instance().is_capturing_frames() && sd->supports_transfer_src) {
+    if (dolphin_hud::RecorderController::instance().is_capturing_frames() &&
+        sd->supports_transfer_src) {
       auto now = std::chrono::steady_clock::now();
-#if FPSHUD_ENABLE_EXPERIMENTAL
-      if (fpshud::experimental::AdaptiveVfrController::is_vfr_active(cfg)) {
-        if (fpshud::experimental::AdaptiveVfrController::should_capture_frame(
+#if DOLPHIN_HUD_ENABLE_EXPERIMENTAL
+      if (dolphin_hud::experimental::AdaptiveVfrController::is_vfr_active(cfg)) {
+        if (dolphin_hud::experimental::AdaptiveVfrController::should_capture_frame(
                 now, sd->last_capture_time, cfg.record_vfr_max_fps)) {
           sd->last_capture_time = now;
           should_capture_frame = true;
@@ -277,7 +278,7 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
       }
     }
 
-    fpshud::RecorderController::instance().sync_replay_state(cfg, w, h);
+    dolphin_hud::RecorderController::instance().sync_replay_state(cfg, w, h);
     return pres_res;
   } catch (...) {
     DeviceData* dd = find_device_data(get_dispatch_key(queue));
@@ -288,4 +289,4 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
   }
 }
 
-}  // namespace fpshud::vk
+}  // namespace dolphin_hud::vk

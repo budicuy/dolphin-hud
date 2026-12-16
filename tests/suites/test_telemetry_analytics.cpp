@@ -20,7 +20,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace fpshud;
+using namespace dolphin_hud;
 
 TEST_CASE("Telemetry: Analytics & System Provider") {
   SUBCASE("Suite 15.1 & 15.2: FrametimeAnalyzer 100-Frame Simulation & Stall Reset") {
@@ -156,7 +156,7 @@ TEST_CASE("Telemetry: Analytics & System Provider") {
   }
 
   SUBCASE("Suite 15.3: BenchmarkRecorder Lifecycle, Peak Sensors & CSV Output") {
-    ScopedTempDir bench_dir("fpshud_test_bench_");
+    ScopedTempDir bench_dir("dolphin_hud_test_bench_");
     fs::path csv_file = bench_dir / "test_benchmark.csv";
 
     BenchmarkRecorder recorder(csv_file.string());
@@ -251,7 +251,7 @@ TEST_CASE("Telemetry: Analytics & System Provider") {
   }
 
   SUBCASE("Suite 15.4: SystemProvider Sysfs & Proc Polling") {
-    ScopedTempDir sys_dir("fpshud_test_sys_");
+    ScopedTempDir sys_dir("dolphin_hud_test_sys_");
 
     // 1. Mock /proc/diskstats
     write_mock_file(sys_dir / "proc/diskstats",
@@ -318,7 +318,7 @@ TEST_CASE("Telemetry: Analytics & System Provider") {
     CHECK(std::strchr(hdata.local_time_str, ':') != nullptr);
 
     // 5. Desktop PC Profile (No battery / power_supply)
-    ScopedTempDir desktop_dir("fpshud_test_desktop_");
+    ScopedTempDir desktop_dir("dolphin_hud_test_desktop_");
     SystemProvider desktop_prov(desktop_dir.string());
     desktop_prov.init();
     HardwareTelemetryData desktop_data{};
@@ -327,7 +327,7 @@ TEST_CASE("Telemetry: Analytics & System Provider") {
     CHECK(!desktop_data.disk_temp_available);
 
     // 6. Alternative Battery: Charging & current_now + voltage_now calculation
-    ScopedTempDir bat_alt_dir("fpshud_test_bat_alt_");
+    ScopedTempDir bat_alt_dir("dolphin_hud_test_bat_alt_");
     fs::path bat1_dir = bat_alt_dir / "sys/class/power_supply/BAT1";
     write_mock_file(bat1_dir / "type", "Battery\n");
     write_mock_file(bat1_dir / "capacity", "92\n");
@@ -347,7 +347,7 @@ TEST_CASE("Telemetry: Analytics & System Provider") {
                   "Battery power from current*voltage (2.5A * 12V = 30W)");
 
     // 7. SATA / drivetemp Hwmon Fallback
-    ScopedTempDir sata_dir("fpshud_test_sata_");
+    ScopedTempDir sata_dir("dolphin_hud_test_sata_");
     fs::path sata_hm_dir = sata_dir / "sys/class/hwmon/hwmon1";
     write_mock_file(sata_hm_dir / "name", "drivetemp\n");
     write_mock_file(sata_hm_dir / "temp1_input", "38000\n");  // 38°C
@@ -363,10 +363,10 @@ TEST_CASE("Telemetry: Analytics & System Provider") {
   SUBCASE("Suite 15.5: BenchmarkRecorder Concurrency & Zero-Stall Stop") {
     // 1. Basic race & frame counting test
     {
-      ScopedTempDir tmp_bench("fpshud_bench_race");
-      fpshud::BenchmarkRecorder rec;
+      ScopedTempDir tmp_bench("dolphin_hud_bench_race");
+      dolphin_hud::BenchmarkRecorder rec;
       rec.set_csv_path((tmp_bench / "race_bench.csv").string());
-      fpshud::TelemetryData dummy{};
+      dolphin_hud::TelemetryData dummy{};
       rec.start(dummy);
       for (int i = 0; i < 1000; ++i) {
         rec.on_frame(6.94f, dummy);
@@ -379,9 +379,9 @@ TEST_CASE("Telemetry: Analytics & System Provider") {
 
     // 2. High-contention concurrent render & reader threads stress test
     {
-      ScopedTempDir tmp_bench("fpshud_bench_stress");
-      fpshud::BenchmarkRecorder rec((tmp_bench / "concurrent_bench.csv").string());
-      fpshud::TelemetryData dummy{};
+      ScopedTempDir tmp_bench("dolphin_hud_bench_stress");
+      dolphin_hud::BenchmarkRecorder rec((tmp_bench / "concurrent_bench.csv").string());
+      dolphin_hud::TelemetryData dummy{};
       dummy.cpu_temp_c = 55;
       dummy.cpu_power_w = 45.0f;
       dummy.gpu_temp_c = 65;

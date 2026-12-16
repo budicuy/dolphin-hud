@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 namespace {
 
@@ -665,7 +665,7 @@ void setup_overlay_font(ImGuiIO& io) {
   io.IniFilename = nullptr;
   std::string home_fonts;
   if (const char* home = std::getenv("HOME"); home && *home) {
-    home_fonts = std::string(home) + "/.local/share/fpshud/fonts/";
+    home_fonts = std::string(home) + "/.local/share/dolphin-hud/fonts/";
   }
 
   std::vector<std::string> open_sans_paths = {home_fonts + "OpenSans-Bold.ttf",
@@ -704,7 +704,7 @@ void setup_overlay_font(ImGuiIO& io) {
   load_ttf_with_fallback(io, mono_paths, kEmbeddedVeraMonoBoldTTF, sizeof(kEmbeddedVeraMonoBoldTTF),
                          32.0f);
 
-  FPSHUD_LOG_DEBUG(fpshud::log::Subsystem::UI, "Initialized 9-font overlay atlas");
+  DOLPHIN_HUD_LOG_DEBUG(dolphin_hud::log::Subsystem::UI, "Initialized 9-font overlay atlas");
 }
 
 void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_width,
@@ -794,7 +794,7 @@ void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_
                                                        : ImVec2(12.0f, 8.0f));
   ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.05f, 0.05f, 0.06f, cfg.bg_alpha));
 
-  if (ImGui::Begin("##FPSHUD_Overlay", nullptr, flags)) {
+  if (ImGui::Begin("##DolphinHUD_Overlay", nullptr, flags)) {
     ImVec2 cur_win_size = ImGui::GetWindowSize();
     if (cur_win_size.x > 4.0f && cur_win_size.y > 4.0f) {
       s_last_hud_size = cur_win_size;
@@ -854,7 +854,7 @@ void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_
     } else if (cfg.arrangement == ArrangementMode::Double) {
       ImGuiTableFlags tflags = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoPadOuterX;
       ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(7.0f * ui_ratio, 3.0f * ui_ratio));
-      if (ImGui::BeginTable("##FPSHUD_DoubleGroupTable", 4, tflags)) {
+      if (ImGui::BeginTable("##DolphinHUD_DoubleGroupTable", 4, tflags)) {
         ImGui::TableSetupColumn("G1", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("V1", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("G2", ImGuiTableColumnFlags_WidthFixed);
@@ -895,7 +895,7 @@ void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_
       int total_cols = static_cast<int>(1 + max_vals);
       ImGuiTableFlags tflags = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoPadOuterX;
       ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(8.0f * ui_ratio, 3.0f * ui_ratio));
-      if (ImGui::BeginTable("##FPSHUD_StackGroupTable", total_cols, tflags)) {
+      if (ImGui::BeginTable("##DolphinHUD_StackGroupTable", total_cols, tflags)) {
         for (int c = 0; c < total_cols; ++c) {
           ImGui::TableSetupColumn(nullptr, ImGuiTableColumnFlags_WidthFixed);
         }
@@ -967,4 +967,4 @@ void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_
   }
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

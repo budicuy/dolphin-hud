@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.25)
-project(FPSHUD VERSION 1.0.0 LANGUAGES CXX)
+project(DOLPHIN_HUD VERSION 0.1.0 LANGUAGES CXX)
 
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    message(FATAL_ERROR "FPSHUD requires LLVM/Clang compiler (Clang 19+ or 23+ recommended). Non-Clang compiler '${CMAKE_CXX_COMPILER_ID}' is not supported.")
+    message(FATAL_ERROR "Dolphin HUD requires LLVM/Clang compiler (Clang 19+ or 23+ recommended). Non-Clang compiler '${CMAKE_CXX_COMPILER_ID}' is not supported.")
 endif()
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -28,54 +28,54 @@ int main() {
     v.try_push_back(42);
     return v.size() == 1 ? 0 : 1;
 }
-" FPSHUD_HAS_CXX26_INPLACE_VECTOR)
-if(NOT FPSHUD_HAS_CXX26_INPLACE_VECTOR)
-    message(FATAL_ERROR "FPSHUD requires pure native ISO C++26 <inplace_vector> support (Clang 19+ or 23+). Polyfill has been deprecated.")
+" DOLPHIN_HUD_HAS_CXX26_INPLACE_VECTOR)
+if(NOT DOLPHIN_HUD_HAS_CXX26_INPLACE_VECTOR)
+    message(FATAL_ERROR "Dolphin HUD requires pure native ISO C++26 <inplace_vector> support (Clang 19+ or 23+). Polyfill has been deprecated.")
 endif()
 
 check_cxx_source_compiles("
 template <typename... T>
 constexpr auto first(T... args) { return args...[0]; }
 int main() { return first(0, 1, 2); }
-" FPSHUD_HAS_CXX26_PACK_INDEXING)
-if(NOT FPSHUD_HAS_CXX26_PACK_INDEXING)
-    message(FATAL_ERROR "FPSHUD requires native ISO C++26 pack indexing (P2662R3). Toolchain does not support args...[N].")
+" DOLPHIN_HUD_HAS_CXX26_PACK_INDEXING)
+if(NOT DOLPHIN_HUD_HAS_CXX26_PACK_INDEXING)
+    message(FATAL_ERROR "Dolphin HUD requires native ISO C++26 pack indexing (P2662R3). Toolchain does not support args...[N].")
 endif()
 unset(CMAKE_REQUIRED_FLAGS)
 
 add_compile_options(-Wno-deprecated-declarations)
 
-option(FPSHUD_NATIVE_ARCH "Optimize for host CPU microarchitecture (-march=native)" OFF)
+option(DOLPHIN_HUD_NATIVE_ARCH "Optimize for host CPU microarchitecture (-march=native)" OFF)
 option(ENABLE_ASAN "Enable AddressSanitizer and LeakSanitizer" OFF)
 option(ENABLE_UBSAN "Enable UndefinedBehaviorSanitizer" OFF)
 option(ENABLE_TSAN "Enable ThreadSanitizer" OFF)
-option(FPSHUD_ENABLE_EXPERIMENTAL "Enable isolated experimental features" ON)
+option(DOLPHIN_HUD_ENABLE_EXPERIMENTAL "Enable isolated experimental features" ON)
 
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    set(FPSHUD_ENABLE_DEBUG_LOGGING_DEFAULT ON)
+    set(DOLPHIN_HUD_ENABLE_DEBUG_LOGGING_DEFAULT ON)
 else()
-    set(FPSHUD_ENABLE_DEBUG_LOGGING_DEFAULT OFF)
+    set(DOLPHIN_HUD_ENABLE_DEBUG_LOGGING_DEFAULT OFF)
 endif()
-option(FPSHUD_ENABLE_DEBUG_LOGGING "Enable development and trace/debug logging" ${FPSHUD_ENABLE_DEBUG_LOGGING_DEFAULT})
+option(DOLPHIN_HUD_ENABLE_DEBUG_LOGGING "Enable development and trace/debug logging" ${DOLPHIN_HUD_ENABLE_DEBUG_LOGGING_DEFAULT})
 
-if(FPSHUD_ENABLE_DEBUG_LOGGING)
-    add_compile_definitions(FPSHUD_ENABLE_DEBUG_LOGGING=1)
+if(DOLPHIN_HUD_ENABLE_DEBUG_LOGGING)
+    add_compile_definitions(DOLPHIN_HUD_ENABLE_DEBUG_LOGGING=1)
 endif()
 
-if(FPSHUD_ENABLE_EXPERIMENTAL)
-    add_compile_definitions(FPSHUD_ENABLE_EXPERIMENTAL=1)
-    set(FPSHUD_EXPERIMENTAL_SOURCES
+if(DOLPHIN_HUD_ENABLE_EXPERIMENTAL)
+    add_compile_definitions(DOLPHIN_HUD_ENABLE_EXPERIMENTAL=1)
+    set(DOLPHIN_HUD_EXPERIMENTAL_SOURCES
         src/experimental-feature/adaptive_vfr.cpp
     )
-    set(FPSHUD_EXPERIMENTAL_INCLUDES
+    set(DOLPHIN_HUD_EXPERIMENTAL_INCLUDES
         ${CMAKE_CURRENT_SOURCE_DIR}/src/experimental-feature
     )
 else()
-    set(FPSHUD_EXPERIMENTAL_SOURCES "")
-    set(FPSHUD_EXPERIMENTAL_INCLUDES "")
+    set(DOLPHIN_HUD_EXPERIMENTAL_SOURCES "")
+    set(DOLPHIN_HUD_EXPERIMENTAL_INCLUDES "")
 endif()
 
-if(FPSHUD_NATIVE_ARCH)
+if(DOLPHIN_HUD_NATIVE_ARCH)
     add_compile_options(-march=native)
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     add_compile_options(-march=x86-64 -mtune=generic)
@@ -88,14 +88,14 @@ else()
 endif()
 
 include(CheckSymbolExists)
-check_symbol_exists(__GLIBC__ "features.h" FPSHUD_IS_GLIBC)
+check_symbol_exists(__GLIBC__ "features.h" DOLPHIN_HUD_IS_GLIBC)
 
-set(FPSHUD_GLIBC_COMPAT_SOURCES "")
-set(FPSHUD_GLIBC_COMPAT_LINK_OPTS "")
-if(FPSHUD_IS_GLIBC AND UNIX AND NOT APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64" AND NOT USE_SANITIZERS)
+set(DOLPHIN_HUD_GLIBC_COMPAT_SOURCES "")
+set(DOLPHIN_HUD_GLIBC_COMPAT_LINK_OPTS "")
+if(DOLPHIN_HUD_IS_GLIBC AND UNIX AND NOT APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64" AND NOT USE_SANITIZERS)
     set_source_files_properties(src/layer/glibc_compat.cpp PROPERTIES COMPILE_OPTIONS "-fno-lto")
-    set(FPSHUD_GLIBC_COMPAT_SOURCES src/layer/glibc_compat.cpp)
-    set(FPSHUD_GLIBC_COMPAT_LINK_OPTS
+    set(DOLPHIN_HUD_GLIBC_COMPAT_SOURCES src/layer/glibc_compat.cpp)
+    set(DOLPHIN_HUD_GLIBC_COMPAT_LINK_OPTS
         -Wl,--wrap=acosf
         -Wl,--wrap=atan2f
         -Wl,--wrap=fmod
@@ -113,7 +113,7 @@ if(FPSHUD_IS_GLIBC AND UNIX AND NOT APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "x8
 endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    set(FPSHUD_MEMORY_SAFETY_WARNINGS
+    set(DOLPHIN_HUD_MEMORY_SAFETY_WARNINGS
         -Wall
         -Wextra
         -Werror=return-stack-address
@@ -137,7 +137,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             -ftrivial-auto-var-init=zero
             -fno-math-errno
             -fno-trapping-math
-            ${FPSHUD_MEMORY_SAFETY_WARNINGS}
+            ${DOLPHIN_HUD_MEMORY_SAFETY_WARNINGS}
         )
         add_link_options(
             -fuse-ld=lld
@@ -155,7 +155,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             -O0
             -g3
             -ftrivial-auto-var-init=pattern
-            ${FPSHUD_MEMORY_SAFETY_WARNINGS}
+            ${DOLPHIN_HUD_MEMORY_SAFETY_WARNINGS}
         )
         add_link_options(-fuse-ld=lld)
     else()
@@ -167,7 +167,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             -fno-omit-frame-pointer
             -fno-optimize-sibling-calls
             -ftrivial-auto-var-init=pattern
-            ${FPSHUD_MEMORY_SAFETY_WARNINGS}
+            ${DOLPHIN_HUD_MEMORY_SAFETY_WARNINGS}
         )
         add_link_options(-fuse-ld=lld)
     endif()
@@ -203,10 +203,10 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(imgui)
 
 find_package(Vulkan REQUIRED)
-find_path(FPSHUD_GL_INCLUDE_DIR NAMES GL/gl.h REQUIRED)
-find_path(FPSHUD_GLX_INCLUDE_DIR NAMES GL/glx.h REQUIRED)
-find_path(FPSHUD_EGL_INCLUDE_DIR NAMES EGL/egl.h REQUIRED)
-find_path(FPSHUD_X11_INCLUDE_DIR NAMES X11/Xlib.h X11/keysym.h REQUIRED)
+find_path(DOLPHIN_HUD_GL_INCLUDE_DIR NAMES GL/gl.h REQUIRED)
+find_path(DOLPHIN_HUD_GLX_INCLUDE_DIR NAMES GL/glx.h REQUIRED)
+find_path(DOLPHIN_HUD_EGL_INCLUDE_DIR NAMES EGL/egl.h REQUIRED)
+find_path(DOLPHIN_HUD_X11_INCLUDE_DIR NAMES X11/Xlib.h X11/keysym.h REQUIRED)
 find_package(Threads REQUIRED)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
@@ -231,7 +231,7 @@ set(IMGUI_SOURCES
 set_source_files_properties(${IMGUI_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
 
 # Deduplicated common object library for layer and test runner
-add_library(fpshud_common_obj OBJECT
+add_library(dolphin_hud_common_obj OBJECT
     src/core/config.cpp
     src/core/logger.cpp
     src/telemetry/telemetry.cpp
@@ -252,17 +252,17 @@ add_library(fpshud_common_obj OBJECT
     src/ui/gui_menu.cpp
     src/ui/overlay_ui.cpp
     ${IMGUI_CORE_SOURCES}
-    ${FPSHUD_GLIBC_COMPAT_SOURCES}
-    ${FPSHUD_EXPERIMENTAL_SOURCES}
+    ${DOLPHIN_HUD_GLIBC_COMPAT_SOURCES}
+    ${DOLPHIN_HUD_EXPERIMENTAL_SOURCES}
 )
 
-set_target_properties(fpshud_common_obj PROPERTIES
+set_target_properties(dolphin_hud_common_obj PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
 )
 
-target_include_directories(fpshud_common_obj PRIVATE
+target_include_directories(dolphin_hud_common_obj PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core
     ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry
@@ -273,17 +273,17 @@ target_include_directories(fpshud_common_obj PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
     ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder
     ${CMAKE_CURRENT_SOURCE_DIR}/src/layer
-    ${FPSHUD_EXPERIMENTAL_INCLUDES}
+    ${DOLPHIN_HUD_EXPERIMENTAL_INCLUDES}
     ${imgui_SOURCE_DIR}
     ${imgui_SOURCE_DIR}/backends
-    ${FPSHUD_GL_INCLUDE_DIR}
-    ${FPSHUD_GLX_INCLUDE_DIR}
-    ${FPSHUD_EGL_INCLUDE_DIR}
-    ${FPSHUD_X11_INCLUDE_DIR}
+    ${DOLPHIN_HUD_GL_INCLUDE_DIR}
+    ${DOLPHIN_HUD_GLX_INCLUDE_DIR}
+    ${DOLPHIN_HUD_EGL_INCLUDE_DIR}
+    ${DOLPHIN_HUD_X11_INCLUDE_DIR}
 )
 
-add_library(fpshud SHARED
-    $<TARGET_OBJECTS:fpshud_common_obj>
+add_library(dolphin_hud SHARED
+    $<TARGET_OBJECTS:dolphin_hud_common_obj>
     src/layer/vulkan_hooks.cpp
     src/layer/vulkan_swapchain.cpp
     src/layer/vulkan_capture.cpp
@@ -294,7 +294,7 @@ add_library(fpshud SHARED
     ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
 )
 
-target_include_directories(fpshud PRIVATE
+target_include_directories(dolphin_hud PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core
     ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry
@@ -305,43 +305,43 @@ target_include_directories(fpshud PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
     ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder
     ${CMAKE_CURRENT_SOURCE_DIR}/src/layer
-    ${FPSHUD_EXPERIMENTAL_INCLUDES}
+    ${DOLPHIN_HUD_EXPERIMENTAL_INCLUDES}
     ${imgui_SOURCE_DIR}
     ${imgui_SOURCE_DIR}/backends
     ${Vulkan_INCLUDE_DIRS}
-    ${FPSHUD_GL_INCLUDE_DIR}
-    ${FPSHUD_GLX_INCLUDE_DIR}
-    ${FPSHUD_EGL_INCLUDE_DIR}
-    ${FPSHUD_X11_INCLUDE_DIR}
+    ${DOLPHIN_HUD_GL_INCLUDE_DIR}
+    ${DOLPHIN_HUD_GLX_INCLUDE_DIR}
+    ${DOLPHIN_HUD_EGL_INCLUDE_DIR}
+    ${DOLPHIN_HUD_X11_INCLUDE_DIR}
 )
 
-target_compile_definitions(fpshud PRIVATE
+target_compile_definitions(dolphin_hud PRIVATE
     IMGUI_IMPL_VULKAN_NO_PROTOTYPES
 )
 
-target_link_libraries(fpshud PRIVATE
+target_link_libraries(dolphin_hud PRIVATE
     Vulkan::Headers
     Threads::Threads
     ${CMAKE_DL_LIBS}
 )
 
-target_link_options(fpshud PRIVATE
+target_link_options(dolphin_hud PRIVATE
     -Wl,--exclude-libs,ALL
-    "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/manifest/libfpshud.version"
-    ${FPSHUD_GLIBC_COMPAT_LINK_OPTS}
+    "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/manifest/libdolphin_hud.version"
+    ${DOLPHIN_HUD_GLIBC_COMPAT_LINK_OPTS}
 )
 
 # Hide internal symbols except exported Vulkan Layer & OpenGL hook entrypoints
-set_target_properties(fpshud PROPERTIES
+set_target_properties(dolphin_hud PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
     PREFIX "lib"
-    OUTPUT_NAME "fpshud"
+    OUTPUT_NAME "dolphin_hud"
 )
 
 # CLI Test Runner for Config, Telemetry, Layer ABI, Recorder & Input (Modular Doctest)
-add_executable(fpshud_test
-    $<TARGET_OBJECTS:fpshud_common_obj>
+add_executable(dolphin_hud_test
+    $<TARGET_OBJECTS:dolphin_hud_common_obj>
     tests/test_main.cpp
     tests/tools/sensor_probe.cpp
     tests/suites/test_core.cpp
@@ -353,7 +353,7 @@ add_executable(fpshud_test
     src/recorder/recorder_player.cpp
 )
 
-target_include_directories(fpshud_test PRIVATE
+target_include_directories(dolphin_hud_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/tests
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core
@@ -365,51 +365,51 @@ target_include_directories(fpshud_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
     ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder
     ${CMAKE_CURRENT_SOURCE_DIR}/src/layer
-    ${FPSHUD_EXPERIMENTAL_INCLUDES}
+    ${DOLPHIN_HUD_EXPERIMENTAL_INCLUDES}
     ${imgui_SOURCE_DIR}
     ${imgui_SOURCE_DIR}/backends
-    ${FPSHUD_GL_INCLUDE_DIR}
-    ${FPSHUD_GLX_INCLUDE_DIR}
-    ${FPSHUD_EGL_INCLUDE_DIR}
-    ${FPSHUD_X11_INCLUDE_DIR}
+    ${DOLPHIN_HUD_GL_INCLUDE_DIR}
+    ${DOLPHIN_HUD_GLX_INCLUDE_DIR}
+    ${DOLPHIN_HUD_EGL_INCLUDE_DIR}
+    ${DOLPHIN_HUD_X11_INCLUDE_DIR}
 )
 
-target_link_libraries(fpshud_test PRIVATE
+target_link_libraries(dolphin_hud_test PRIVATE
     Threads::Threads
     ${CMAKE_DL_LIBS}
 )
 
-target_link_options(fpshud_test PRIVATE
-    ${FPSHUD_GLIBC_COMPAT_LINK_OPTS}
+target_link_options(dolphin_hud_test PRIVATE
+    ${DOLPHIN_HUD_GLIBC_COMPAT_LINK_OPTS}
 )
 
 enable_testing()
 add_test(
-    NAME fpshud_test
-    COMMAND fpshud_test
+    NAME dolphin_hud_test
+    COMMAND dolphin_hud_test
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
 )
-set_tests_properties(fpshud_test PROPERTIES TIMEOUT 120)
+set_tests_properties(dolphin_hud_test PROPERTIES TIMEOUT 120)
 
-set(FPSHUD_CTEST_ENV "")
+set(DOLPHIN_HUD_CTEST_ENV "")
 if(ENABLE_ASAN)
-    list(APPEND FPSHUD_CTEST_ENV
+    list(APPEND DOLPHIN_HUD_CTEST_ENV
         "ASAN_OPTIONS=detect_leaks=1:abort_on_error=1:detect_stack_use_after_return=1:check_initialization_order=1:strict_init_order=1:strict_string_checks=1:detect_invalid_pointer_pairs=2:protect_shadow_gap=0"
         "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tests/lsan_suppressions.txt"
     )
 endif()
 if(ENABLE_UBSAN)
-    list(APPEND FPSHUD_CTEST_ENV
+    list(APPEND DOLPHIN_HUD_CTEST_ENV
         "UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1"
     )
 endif()
 if(ENABLE_TSAN)
-    list(APPEND FPSHUD_CTEST_ENV
+    list(APPEND DOLPHIN_HUD_CTEST_ENV
         "TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1:history_size=7"
     )
 endif()
-if(FPSHUD_CTEST_ENV)
-    set_property(TEST fpshud_test PROPERTY ENVIRONMENT ${FPSHUD_CTEST_ENV})
+if(DOLPHIN_HUD_CTEST_ENV)
+    set_property(TEST dolphin_hud_test PROPERTY ENVIRONMENT ${DOLPHIN_HUD_CTEST_ENV})
 endif()
 
 # Screen Recorder Helper Daemon (Mandatory Minimal Hardware Static FFmpeg - Opsi A)
@@ -456,29 +456,29 @@ if(NOT FFMPEG_LIBS_FOUND)
     endif()
 endif()
 
-add_executable(fpshud_recorder_bin
+add_executable(dolphin_hud_recorder_bin
     src/recorder/recorder_main.cpp
     src/recorder/recorder_player.cpp
-    ${FPSHUD_GLIBC_COMPAT_SOURCES}
+    ${DOLPHIN_HUD_GLIBC_COMPAT_SOURCES}
 )
 
-target_compile_definitions(fpshud_recorder_bin PRIVATE
-    FPSHUD_RECORDER_DAEMON=1
+target_compile_definitions(dolphin_hud_recorder_bin PRIVATE
+    DOLPHIN_HUD_RECORDER_DAEMON=1
 )
 
-target_include_directories(fpshud_recorder_bin PRIVATE
+target_include_directories(dolphin_hud_recorder_bin PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core
     ${FFMPEG_MINIMAL_DIR}/include
 )
 
-target_compile_options(fpshud_recorder_bin PRIVATE
+target_compile_options(dolphin_hud_recorder_bin PRIVATE
     -ffunction-sections
     -fdata-sections
 )
 
-target_link_libraries(fpshud_recorder_bin PRIVATE
+target_link_libraries(dolphin_hud_recorder_bin PRIVATE
     ${FFMPEG_MINIMAL_DIR}/lib/libavformat.a
     ${FFMPEG_MINIMAL_DIR}/lib/libavcodec.a
     ${FFMPEG_MINIMAL_DIR}/lib/libswscale.a
@@ -494,57 +494,57 @@ target_link_libraries(fpshud_recorder_bin PRIVATE
     ${CMAKE_DL_LIBS}
 )
 
-target_link_options(fpshud_recorder_bin PRIVATE
+target_link_options(dolphin_hud_recorder_bin PRIVATE
     -Wl,--gc-sections
-    ${FPSHUD_GLIBC_COMPAT_LINK_OPTS}
+    ${DOLPHIN_HUD_GLIBC_COMPAT_LINK_OPTS}
 )
 if(NOT USE_SANITIZERS)
-    target_link_options(fpshud_recorder_bin PRIVATE
+    target_link_options(dolphin_hud_recorder_bin PRIVATE
         $<$<LINK_LANGUAGE:CXX>:-static-libstdc++>
         -static-libgcc
     )
 endif()
 
 # Universal lightweight container-aware launcher
-add_executable(fpshud_recorder
+add_executable(dolphin_hud_recorder
     src/recorder/recorder_launcher.cpp
-    ${FPSHUD_GLIBC_COMPAT_SOURCES}
+    ${DOLPHIN_HUD_GLIBC_COMPAT_SOURCES}
 )
-target_include_directories(fpshud_recorder PRIVATE
+target_include_directories(dolphin_hud_recorder PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core
 )
-target_link_libraries(fpshud_recorder PRIVATE
+target_link_libraries(dolphin_hud_recorder PRIVATE
     ${CMAKE_DL_LIBS}
     m
 )
-target_link_options(fpshud_recorder PRIVATE
-    ${FPSHUD_GLIBC_COMPAT_LINK_OPTS}
+target_link_options(dolphin_hud_recorder PRIVATE
+    ${DOLPHIN_HUD_GLIBC_COMPAT_LINK_OPTS}
 )
 if(NOT USE_SANITIZERS)
-    target_link_options(fpshud_recorder PRIVATE
+    target_link_options(dolphin_hud_recorder PRIVATE
         $<$<LINK_LANGUAGE:CXX>:-static-libstdc++>
         -static-libgcc
     )
 endif()
 
-message(STATUS "Screen Recorder: ENABLED [Minimal Hardware Static FFmpeg < 5 MB] (fpshud_recorder & fpshud_recorder_bin)")
+message(STATUS "Screen Recorder: ENABLED [Minimal Hardware Static FFmpeg < 5 MB] (dolphin_hud_recorder & dolphin_hud_recorder_bin)")
 
-# Generate Vulkan Implicit Layer JSON manifest with absolute path to libfpshud.so
-set(FPSHUD_LIB_PATH "${CMAKE_CURRENT_BINARY_DIR}/libfpshud.so")
+# Generate Vulkan Implicit Layer JSON manifest with absolute path to libdolphin_hud.so
+set(DOLPHIN_HUD_LIB_PATH "${CMAKE_CURRENT_BINARY_DIR}/libdolphin_hud.so")
 configure_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/manifest/VkLayer_FPSHUD_overlay.json.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/VkLayer_FPSHUD_overlay.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/manifest/VkLayer_DOLPHIN_HUD_overlay.json.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/VkLayer_DOLPHIN_HUD_overlay.json"
     @ONLY
 )
 
 configure_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/fpshud.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/fpshud"
+    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/dolphin-hud.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/dolphin-hud"
     @ONLY
 )
-file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/fpshud"
+file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/dolphin-hud"
     FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE
 )
 
@@ -586,20 +586,20 @@ if(CLANG_TIDY_EXE)
     find_program(RUN_CLANG_TIDY_EXE NAMES run-clang-tidy run-clang-tidy-23 run-clang-tidy-20)
     if(RUN_CLANG_TIDY_EXE)
         include(ProcessorCount)
-        ProcessorCount(FPSHUD_TIDY_JOBS)
-        if(FPSHUD_TIDY_JOBS EQUAL 0)
-            set(FPSHUD_TIDY_JOBS 4)
+        ProcessorCount(DOLPHIN_HUD_TIDY_JOBS)
+        if(DOLPHIN_HUD_TIDY_JOBS EQUAL 0)
+            set(DOLPHIN_HUD_TIDY_JOBS 4)
         endif()
-        string(REGEX REPLACE "([.+*?^$()\\[\\]{}|\\\\])" "\\\\\\1" FPSHUD_TIDY_SRC_REGEX "${CMAKE_CURRENT_SOURCE_DIR}/src/")
+        string(REGEX REPLACE "([.+*?^$()\\[\\]{}|\\\\])" "\\\\\\1" DOLPHIN_HUD_TIDY_SRC_REGEX "${CMAKE_CURRENT_SOURCE_DIR}/src/")
         add_custom_target(clang-tidy
             COMMAND ${RUN_CLANG_TIDY_EXE}
                 -p ${CMAKE_CURRENT_BINARY_DIR}
                 -clang-tidy-binary ${CLANG_TIDY_EXE}
-                -j ${FPSHUD_TIDY_JOBS}
+                -j ${DOLPHIN_HUD_TIDY_JOBS}
                 -quiet
-                "^${FPSHUD_TIDY_SRC_REGEX}"
+                "^${DOLPHIN_HUD_TIDY_SRC_REGEX}"
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-            COMMENT "Running parallel clang-tidy (${FPSHUD_TIDY_JOBS} threads) on src/..."
+            COMMENT "Running parallel clang-tidy (${DOLPHIN_HUD_TIDY_JOBS} threads) on src/..."
             VERBATIM
         )
         message(STATUS "Static Analysis: clang-tidy target AVAILABLE ('ninja clang-tidy', parallel via run-clang-tidy)")
@@ -695,14 +695,14 @@ if(CLANG_FORMAT_EXE)
     add_custom_target(format
         COMMAND ${CLANG_FORMAT_EXE} -i ${FORMAT_SOURCES}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Auto-formatting FPSHUD C/C++ source code with clang-format (Google Style)..."
+        COMMENT "Auto-formatting Dolphin HUD C/C++ source code with clang-format (Google Style)..."
         VERBATIM
     )
 
     add_custom_target(format-check
         COMMAND ${CLANG_FORMAT_EXE} --dry-run --Werror ${FORMAT_SOURCES}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Checking FPSHUD code format compliance with clang-format (Google Style)..."
+        COMMENT "Checking Dolphin HUD code format compliance with clang-format (Google Style)..."
         VERBATIM
     )
     message(STATUS "Code Formatter: clang-format targets AVAILABLE ('ninja format', 'ninja format-check')")

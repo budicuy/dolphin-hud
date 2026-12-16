@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <cfloat>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 namespace {
 
@@ -526,4 +526,4 @@ InputManager& get_input_manager() {
   return instance;
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

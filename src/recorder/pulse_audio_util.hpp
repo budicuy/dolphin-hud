@@ -1,10 +1,10 @@
-#ifndef FPSHUD_RECORDER_PULSE_AUDIO_UTIL_HPP
-#define FPSHUD_RECORDER_PULSE_AUDIO_UTIL_HPP
+#ifndef DOLPHIN_HUD_RECORDER_PULSE_AUDIO_UTIL_HPP
+#define DOLPHIN_HUD_RECORDER_PULSE_AUDIO_UTIL_HPP
 
 #include <string>
 #include <string_view>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 enum class PulseInitStatus {
   Connected,
@@ -32,9 +32,9 @@ struct PulseInitResult {
     return {};
   }
   if (result.status == PulseInitStatus::TimedOut) {
-    return "[FPSHUD Recorder] PulseAudio connection timed out, audio capture disabled.\n";
+    return "[Dolphin HUD Recorder] PulseAudio connection timed out, audio capture disabled.\n";
   }
-  std::string msg = "[FPSHUD Recorder] PulseAudio connection failed";
+  std::string msg = "[Dolphin HUD Recorder] PulseAudio connection failed";
   if (!result.detail.empty()) {
     msg += " (";
     msg += result.detail;
@@ -86,6 +86,6 @@ struct PulseInitResult {
   return std::string(sv);
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud
 
-#endif  // FPSHUD_RECORDER_PULSE_AUDIO_UTIL_HPP
+#endif  // DOLPHIN_HUD_RECORDER_PULSE_AUDIO_UTIL_HPP

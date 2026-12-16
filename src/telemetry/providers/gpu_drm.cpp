@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
 #endif
 #endif
 
-namespace fpshud {
+namespace dolphin_hud {
 
 namespace {
 
@@ -621,4 +621,4 @@ void DrmGpuProvider::poll(HardwareTelemetryData& out_data) {
   out_data.gpu_power_w = watts;
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

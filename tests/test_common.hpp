@@ -43,24 +43,24 @@ inline fs::path find_repo_root() {
   return {};
 }
 
-/// Resolve the path to libfpshud.so across common build & installation locations
-inline fs::path find_libfpshud_path() {
+/// Resolve the path to libdolphin_hud.so across common build & installation locations
+inline fs::path find_libdolphin_hud_path() {
   std::vector<fs::path> candidates;
   char exe_buf[4096] = {0};
   ssize_t len = ::readlink("/proc/self/exe", exe_buf, sizeof(exe_buf) - 1);
   if (len > 0) {
     fs::path exe_dir = fs::path(std::string(exe_buf, static_cast<size_t>(len))).parent_path();
-    candidates.push_back(exe_dir / "libfpshud.so");
-    candidates.push_back(exe_dir / "build" / "libfpshud.so");
+    candidates.push_back(exe_dir / "libdolphin_hud.so");
+    candidates.push_back(exe_dir / "build" / "libdolphin_hud.so");
   }
   fs::path repo_root = find_repo_root();
   if (!repo_root.empty()) {
-    candidates.push_back(repo_root / "build" / "libfpshud.so");
-    candidates.push_back(repo_root / "libfpshud.so");
-    candidates.push_back(repo_root / "dist" / "libfpshud.so");
+    candidates.push_back(repo_root / "build" / "libdolphin_hud.so");
+    candidates.push_back(repo_root / "libdolphin_hud.so");
+    candidates.push_back(repo_root / "dist" / "libdolphin_hud.so");
   }
-  candidates.push_back(fs::path("./build/libfpshud.so"));
-  candidates.push_back(fs::path("./libfpshud.so"));
+  candidates.push_back(fs::path("./build/libdolphin_hud.so"));
+  candidates.push_back(fs::path("./libdolphin_hud.so"));
 
   for (const auto& p : candidates) {
     std::error_code ec;
@@ -71,27 +71,27 @@ inline fs::path find_libfpshud_path() {
   return {};
 }
 
-namespace fpshud::test {
-using ::find_libfpshud_path;
-}  // namespace fpshud::test
+namespace dolphin_hud::test {
+using ::find_libdolphin_hud_path;
+}  // namespace dolphin_hud::test
 
-/// Resolve the path to fpshud_recorder_bin
+/// Resolve the path to dolphin_hud_recorder_bin
 inline fs::path find_recorder_bin_path() {
   std::vector<fs::path> candidates;
   char exe_buf[4096] = {0};
   ssize_t len = ::readlink("/proc/self/exe", exe_buf, sizeof(exe_buf) - 1);
   if (len > 0) {
     fs::path exe_dir = fs::path(std::string(exe_buf, static_cast<size_t>(len))).parent_path();
-    candidates.push_back(exe_dir / "fpshud_recorder_bin");
-    candidates.push_back(exe_dir / "build" / "fpshud_recorder_bin");
+    candidates.push_back(exe_dir / "dolphin_hud_recorder_bin");
+    candidates.push_back(exe_dir / "build" / "dolphin_hud_recorder_bin");
   }
   fs::path repo_root = find_repo_root();
   if (!repo_root.empty()) {
-    candidates.push_back(repo_root / "build" / "fpshud_recorder_bin");
-    candidates.push_back(repo_root / "fpshud_recorder_bin");
+    candidates.push_back(repo_root / "build" / "dolphin_hud_recorder_bin");
+    candidates.push_back(repo_root / "dolphin_hud_recorder_bin");
   }
-  candidates.push_back(fs::path("./build/fpshud_recorder_bin"));
-  candidates.push_back(fs::path("./fpshud_recorder_bin"));
+  candidates.push_back(fs::path("./build/dolphin_hud_recorder_bin"));
+  candidates.push_back(fs::path("./dolphin_hud_recorder_bin"));
 
   for (const auto& p : candidates) {
     std::error_code ec;
@@ -102,23 +102,23 @@ inline fs::path find_recorder_bin_path() {
   return {};
 }
 
-/// Resolve the path to fpshud_recorder launcher
+/// Resolve the path to dolphin_hud_recorder launcher
 inline fs::path find_recorder_launcher_path() {
   std::vector<fs::path> candidates;
   char exe_buf[4096] = {0};
   ssize_t len = ::readlink("/proc/self/exe", exe_buf, sizeof(exe_buf) - 1);
   if (len > 0) {
     fs::path exe_dir = fs::path(std::string(exe_buf, static_cast<size_t>(len))).parent_path();
-    candidates.push_back(exe_dir / "fpshud_recorder");
-    candidates.push_back(exe_dir / "build" / "fpshud_recorder");
+    candidates.push_back(exe_dir / "dolphin_hud_recorder");
+    candidates.push_back(exe_dir / "build" / "dolphin_hud_recorder");
   }
   fs::path repo_root = find_repo_root();
   if (!repo_root.empty()) {
-    candidates.push_back(repo_root / "build" / "fpshud_recorder");
-    candidates.push_back(repo_root / "fpshud_recorder");
+    candidates.push_back(repo_root / "build" / "dolphin_hud_recorder");
+    candidates.push_back(repo_root / "dolphin_hud_recorder");
   }
-  candidates.push_back(fs::path("./build/fpshud_recorder"));
-  candidates.push_back(fs::path("./fpshud_recorder"));
+  candidates.push_back(fs::path("./build/dolphin_hud_recorder"));
+  candidates.push_back(fs::path("./dolphin_hud_recorder"));
 
   for (const auto& p : candidates) {
     std::error_code ec;
@@ -152,10 +152,10 @@ inline void check_cond(bool ok, const std::string& label, const std::string& det
 struct ScopedTempDir {
   fs::path path;
 
-  explicit ScopedTempDir(const fs::path& prefix_or_path = "fpshud_mock_") {
+  explicit ScopedTempDir(const fs::path& prefix_or_path = "dolphin_hud_mock_") {
     std::string s = prefix_or_path.string();
     if (s.empty()) {
-      init_with_template("fpshud_mock_XXXXXX");
+      init_with_template("dolphin_hud_mock_XXXXXX");
     } else if (s.front() == '/') {
       path = prefix_or_path;
       std::error_code ec;

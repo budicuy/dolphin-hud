@@ -136,28 +136,28 @@ struct PulseAudioCapture {
     source_name.clear();
   }
 
-  fpshud::PulseInitResult init(fpshud::AudioRole role, const std::atomic<bool>& running) {
+  dolphin_hud::PulseInitResult init(dolphin_hud::AudioRole role, const std::atomic<bool>& running) {
     if (!running.load(std::memory_order_relaxed)) {
-      return {fpshud::PulseInitStatus::Cancelled, {}};
+      return {dolphin_hud::PulseInitStatus::Cancelled, {}};
     }
 
     ml = pa_mainloop_new();
     if (!ml) {
-      return {fpshud::PulseInitStatus::Error, "Failed to allocate PulseAudio mainloop"};
+      return {dolphin_hud::PulseInitStatus::Error, "Failed to allocate PulseAudio mainloop"};
     }
 
     pa_mainloop_api* api = pa_mainloop_get_api(ml);
-    ctx = pa_context_new(api, "FPSHUD_Recorder");
+    ctx = pa_context_new(api, "DOLPHIN_HUD_Recorder");
     if (!ctx) {
       cleanup();
-      return {fpshud::PulseInitStatus::Error, "Failed to allocate PulseAudio context"};
+      return {dolphin_hud::PulseInitStatus::Error, "Failed to allocate PulseAudio context"};
     }
 
     if (pa_context_connect(ctx, nullptr, PA_CONTEXT_NOFLAGS, nullptr) < 0) {
       int err = pa_context_errno(ctx);
       cleanup();
       const char* str = pa_strerror(err);
-      return {fpshud::PulseInitStatus::Error,
+      return {dolphin_hud::PulseInitStatus::Error,
               (str && *str) ? str : "Failed to connect PulseAudio context"};
     }
 
@@ -168,7 +168,7 @@ struct PulseAudioCapture {
     while (true) {
       if (!running.load(std::memory_order_relaxed)) {
         cleanup();
-        return {fpshud::PulseInitStatus::Cancelled, {}};
+        return {dolphin_hud::PulseInitStatus::Cancelled, {}};
       }
       pa_context_state_t state = pa_context_get_state(ctx);
       if (state == PA_CONTEXT_READY) {
@@ -178,26 +178,27 @@ struct PulseAudioCapture {
         int err = pa_context_errno(ctx);
         cleanup();
         const char* str = pa_strerror(err);
-        return {fpshud::PulseInitStatus::Error,
+        return {dolphin_hud::PulseInitStatus::Error,
                 (str && *str) ? str : "PulseAudio context state failed"};
       }
       if (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
                                                                 start_time) > kTimeout) {
         cleanup();
-        return {fpshud::PulseInitStatus::TimedOut, "PulseAudio context connection timed out"};
+        return {dolphin_hud::PulseInitStatus::TimedOut, "PulseAudio context connection timed out"};
       }
       if (pa_mainloop_prepare(ml, 20000) < 0) {
         int err = pa_context_errno(ctx);
         cleanup();
         const char* str = pa_strerror(err);
-        return {fpshud::PulseInitStatus::Error, (str && *str) ? str : "pa_mainloop_prepare failed"};
+        return {dolphin_hud::PulseInitStatus::Error,
+                (str && *str) ? str : "pa_mainloop_prepare failed"};
       }
       pa_mainloop_poll(ml);
       if (pa_mainloop_dispatch(ml) < 0) {
         int err = pa_context_errno(ctx);
         cleanup();
         const char* str = pa_strerror(err);
-        return {fpshud::PulseInitStatus::Error,
+        return {dolphin_hud::PulseInitStatus::Error,
                 (str && *str) ? str : "pa_mainloop_dispatch failed"};
       }
     }
@@ -228,14 +229,14 @@ struct PulseAudioCapture {
           pa_operation_cancel(op);
           pa_operation_unref(op);
           cleanup();
-          return {fpshud::PulseInitStatus::Cancelled, {}};
+          return {dolphin_hud::PulseInitStatus::Cancelled, {}};
         }
         if (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
                                                                   start_time) > kTimeout) {
           pa_operation_cancel(op);
           pa_operation_unref(op);
           cleanup();
-          return {fpshud::PulseInitStatus::TimedOut, "pa_context_get_server_info timed out"};
+          return {dolphin_hud::PulseInitStatus::TimedOut, "pa_context_get_server_info timed out"};
         }
         pa_context_state_t state = pa_context_get_state(ctx);
         if (!PA_CONTEXT_IS_GOOD(state)) {
@@ -244,7 +245,7 @@ struct PulseAudioCapture {
           int err = pa_context_errno(ctx);
           cleanup();
           const char* str = pa_strerror(err);
-          return {fpshud::PulseInitStatus::Error,
+          return {dolphin_hud::PulseInitStatus::Error,
                   (str && *str) ? str : "PulseAudio context state failed"};
         }
         if (pa_mainloop_prepare(ml, 20000) < 0) break;
@@ -256,15 +257,15 @@ struct PulseAudioCapture {
 
     if (!running.load(std::memory_order_relaxed)) {
       cleanup();
-      return {fpshud::PulseInitStatus::Cancelled, {}};
+      return {dolphin_hud::PulseInitStatus::Cancelled, {}};
     }
 
-    if (role == fpshud::AudioRole::Microphone) {
-      source_name = fpshud::resolve_mic_source_name(
+    if (role == dolphin_hud::AudioRole::Microphone) {
+      source_name = dolphin_hud::resolve_mic_source_name(
           info_data.default_source.empty() ? nullptr : info_data.default_source.c_str(),
           info_data.default_sink.empty() ? nullptr : info_data.default_sink.c_str());
     } else {
-      source_name = fpshud::resolve_monitor_source_name(
+      source_name = dolphin_hud::resolve_monitor_source_name(
           info_data.default_sink.empty() ? nullptr : info_data.default_sink.c_str());
     }
 
@@ -274,14 +275,15 @@ struct PulseAudioCapture {
     ss.rate = 48000;
     ss.channels = 2;
 
-    const char* stream_title =
-        (role == fpshud::AudioRole::Microphone) ? "FPSHUD Microphone" : "FPSHUD Audio";
+    const char* stream_title = (role == dolphin_hud::AudioRole::Microphone)
+                                   ? "Dolphin HUD Microphone"
+                                   : "Dolphin HUD Audio";
     stream = pa_stream_new(ctx, stream_title, &ss, nullptr);
     if (!stream) {
       int err = pa_context_errno(ctx);
       cleanup();
       const char* str = pa_strerror(err);
-      return {fpshud::PulseInitStatus::Error, (str && *str) ? str : "pa_stream_new failed"};
+      return {dolphin_hud::PulseInitStatus::Error, (str && *str) ? str : "pa_stream_new failed"};
     }
 
     pa_buffer_attr attr{};
@@ -296,14 +298,14 @@ struct PulseAudioCapture {
       int err = pa_context_errno(ctx);
       cleanup();
       const char* str = pa_strerror(err);
-      return {fpshud::PulseInitStatus::Error,
+      return {dolphin_hud::PulseInitStatus::Error,
               (str && *str) ? str : "pa_stream_connect_record failed"};
     }
 
     while (true) {
       if (!running.load(std::memory_order_relaxed)) {
         cleanup();
-        return {fpshud::PulseInitStatus::Cancelled, {}};
+        return {dolphin_hud::PulseInitStatus::Cancelled, {}};
       }
       pa_stream_state_t state = pa_stream_get_state(stream);
       if (state == PA_STREAM_READY) {
@@ -313,25 +315,26 @@ struct PulseAudioCapture {
         int err = pa_context_errno(ctx);
         cleanup();
         const char* str = pa_strerror(err);
-        return {fpshud::PulseInitStatus::Error, (str && *str) ? str : "pa_stream state error"};
+        return {dolphin_hud::PulseInitStatus::Error, (str && *str) ? str : "pa_stream state error"};
       }
       if (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
                                                                 start_time) > kTimeout) {
         cleanup();
-        return {fpshud::PulseInitStatus::TimedOut, "pa_stream connection timed out"};
+        return {dolphin_hud::PulseInitStatus::TimedOut, "pa_stream connection timed out"};
       }
       if (pa_mainloop_prepare(ml, 20000) < 0) {
         int err = pa_context_errno(ctx);
         cleanup();
         const char* str = pa_strerror(err);
-        return {fpshud::PulseInitStatus::Error, (str && *str) ? str : "pa_mainloop_prepare failed"};
+        return {dolphin_hud::PulseInitStatus::Error,
+                (str && *str) ? str : "pa_mainloop_prepare failed"};
       }
       pa_mainloop_poll(ml);
       if (pa_mainloop_dispatch(ml) < 0) {
         int err = pa_context_errno(ctx);
         cleanup();
         const char* str = pa_strerror(err);
-        return {fpshud::PulseInitStatus::Error,
+        return {dolphin_hud::PulseInitStatus::Error,
                 (str && *str) ? str : "pa_mainloop_dispatch failed"};
       }
     }
@@ -339,10 +342,10 @@ struct PulseAudioCapture {
     if (!running.load(std::memory_order_relaxed) ||
         pa_stream_get_state(stream) != PA_STREAM_READY) {
       cleanup();
-      return {fpshud::PulseInitStatus::Cancelled, {}};
+      return {dolphin_hud::PulseInitStatus::Cancelled, {}};
     }
 
-    return {fpshud::PulseInitStatus::Connected, {}};
+    return {dolphin_hud::PulseInitStatus::Connected, {}};
   }
 };
 
@@ -350,7 +353,7 @@ struct PulseAudioCapture {
 
 int main(int argc, char* argv[]) {
   if (argc > 1 && std::strcmp(argv[1], "--player") == 0) {
-    return fpshud::run_player_worker(argc, argv);
+    return dolphin_hud::run_player_worker(argc, argv);
   }
 
   signal(SIGINT, sigint_handler);
@@ -378,26 +381,26 @@ int main(int argc, char* argv[]) {
     else if (arg == "--shm" && i + 1 < argc)
       shm_path = argv[++i];
     else if (arg == "--width" && i + 1 < argc)
-      target_width = std::max(64, fpshud::parse::parse_int_or(argv[++i], target_width));
+      target_width = std::max(64, dolphin_hud::parse::parse_int_or(argv[++i], target_width));
     else if (arg == "--height" && i + 1 < argc)
-      target_height = std::max(64, fpshud::parse::parse_int_or(argv[++i], target_height));
+      target_height = std::max(64, dolphin_hud::parse::parse_int_or(argv[++i], target_height));
     else if (arg == "--fps" && i + 1 < argc)
-      target_fps = std::clamp(fpshud::parse::parse_int_or(argv[++i], target_fps), 15, 240);
+      target_fps = std::clamp(dolphin_hud::parse::parse_int_or(argv[++i], target_fps), 15, 240);
     else if (arg == "--bitrate" && i + 1 < argc)
-      target_bitrate_kbps =
-          std::clamp(fpshud::parse::parse_int_or(argv[++i], target_bitrate_kbps), 1000, 100000);
+      target_bitrate_kbps = std::clamp(
+          dolphin_hud::parse::parse_int_or(argv[++i], target_bitrate_kbps), 1000, 100000);
     else if (arg == "--codec" && i + 1 < argc)
       codec_choice = argv[++i];
     else if (arg == "--cqp-mode" && i + 1 < argc)
-      quality_mode = std::clamp(fpshud::parse::parse_int_or(argv[++i], quality_mode), 0, 1);
+      quality_mode = std::clamp(dolphin_hud::parse::parse_int_or(argv[++i], quality_mode), 0, 1);
     else if (arg == "--cqp" && i + 1 < argc)
-      target_cq = std::clamp(fpshud::parse::parse_int_or(argv[++i], target_cq), 16, 30);
+      target_cq = std::clamp(dolphin_hud::parse::parse_int_or(argv[++i], target_cq), 16, 30);
     else if (arg == "--dir" && i + 1 < argc)
       save_dir = argv[++i];
   }
 
   if (probe_encoders) {
-    std::printf("FPSHUD Recorder Encoder Probe:\n");
+    std::printf("Dolphin HUD Recorder Encoder Probe:\n");
     std::printf(
         "HEVC Candidates: hevc_nvenc, hevc_vaapi, libx265, hevc, h264_nvenc, h264_vaapi, libx264, "
         "h264\n");
@@ -413,15 +416,16 @@ int main(int argc, char* argv[]) {
   }
 
   if (socket_path.empty()) {
-    std::fprintf(stderr,
-                 "Usage: fpshud_recorder --socket <path> [--shm <path>] [--width W] [--height H] "
-                 "[--fps F] [--bitrate B] [--dir D]\n");
+    std::fprintf(
+        stderr,
+        "Usage: dolphin_hud_recorder --socket <path> [--shm <path>] [--width W] [--height H] "
+        "[--fps F] [--bitrate B] [--dir D]\n");
     return 1;
   }
 
   void* shm_base = nullptr;
   size_t shm_size = 0;
-  fpshud::ShmFrameHeader* shm_hdr = nullptr;
+  dolphin_hud::ShmFrameHeader* shm_hdr = nullptr;
 
   auto try_map_shm = [&](const std::string& path) {
     if (shm_base || path.empty()) return;
@@ -432,7 +436,7 @@ int main(int argc, char* argv[]) {
         shm_size = static_cast<size_t>(st.st_size);
         shm_base = mmap(nullptr, shm_size, PROT_READ, MAP_SHARED, sfd, 0);
         if (shm_base != MAP_FAILED) {
-          shm_hdr = reinterpret_cast<fpshud::ShmFrameHeader*>(shm_base);
+          shm_hdr = reinterpret_cast<dolphin_hud::ShmFrameHeader*>(shm_base);
         } else {
           shm_base = nullptr;
         }
@@ -446,7 +450,7 @@ int main(int argc, char* argv[]) {
   unlink(socket_path.c_str());
   int server_fd = socket(AF_UNIX, SOCK_STREAM, 0);
   if (server_fd < 0) {
-    std::perror("[FPSHUD Recorder] socket() failed");
+    std::perror("[Dolphin HUD Recorder] socket() failed");
     return 1;
   }
 
@@ -455,19 +459,19 @@ int main(int argc, char* argv[]) {
   std::strncpy(saddr.sun_path, socket_path.c_str(), sizeof(saddr.sun_path) - 1);
 
   if (bind(server_fd, reinterpret_cast<struct sockaddr*>(&saddr), sizeof(saddr)) < 0) {
-    std::perror("[FPSHUD Recorder] bind() failed");
+    std::perror("[Dolphin HUD Recorder] bind() failed");
     close(server_fd);
     return 1;
   }
   chmod(socket_path.c_str(), 0600);
 
   if (listen(server_fd, 2) < 0) {
-    std::perror("[FPSHUD Recorder] listen() failed");
+    std::perror("[Dolphin HUD Recorder] listen() failed");
     close(server_fd);
     return 1;
   }
 
-  // Wait for libfpshud.so client connection (with 5 second timeout)
+  // Wait for libdolphin_hud.so client connection (with 5 second timeout)
   struct timeval tv{};
   tv.tv_sec = 5;
   tv.tv_usec = 0;
@@ -475,7 +479,7 @@ int main(int argc, char* argv[]) {
 
   int client_fd = accept(server_fd, nullptr, nullptr);
   if (client_fd < 0) {
-    std::fprintf(stderr, "[FPSHUD Recorder] Timeout waiting for libfpshud.so client.\n");
+    std::fprintf(stderr, "[Dolphin HUD Recorder] Timeout waiting for libdolphin_hud.so client.\n");
     close(server_fd);
     unlink(socket_path.c_str());
     return 0;
@@ -487,7 +491,7 @@ int main(int argc, char* argv[]) {
   if (getsockopt(client_fd, SOL_SOCKET, SO_PEERCRED, &cr, &cr_len) < 0 || cr.uid != ::getuid()) {
     std::fprintf(
         stderr,
-        "[FPSHUD Recorder] Rejected unauthorized connection from UID %d (expected UID %d)\n",
+        "[Dolphin HUD Recorder] Rejected unauthorized connection from UID %d (expected UID %d)\n",
         cr.uid, ::getuid());
     close(client_fd);
     close(server_fd);
@@ -496,16 +500,16 @@ int main(int argc, char* argv[]) {
   }
 
   // 2. Read Start Command & Parameters
-  fpshud::IpcPacketHeader hdr{};
+  dolphin_hud::IpcPacketHeader hdr{};
   ssize_t n = recv(client_fd, &hdr, sizeof(hdr), 0);
-  if (n < static_cast<ssize_t>(sizeof(hdr)) || hdr.magic != fpshud::kRecorderIpcMagic) {
+  if (n < static_cast<ssize_t>(sizeof(hdr)) || hdr.magic != dolphin_hud::kRecorderIpcMagic) {
     close(client_fd);
     close(server_fd);
     unlink(socket_path.c_str());
     return 1;
   }
 
-  fpshud::IpcStartPayload start_cfg{};
+  dolphin_hud::IpcStartPayload start_cfg{};
   if (hdr.payload_size > 0) {
     recv(client_fd, &start_cfg, sizeof(start_cfg), 0);
     if (start_cfg.width > 0) target_width = std::max(64, static_cast<int>(start_cfg.width));
@@ -531,15 +535,16 @@ int main(int argc, char* argv[]) {
 
   std::string ext =
       (start_cfg.container == 1) ? ".mkv" : ((start_cfg.container == 2) ? ".webm" : ".mp4");
-  std::string rec_prefix = fpshud::sanitize_filename_prefix(start_cfg.filename_prefix, "FPSHUD");
+  std::string rec_prefix =
+      dolphin_hud::sanitize_filename_prefix(start_cfg.filename_prefix, "DolphinHUD");
   std::string safe_file = generate_timestamp_filename(rec_prefix, ext);
   fs::path out_p = fs::path(save_dir) / safe_file;
   if (out_p.filename() != safe_file) {
-    out_p = fs::path(save_dir) / generate_timestamp_filename("FPSHUD", ext);
+    out_p = fs::path(save_dir) / generate_timestamp_filename("DolphinHUD", ext);
   }
   std::string out_filename = out_p.string();
 
-  std::fprintf(stderr, "[FPSHUD Recorder] Starting session: %dx%d @ %d FPS [%s, %s] -> %s\n",
+  std::fprintf(stderr, "[Dolphin HUD Recorder] Starting session: %dx%d @ %d FPS [%s, %s] -> %s\n",
                target_width, target_height, target_fps, codec_choice.c_str(),
                (quality_mode == 0) ? ("CQP " + std::to_string(target_cq)).c_str()
                                    : (std::to_string(target_bitrate_kbps) + "k VBR").c_str(),
@@ -549,7 +554,7 @@ int main(int argc, char* argv[]) {
   av_log_set_level(AV_LOG_WARNING);
   AVFormatContext* oc = nullptr;
   if (avformat_alloc_output_context2(&oc, nullptr, nullptr, out_filename.c_str()) < 0 || !oc) {
-    std::fprintf(stderr, "[FPSHUD Recorder] Could not allocate output context.\n");
+    std::fprintf(stderr, "[Dolphin HUD Recorder] Could not allocate output context.\n");
     close(client_fd);
     close(server_fd);
     unlink(socket_path.c_str());
@@ -599,7 +604,8 @@ int main(int argc, char* argv[]) {
         hw_device_ctx = create_vaapi_device();
       }
       if (!hw_device_ctx) {
-        std::fprintf(stderr, "[FPSHUD Recorder] VAAPI device node inaccessible, skipping %s...\n",
+        std::fprintf(stderr,
+                     "[Dolphin HUD Recorder] VAAPI device node inaccessible, skipping %s...\n",
                      cand);
         avcodec_free_context(&ctx);
         continue;
@@ -702,33 +708,35 @@ int main(int argc, char* argv[]) {
       if (c->id == AV_CODEC_ID_H264) {
         codec_choice = "h264";
       }
-      std::fprintf(stderr, "[FPSHUD Recorder] Successfully initialized video encoder: %s (%s)\n",
+      std::fprintf(stderr,
+                   "[Dolphin HUD Recorder] Successfully initialized video encoder: %s (%s)\n",
                    vcodec->name, codec_choice.c_str());
       if (quality_mode == 0) {
         if (is_nv) {
           std::fprintf(
               stderr,
-              "[FPSHUD Recorder] NVENC Adaptive CQP: CQ=%d, Spatial-AQ=ON, Temporal-AQ=ON\n",
+              "[Dolphin HUD Recorder] NVENC Adaptive CQP: CQ=%d, Spatial-AQ=ON, Temporal-AQ=ON\n",
               target_cq);
         } else if (is_va) {
-          std::fprintf(stderr, "[FPSHUD Recorder] VAAPI CQP: CQ=%d\n", target_cq);
+          std::fprintf(stderr, "[Dolphin HUD Recorder] VAAPI CQP: CQ=%d\n", target_cq);
         } else {
-          std::fprintf(stderr, "[FPSHUD Recorder] Software CRF: %d\n", target_cq);
+          std::fprintf(stderr, "[Dolphin HUD Recorder] Software CRF: %d\n", target_cq);
         }
       } else {
         if (is_nv) {
-          std::fprintf(stderr, "[FPSHUD Recorder] NVENC VBR: %d kbps\n", target_bitrate_kbps);
+          std::fprintf(stderr, "[Dolphin HUD Recorder] NVENC VBR: %d kbps\n", target_bitrate_kbps);
         } else if (is_va) {
-          std::fprintf(stderr, "[FPSHUD Recorder] VAAPI VBR: %d kbps\n", target_bitrate_kbps);
+          std::fprintf(stderr, "[Dolphin HUD Recorder] VAAPI VBR: %d kbps\n", target_bitrate_kbps);
         } else {
-          std::fprintf(stderr, "[FPSHUD Recorder] Software VBR: %d kbps\n", target_bitrate_kbps);
+          std::fprintf(stderr, "[Dolphin HUD Recorder] Software VBR: %d kbps\n",
+                       target_bitrate_kbps);
         }
       }
       break;
     } else {
-      std::fprintf(stderr,
-                   "[FPSHUD Recorder] Candidate encoder '%s' failed to open, falling back...\n",
-                   cand);
+      std::fprintf(
+          stderr, "[Dolphin HUD Recorder] Candidate encoder '%s' failed to open, falling back...\n",
+          cand);
       avcodec_free_context(&ctx);
     }
   }
@@ -738,7 +746,7 @@ int main(int argc, char* argv[]) {
   }
 
   if (!vctx) {
-    std::fprintf(stderr, "[FPSHUD Recorder] No suitable video encoder could be opened.\n");
+    std::fprintf(stderr, "[Dolphin HUD Recorder] No suitable video encoder could be opened.\n");
     avformat_free_context(oc);
     close(client_fd);
     close(server_fd);
@@ -748,7 +756,7 @@ int main(int argc, char* argv[]) {
 
   AVStream* vstream = avformat_new_stream(oc, nullptr);
   if (!vstream) {
-    std::fprintf(stderr, "[FPSHUD Recorder] Could not allocate video stream.\n");
+    std::fprintf(stderr, "[Dolphin HUD Recorder] Could not allocate video stream.\n");
     avcodec_free_context(&vctx);
     if (hw_device_ctx) av_buffer_unref(&hw_device_ctx);
     avformat_free_context(oc);
@@ -843,7 +851,7 @@ int main(int argc, char* argv[]) {
   if (!is_replay) {
     if ((static_cast<uint32_t>(oc->oformat->flags) & static_cast<uint32_t>(AVFMT_NOFILE)) == 0u) {
       if (avio_open(&oc->pb, out_filename.c_str(), AVIO_FLAG_WRITE) < 0) {
-        std::fprintf(stderr, "[FPSHUD Recorder] Could not open output file: %s\n",
+        std::fprintf(stderr, "[Dolphin HUD Recorder] Could not open output file: %s\n",
                      out_filename.c_str());
         cleanup_early_failure();
         return 1;
@@ -851,7 +859,7 @@ int main(int argc, char* argv[]) {
     }
 
     if (avformat_write_header(oc, &opt_dict) < 0) {
-      std::fprintf(stderr, "[FPSHUD Recorder] Failed to write format header.\n");
+      std::fprintf(stderr, "[Dolphin HUD Recorder] Failed to write format header.\n");
       cleanup_early_failure();
       return 1;
     }
@@ -958,27 +966,29 @@ int main(int argc, char* argv[]) {
     PulseAudioCapture pulse;
     PulseAudioCapture pulse_mic;
 
-    fpshud::AudioRole primary_role =
-        (start_cfg.audio_source == 1) ? fpshud::AudioRole::Microphone : fpshud::AudioRole::Monitor;
-    fpshud::PulseInitResult res = pulse.init(primary_role, g_running);
-    if (res.status == fpshud::PulseInitStatus::Cancelled) {
+    dolphin_hud::AudioRole primary_role = (start_cfg.audio_source == 1)
+                                              ? dolphin_hud::AudioRole::Microphone
+                                              : dolphin_hud::AudioRole::Monitor;
+    dolphin_hud::PulseInitResult res = pulse.init(primary_role, g_running);
+    if (res.status == dolphin_hud::PulseInitStatus::Cancelled) {
       return;
     }
-    if (fpshud::should_log_pulse_init_failure(res.status)) {
-      std::string warn = fpshud::format_pulse_init_warning(res);
+    if (dolphin_hud::should_log_pulse_init_failure(res.status)) {
+      std::string warn = dolphin_hud::format_pulse_init_warning(res);
       std::fputs(warn.c_str(), stderr);
       return;
     }
 
     bool has_mic = false;
     if (start_cfg.audio_source == 2) {
-      fpshud::PulseInitResult mic_res = pulse_mic.init(fpshud::AudioRole::Microphone, g_running);
-      if (mic_res.status == fpshud::PulseInitStatus::Connected) {
+      dolphin_hud::PulseInitResult mic_res =
+          pulse_mic.init(dolphin_hud::AudioRole::Microphone, g_running);
+      if (mic_res.status == dolphin_hud::PulseInitStatus::Connected) {
         has_mic = true;
       }
     }
 
-    std::fprintf(stderr, "[FPSHUD Recorder] Audio capture initialized on: %s%s\n",
+    std::fprintf(stderr, "[Dolphin HUD Recorder] Audio capture initialized on: %s%s\n",
                  pulse.source_name.c_str(), has_mic ? (" + " + pulse_mic.source_name).c_str() : "");
 
     constexpr int kAudioSamplesPerFrame = 1024;
@@ -1221,7 +1231,7 @@ int main(int argc, char* argv[]) {
 
     int ret = select(client_fd + 1, &read_fds, nullptr, nullptr, &sel_tv);
     if (ret > 0 && FD_ISSET(client_fd, &read_fds)) {
-      fpshud::IpcPacketHeader in_hdr{};
+      dolphin_hud::IpcPacketHeader in_hdr{};
       ssize_t rd = recv(client_fd, &in_hdr, sizeof(in_hdr), MSG_WAITALL);
       if (rd < static_cast<ssize_t>(sizeof(in_hdr))) {
         // Client disconnected or partial stream close -> stop recording cleanly
@@ -1230,16 +1240,16 @@ int main(int argc, char* argv[]) {
       }
 
       if (in_hdr.is_valid()) {
-        auto cmd = static_cast<fpshud::RecorderCommand>(in_hdr.command);
-        if (cmd == fpshud::RecorderCommand::StopRecord) {
+        auto cmd = static_cast<dolphin_hud::RecorderCommand>(in_hdr.command);
+        if (cmd == dolphin_hud::RecorderCommand::StopRecord) {
           g_running.store(false, std::memory_order_relaxed);
           break;
-        } else if (cmd == fpshud::RecorderCommand::SendFrame) {
-          fpshud::IpcFrameNotify notify{};
-          size_t rem = sizeof(notify) - sizeof(fpshud::IpcPacketHeader);
-          ssize_t nr =
-              recv(client_fd, reinterpret_cast<char*>(&notify) + sizeof(fpshud::IpcPacketHeader),
-                   rem, MSG_WAITALL);
+        } else if (cmd == dolphin_hud::RecorderCommand::SendFrame) {
+          dolphin_hud::IpcFrameNotify notify{};
+          size_t rem = sizeof(notify) - sizeof(dolphin_hud::IpcPacketHeader);
+          ssize_t nr = recv(client_fd,
+                            reinterpret_cast<char*>(&notify) + sizeof(dolphin_hud::IpcPacketHeader),
+                            rem, MSG_WAITALL);
           if (nr == static_cast<ssize_t>(rem)) {
             if (shm_base && shm_hdr &&
                 (shm_hdr->width != notify.width || shm_hdr->height != notify.height)) {
@@ -1279,10 +1289,11 @@ int main(int argc, char* argv[]) {
                 }
 
                 if (!sws_ctx) {
-                  fprintf(stderr,
-                          "[FPSHUD Recorder] Warning: Failed to allocate/update swscale context "
-                          "(%ux%u -> %dx%d)\n",
-                          notify.width, notify.height, target_width, target_height);
+                  fprintf(
+                      stderr,
+                      "[Dolphin HUD Recorder] Warning: Failed to allocate/update swscale context "
+                      "(%ux%u -> %dx%d)\n",
+                      notify.width, notify.height, target_width, target_height);
                   continue;
                 }
 
@@ -1392,10 +1403,10 @@ int main(int argc, char* argv[]) {
               }
             }
           }
-        } else if (cmd == fpshud::RecorderCommand::SaveReplay) {
-          fpshud::IpcStatusResponse save_resp{};
-          save_resp.magic = fpshud::kRecorderIpcMagic;
-          save_resp.status = static_cast<uint32_t>(fpshud::RecorderStatus::Recording);
+        } else if (cmd == dolphin_hud::RecorderCommand::SaveReplay) {
+          dolphin_hud::IpcStatusResponse save_resp{};
+          save_resp.magic = dolphin_hud::kRecorderIpcMagic;
+          save_resp.status = static_cast<uint32_t>(dolphin_hud::RecorderStatus::Recording);
 
           if (is_replay) {
             std::string replay_file =
@@ -1546,9 +1557,9 @@ int main(int argc, char* argv[]) {
   }
 
   // Send final saved file path response back to client socket
-  fpshud::IpcStatusResponse final_resp{};
-  final_resp.magic = fpshud::kRecorderIpcMagic;
-  final_resp.status = static_cast<uint32_t>(fpshud::RecorderStatus::Idle);
+  dolphin_hud::IpcStatusResponse final_resp{};
+  final_resp.magic = dolphin_hud::kRecorderIpcMagic;
+  final_resp.status = static_cast<uint32_t>(dolphin_hud::RecorderStatus::Idle);
   final_resp.frame_count = static_cast<uint32_t>(video_frame_idx.load(std::memory_order_relaxed));
   if (!is_replay) {
     std::snprintf(final_resp.last_saved_file, sizeof(final_resp.last_saved_file), "%s",
@@ -1574,7 +1585,7 @@ int main(int argc, char* argv[]) {
   close(server_fd);
   unlink(socket_path.c_str());
 
-  std::fprintf(stderr, "[FPSHUD Recorder] Successfully finalized video (%ld frames): %s\n",
+  std::fprintf(stderr, "[Dolphin HUD Recorder] Successfully finalized video (%ld frames): %s\n",
                video_frame_idx.load(std::memory_order_relaxed), out_filename.c_str());
   return 0;
 }

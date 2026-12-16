@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 // Self-contained, dependency-free lossless PNG encoder.
 // format:
@@ -14,4 +14,4 @@ namespace fpshud {
 bool write_rgba_to_png(const std::string& path, const uint8_t* pixels, uint32_t width,
                        uint32_t height, uint32_t format, bool flip_y);
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

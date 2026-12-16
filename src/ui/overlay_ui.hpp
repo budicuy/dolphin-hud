@@ -6,7 +6,7 @@
 struct ImGuiIO;
 struct ImFont;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 // Loads high-visibility TrueType fonts (multi-tier crisp glyphs for HUD and GUI)
 void setup_overlay_font(ImGuiIO& io);
@@ -27,4 +27,4 @@ void compute_clamped_hud_pos(const HudConfig& cfg, float display_w, float displa
 void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_width,
                        float display_height);
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

@@ -10,7 +10,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace fpshud::vk {
+namespace dolphin_hud::vk {
 
 namespace {
 enum class SurfaceBackendType : uint8_t { Unknown = 0, Wayland = 1, X11 = 2 };
@@ -36,7 +36,7 @@ void register_wayland_surface(VkSurfaceKHR surface, void* display) {
     }
   }
   if (display) {
-    fpshud::get_input_manager().attach_wayland_display(display);
+    dolphin_hud::get_input_manager().attach_wayland_display(display);
   }
 }
 
@@ -74,10 +74,10 @@ void release_tracked_surface(VkSurfaceKHR surface) {
     }
   }
   if (last_wayland_surface) {
-    fpshud::get_input_manager().detach_wayland_display(nullptr);
+    dolphin_hud::get_input_manager().detach_wayland_display(nullptr);
   }
   if (released_x11_window != 0) {
-    fpshud::get_input_manager().clear_x11_target_window_if_matches(released_x11_window);
+    dolphin_hud::get_input_manager().clear_x11_target_window_if_matches(released_x11_window);
   }
 }
 }  // namespace
@@ -165,8 +165,8 @@ VKAPI_ATTR void VKAPI_CALL Hook_DestroyInstance(VkInstance instance,
       g_tracked_surfaces.clear();
       g_wayland_surface_count = 0;
     }
-    fpshud::get_input_manager().detach_wayland_display(nullptr);
-    fpshud::get_input_manager().reset_surface_hints();
+    dolphin_hud::get_input_manager().detach_wayland_display(nullptr);
+    dolphin_hud::get_input_manager().reset_surface_hints();
     if (!instance) return;
 
     InstanceData* id = nullptr;
@@ -203,9 +203,9 @@ VKAPI_ATTR void VKAPI_CALL Hook_DestroyInstance(VkInstance instance,
       delete id;
     }
   } catch (const std::exception& e) {
-    fpshud::log::log_hook_exception(__func__, e.what());
+    dolphin_hud::log::log_hook_exception(__func__, e.what());
   } catch (...) {
-    fpshud::log::log_hook_exception(__func__, nullptr);
+    dolphin_hud::log::log_hook_exception(__func__, nullptr);
   }
 }
 
@@ -464,17 +464,17 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_CreateDevice(VkPhysicalDevice physicalDevice
       dd->vendor_id = props.vendorID;
       dd->device_id = props.deviceID;
       dd->device_type = props.deviceType;
-      if (fpshud::get_global_config().enabled) {
+      if (dolphin_hud::get_global_config().enabled) {
         if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
           g_bound_discrete_gpu.store(true, std::memory_order_relaxed);
-          fpshud::get_telemetry().notify_active_gpu(props.vendorID, props.deviceID);
+          dolphin_hud::get_telemetry().notify_active_gpu(props.vendorID, props.deviceID);
         } else if (!g_bound_discrete_gpu.load(std::memory_order_relaxed)) {
-          fpshud::get_telemetry().notify_active_gpu(props.vendorID, props.deviceID);
+          dolphin_hud::get_telemetry().notify_active_gpu(props.vendorID, props.deviceID);
         }
       }
     }
 
-    if (fpshud::get_global_config().enabled) {
+    if (dolphin_hud::get_global_config().enabled) {
       // Query initial VRAM budget
       uint64_t total_vram = 0;
       uint64_t used_vram = 0;
@@ -503,14 +503,14 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_CreateDevice(VkPhysicalDevice physicalDevice
         }
       }
       if (total_vram > 0) {
-        fpshud::get_telemetry().update_api_vram_info(used_vram, total_vram);
+        dolphin_hud::get_telemetry().update_api_vram_info(used_vram, total_vram);
       }
     }
     dd->last_vram_update = std::chrono::steady_clock::now();
 
-    FPSHUD_LOG_DEBUG(fpshud::log::Subsystem::Vulkan,
-                     "Device created: dev=%p, graphics_queue_found=%d, family=%u", *pDevice,
-                     found_graphics_queue ? 1 : 0, chosen_family);
+    DOLPHIN_HUD_LOG_DEBUG(dolphin_hud::log::Subsystem::Vulkan,
+                          "Device created: dev=%p, graphics_queue_found=%d, family=%u", *pDevice,
+                          found_graphics_queue ? 1 : 0, chosen_family);
 
     {
       std::lock_guard<std::mutex> lock(g_map_mutex);
@@ -587,9 +587,9 @@ VKAPI_ATTR void VKAPI_CALL Hook_DestroyDevice(VkDevice device,
       delete dd;
     }
   } catch (const std::exception& e) {
-    fpshud::log::log_hook_exception(__func__, e.what());
+    dolphin_hud::log::log_hook_exception(__func__, e.what());
   } catch (...) {
-    fpshud::log::log_hook_exception(__func__, nullptr);
+    dolphin_hud::log::log_hook_exception(__func__, nullptr);
   }
 }
 
@@ -608,9 +608,9 @@ VKAPI_ATTR void VKAPI_CALL Hook_GetDeviceQueue(VkDevice device, uint32_t queueFa
       }
     }
   } catch (const std::exception& e) {
-    fpshud::log::log_hook_exception(__func__, e.what());
+    dolphin_hud::log::log_hook_exception(__func__, e.what());
   } catch (...) {
-    fpshud::log::log_hook_exception(__func__, nullptr);
+    dolphin_hud::log::log_hook_exception(__func__, nullptr);
   }
 }
 
@@ -637,9 +637,9 @@ VKAPI_ATTR void VKAPI_CALL Hook_GetDeviceQueue2(VkDevice device,
       }
     }
   } catch (const std::exception& e) {
-    fpshud::log::log_hook_exception(__func__, e.what());
+    dolphin_hud::log::log_hook_exception(__func__, e.what());
   } catch (...) {
-    fpshud::log::log_hook_exception(__func__, nullptr);
+    dolphin_hud::log::log_hook_exception(__func__, nullptr);
   }
 }
 
@@ -662,10 +662,10 @@ VkResult dispatch_x11_surface_create(VkInstance instance, const CreateInfoT* pCr
     }
     return res;
   } catch (const std::exception& e) {
-    fpshud::log::log_hook_exception(func_name, e.what());
+    dolphin_hud::log::log_hook_exception(func_name, e.what());
     return VK_ERROR_INITIALIZATION_FAILED;
   } catch (...) {
-    fpshud::log::log_hook_exception(func_name, nullptr);
+    dolphin_hud::log::log_hook_exception(func_name, nullptr);
     return VK_ERROR_INITIALIZATION_FAILED;
   }
 }
@@ -685,22 +685,22 @@ void notify_swapchain_surface(VkSurfaceKHR surface) {
   }
   if (!found) return;
   if (info.backend == SurfaceBackendType::X11) {
-    fpshud::get_input_manager().notify_x11_swapchain(info.window_id);
+    dolphin_hud::get_input_manager().notify_x11_swapchain(info.window_id);
   } else if (info.backend == SurfaceBackendType::Wayland) {
-    fpshud::get_input_manager().notify_wayland_swapchain();
+    dolphin_hud::get_input_manager().notify_wayland_swapchain();
   }
 }
 
-VKAPI_ATTR VkResult VKAPI_CALL
-Hook_CreateXlibSurfaceKHR(VkInstance instance, const FpshudVkXlibSurfaceCreateInfoKHR* pCreateInfo,
-                          const VkAllocationCallbacks* pAllocator, VkSurfaceKHR* pSurface) {
+VKAPI_ATTR VkResult VKAPI_CALL Hook_CreateXlibSurfaceKHR(
+    VkInstance instance, const DolphinHudVkXlibSurfaceCreateInfoKHR* pCreateInfo,
+    const VkAllocationCallbacks* pAllocator, VkSurfaceKHR* pSurface) {
   return dispatch_x11_surface_create(instance, pCreateInfo, pAllocator, pSurface,
                                      "vkCreateXlibSurfaceKHR");
 }
 
-VKAPI_ATTR VkResult VKAPI_CALL
-Hook_CreateXcbSurfaceKHR(VkInstance instance, const FpshudVkXcbSurfaceCreateInfoKHR* pCreateInfo,
-                         const VkAllocationCallbacks* pAllocator, VkSurfaceKHR* pSurface) {
+VKAPI_ATTR VkResult VKAPI_CALL Hook_CreateXcbSurfaceKHR(
+    VkInstance instance, const DolphinHudVkXcbSurfaceCreateInfoKHR* pCreateInfo,
+    const VkAllocationCallbacks* pAllocator, VkSurfaceKHR* pSurface) {
   return dispatch_x11_surface_create(instance, pCreateInfo, pAllocator, pSurface,
                                      "vkCreateXcbSurfaceKHR");
 }
@@ -738,13 +738,13 @@ VKAPI_ATTR void VKAPI_CALL Hook_DestroySurfaceKHR(VkInstance instance, VkSurface
       }
     }
   } catch (const std::exception& e) {
-    fpshud::log::log_hook_exception(__func__, e.what());
+    dolphin_hud::log::log_hook_exception(__func__, e.what());
   } catch (...) {
-    fpshud::log::log_hook_exception(__func__, nullptr);
+    dolphin_hud::log::log_hook_exception(__func__, nullptr);
   }
 }
 
-}  // namespace fpshud::vk
+}  // namespace dolphin_hud::vk
 
 extern "C" {
 
@@ -755,29 +755,30 @@ vkGetDeviceProcAddr(VkDevice device, const char* pName) {
     if (std::strcmp(pName, "vkGetDeviceProcAddr") == 0)
       return reinterpret_cast<PFN_vkVoidFunction>(&vkGetDeviceProcAddr);
     if (std::strcmp(pName, "vkDestroyDevice") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_DestroyDevice);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_DestroyDevice);
     if (std::strcmp(pName, "vkGetDeviceQueue") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_GetDeviceQueue);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_GetDeviceQueue);
     if (std::strcmp(pName, "vkGetDeviceQueue2") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_GetDeviceQueue2);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_GetDeviceQueue2);
     if (std::strcmp(pName, "vkCreateSwapchainKHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_CreateSwapchainKHR);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_CreateSwapchainKHR);
     if (std::strcmp(pName, "vkDestroySwapchainKHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_DestroySwapchainKHR);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_DestroySwapchainKHR);
     if (std::strcmp(pName, "vkQueuePresentKHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_QueuePresentKHR);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_QueuePresentKHR);
     if (std::strcmp(pName, "vkQueueSubmit") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_QueueSubmit);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_QueueSubmit);
     if (std::strcmp(pName, "vkQueueSubmit2") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_QueueSubmit2);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_QueueSubmit2);
     if (std::strcmp(pName, "vkQueueSubmit2KHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_QueueSubmit2KHR);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_QueueSubmit2KHR);
     if (std::strcmp(pName, "vkQueueWaitIdle") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_QueueWaitIdle);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_QueueWaitIdle);
 
     if (!device) return nullptr;
 
-    fpshud::vk::DeviceData* dd = fpshud::vk::find_device_data(fpshud::vk::get_dispatch_key(device));
+    dolphin_hud::vk::DeviceData* dd =
+        dolphin_hud::vk::find_device_data(dolphin_hud::vk::get_dispatch_key(device));
     if (dd && dd->GetDeviceProcAddr) {
       return dd->GetDeviceProcAddr(device, pName);
     }
@@ -794,52 +795,54 @@ vkGetInstanceProcAddr(VkInstance instance, const char* pName) {
     if (std::strcmp(pName, "vkGetInstanceProcAddr") == 0)
       return reinterpret_cast<PFN_vkVoidFunction>(&vkGetInstanceProcAddr);
     if (std::strcmp(pName, "vkCreateInstance") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_CreateInstance);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_CreateInstance);
     if (std::strcmp(pName, "vkDestroyInstance") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_DestroyInstance);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_DestroyInstance);
     if (std::strcmp(pName, "vkEnumeratePhysicalDevices") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_EnumeratePhysicalDevices);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_EnumeratePhysicalDevices);
     if (std::strcmp(pName, "vkEnumeratePhysicalDeviceGroups") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_EnumeratePhysicalDeviceGroups);
+      return reinterpret_cast<PFN_vkVoidFunction>(
+          &dolphin_hud::vk::Hook_EnumeratePhysicalDeviceGroups);
     if (std::strcmp(pName, "vkEnumeratePhysicalDeviceGroupsKHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_EnumeratePhysicalDeviceGroups);
+      return reinterpret_cast<PFN_vkVoidFunction>(
+          &dolphin_hud::vk::Hook_EnumeratePhysicalDeviceGroups);
     if (std::strcmp(pName, "vkCreateDevice") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_CreateDevice);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_CreateDevice);
     if (std::strcmp(pName, "vkGetDeviceProcAddr") == 0)
       return reinterpret_cast<PFN_vkVoidFunction>(&vkGetDeviceProcAddr);
     if (std::strcmp(pName, "vkDestroyDevice") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_DestroyDevice);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_DestroyDevice);
     if (std::strcmp(pName, "vkGetDeviceQueue") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_GetDeviceQueue);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_GetDeviceQueue);
     if (std::strcmp(pName, "vkGetDeviceQueue2") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_GetDeviceQueue2);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_GetDeviceQueue2);
     if (std::strcmp(pName, "vkCreateSwapchainKHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_CreateSwapchainKHR);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_CreateSwapchainKHR);
     if (std::strcmp(pName, "vkDestroySwapchainKHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_DestroySwapchainKHR);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_DestroySwapchainKHR);
     if (std::strcmp(pName, "vkCreateWaylandSurfaceKHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_CreateWaylandSurfaceKHR);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_CreateWaylandSurfaceKHR);
     if (std::strcmp(pName, "vkCreateXlibSurfaceKHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_CreateXlibSurfaceKHR);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_CreateXlibSurfaceKHR);
     if (std::strcmp(pName, "vkCreateXcbSurfaceKHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_CreateXcbSurfaceKHR);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_CreateXcbSurfaceKHR);
     if (std::strcmp(pName, "vkDestroySurfaceKHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_DestroySurfaceKHR);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_DestroySurfaceKHR);
     if (std::strcmp(pName, "vkQueuePresentKHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_QueuePresentKHR);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_QueuePresentKHR);
     if (std::strcmp(pName, "vkQueueSubmit") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_QueueSubmit);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_QueueSubmit);
     if (std::strcmp(pName, "vkQueueSubmit2") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_QueueSubmit2);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_QueueSubmit2);
     if (std::strcmp(pName, "vkQueueSubmit2KHR") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_QueueSubmit2KHR);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_QueueSubmit2KHR);
     if (std::strcmp(pName, "vkQueueWaitIdle") == 0)
-      return reinterpret_cast<PFN_vkVoidFunction>(&fpshud::vk::Hook_QueueWaitIdle);
+      return reinterpret_cast<PFN_vkVoidFunction>(&dolphin_hud::vk::Hook_QueueWaitIdle);
 
     if (!instance) return nullptr;
 
-    fpshud::vk::InstanceData* id =
-        fpshud::vk::find_instance_data(fpshud::vk::get_dispatch_key(instance));
+    dolphin_hud::vk::InstanceData* id =
+        dolphin_hud::vk::find_instance_data(dolphin_hud::vk::get_dispatch_key(instance));
     if (id && id->GetInstanceProcAddr) {
       return id->GetInstanceProcAddr(instance, pName);
     }

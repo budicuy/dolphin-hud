@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 enum class GpuBackendType { None = 0, NvidiaNvml, AmdSysfs, IntelSysfs, IntelLevelZero };
 
@@ -68,4 +68,4 @@ private:
   std::chrono::steady_clock::time_point prev_drm_render_time_{};
 };
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

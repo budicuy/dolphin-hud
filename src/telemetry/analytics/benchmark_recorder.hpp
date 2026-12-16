@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 struct TelemetryData;
 
@@ -70,4 +70,4 @@ private:
   std::string custom_csv_path_;
 };
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

@@ -12,7 +12,7 @@
 #include <array>
 #include <cstring>
 
-namespace fpshud::vk {
+namespace dolphin_hud::vk {
 
 std::mutex g_map_mutex;
 std::mutex g_vulkan_imgui_mutex;
@@ -342,7 +342,7 @@ bool init_swapchain_overlay(SwapchainData* sd) {
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
     ImGui::StyleColorsDark();
-    fpshud::setup_overlay_font(io);
+    dolphin_hud::setup_overlay_font(io);
 
     ImGui_ImplVulkan_LoadFunctions(&imgui_vk_loader, dd);
 
@@ -382,7 +382,7 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_CreateSwapchainKHR(VkDevice device,
     }
 
     // When overlay is disabled, bypass all imageUsage mutations and overlay allocations
-    if (!fpshud::get_global_config().enabled) {
+    if (!dolphin_hud::get_global_config().enabled) {
       return dd->CreateSwapchainKHR(device, pCreateInfo, pAllocator, pSwapchain);
     }
 
@@ -391,9 +391,9 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_CreateSwapchainKHR(VkDevice device,
     if (dd->vendor_id != 0) {
       if (dd->device_type == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
         g_bound_discrete_gpu.store(true, std::memory_order_relaxed);
-        fpshud::get_telemetry().notify_active_gpu(dd->vendor_id, dd->device_id);
+        dolphin_hud::get_telemetry().notify_active_gpu(dd->vendor_id, dd->device_id);
       } else if (!g_bound_discrete_gpu.load(std::memory_order_relaxed)) {
-        fpshud::get_telemetry().notify_active_gpu(dd->vendor_id, dd->device_id);
+        dolphin_hud::get_telemetry().notify_active_gpu(dd->vendor_id, dd->device_id);
       }
     }
 
@@ -465,9 +465,9 @@ VKAPI_ATTR void VKAPI_CALL Hook_DestroySwapchainKHR(VkDevice device, VkSwapchain
       dd->DestroySwapchainKHR(device, swapchain, pAllocator);
     }
   } catch (const std::exception& e) {
-    fpshud::log::log_hook_exception(__func__, e.what());
+    dolphin_hud::log::log_hook_exception(__func__, e.what());
   } catch (...) {
-    fpshud::log::log_hook_exception(__func__, nullptr);
+    dolphin_hud::log::log_hook_exception(__func__, nullptr);
   }
 }
 
@@ -563,4 +563,4 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueueWaitIdle(VkQueue queue) {
   }
 }
 
-}  // namespace fpshud::vk
+}  // namespace dolphin_hud::vk

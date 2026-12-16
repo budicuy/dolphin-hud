@@ -13,7 +13,7 @@
 
 namespace fs = std::filesystem;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 namespace {
 
@@ -335,4 +335,4 @@ void NvidiaGpuProvider::shutdown() noexcept {
   pfn_nvmlDeviceGetPciInfo_ = nullptr;
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

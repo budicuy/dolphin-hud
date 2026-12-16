@@ -25,7 +25,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace fpshud;
+using namespace dolphin_hud;
 
 namespace {
 bool is_pulse_socket_accessible() {
@@ -151,7 +151,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
 
   SUBCASE("Hardware Video Encoders & Host Container Probe") {
     fs::path rec_path = find_recorder_bin_path();
-    CHECK_MESSAGE(!rec_path.empty(), "fpshud_recorder_bin must exist on disk");
+    CHECK_MESSAGE(!rec_path.empty(), "dolphin_hud_recorder_bin must exist on disk");
     if (!rec_path.empty()) {
       // Step 1: Verify Zero dynamic libav dependencies (Single Universal Static Binary < 5 MB)
       std::string readelf_cmd = "LC_ALL=C readelf -d \"" + rec_path.string() + "\" 2>&1";
@@ -178,7 +178,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
         CHECK_MESSAGE(probe_ok, "Hardware VAAPI encoders probe (hevc_vaapi, h264_vaapi)");
 
         // Step 3: Odd Dimensions & Quick Stop Daemon
-        ScopedTempDir rec_temp_dir("fpshud_test_rec_");
+        ScopedTempDir rec_temp_dir("dolphin_hud_test_rec_");
         fs::path test_sock = rec_temp_dir.path / "rec.sock";
         fs::path test_dir = rec_temp_dir.path / "out";
         fs::path stderr_20ms = rec_temp_dir.path / "rec_20ms_stderr.log";
@@ -492,7 +492,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
     CHECK_MESSAGE(sws_ctx_null_guarded, "sws_ctx null validation check active before sws_scale");
 
     // Steam Proton Multiarch Container Host Library & VAAPI Driver Resolution
-    ScopedTempDir mock_pv_dir("fpshud_mock_pv_");
+    ScopedTempDir mock_pv_dir("dolphin_hud_mock_pv_");
     std::error_code ec;
     fs::create_directories(
         mock_pv_dir.path / "run" / "host" / "usr" / "lib" / "x86_64-linux-gnu" / "dri", ec);
@@ -500,7 +500,8 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
 
     std::string out_ld_path;
     std::string out_libva_path;
-    fpshud::build_container_host_env_paths(mock_pv_dir.path.string(), out_ld_path, out_libva_path);
+    dolphin_hud::build_container_host_env_paths(mock_pv_dir.path.string(), out_ld_path,
+                                                out_libva_path);
 
     bool ld_has_multiarch = (out_ld_path.find("x86_64-linux-gnu") != std::string::npos);
     bool ld_has_lib64 = (out_ld_path.find("lib64") != std::string::npos);
@@ -513,7 +514,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
     CHECK_MESSAGE(va_has_lib64, "Container host LIBVA_DRIVERS_PATH contains lib64");
 
     fs::path launcher_path = find_recorder_launcher_path();
-    CHECK_MESSAGE(!launcher_path.empty(), "fpshud_recorder launcher must exist on disk");
+    CHECK_MESSAGE(!launcher_path.empty(), "dolphin_hud_recorder launcher must exist on disk");
 #if !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__) &&        \
     !(defined(__has_feature) &&                                               \
       (__has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || \
@@ -531,7 +532,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
       }
       bool has_libstdcxx = (readelf_output.find("libstdc++.so.6") != std::string::npos);
       CHECK_MESSAGE(!has_libstdcxx,
-                    "fpshud_recorder must not have dynamic libstdc++.so.6 dependency in "
+                    "dolphin_hud_recorder must not have dynamic libstdc++.so.6 dependency in "
                     "non-sanitizer builds");
     }
 #endif
@@ -588,12 +589,12 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
         (sizeof(IpcPlaybackRequest) == 8 && static_cast<uint32_t>(IpcPlaybackAction::Close) == 4),
         "10.5 IpcPlaybackRequest is compact 8 bytes & streamlined (Close=4)");
 
-    // 10.16 Zero DT_NEEDED Decoupled Multimedia Invariant for libfpshud.so
+    // 10.16 Zero DT_NEEDED Decoupled Multimedia Invariant for libdolphin_hud.so
     bool dt_needed_clean = true;
-    fs::path lib_path =
-        rroot.empty() ? fs::path("build/libfpshud.so") : (rroot / "build" / "libfpshud.so");
+    fs::path lib_path = rroot.empty() ? fs::path("build/libdolphin_hud.so")
+                                      : (rroot / "build" / "libdolphin_hud.so");
     if (!fs::exists(lib_path)) {
-      lib_path = "libfpshud.so";
+      lib_path = "libdolphin_hud.so";
     }
     if (fs::exists(lib_path)) {
       std::string readelf_cmd = "readelf -d \"" + lib_path.string() + "\" 2>/dev/null";
@@ -614,15 +615,15 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
     }
     CHECK_MESSAGE(
         dt_needed_clean,
-        "10.16 Decoupled DT_NEEDED: libfpshud.so contains zero static multimedia leakage");
+        "10.16 Decoupled DT_NEEDED: libdolphin_hud.so contains zero static multimedia leakage");
   }
 
   SUBCASE("Video Playback Controller Lifecycle & Error Handling") {
-    const char* invalid_argv[] = {"fpshud_recorder_bin", "--player", "test_shm", "test_sock"};
+    const char* invalid_argv[] = {"dolphin_hud_recorder_bin", "--player", "test_shm", "test_sock"};
     int rc = run_player_worker(4, const_cast<char**>(invalid_argv));
     CHECK_MESSAGE((rc != 0), "10.6 run_player_worker returns error on missing video file path");
 
-    fpshud::VideoPlayerController controller;
+    dolphin_hud::VideoPlayerController controller;
     CHECK_MESSAGE(!controller.is_active(), "10.7 Player controller initially inactive");
     CHECK_MESSAGE((controller.header() == nullptr), "10.8 Header is nullptr when inactive");
     CHECK_MESSAGE((controller.frame_pixels() == nullptr), "10.9 Pixels is nullptr when inactive");
@@ -636,9 +637,9 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
 
     // 10.14 VideoPlayerController handles non-existent file cleanly
     fs::path rec_bin = find_recorder_bin_path();
-    CHECK_MESSAGE(!rec_bin.empty(), "fpshud_recorder_bin must exist for player tests");
+    CHECK_MESSAGE(!rec_bin.empty(), "dolphin_hud_recorder_bin must exist for player tests");
     if (!rec_bin.empty()) {
-      ScopedTempDir tmp_missing("fpshud_missing_vid_");
+      ScopedTempDir tmp_missing("dolphin_hud_missing_vid_");
       fs::path missing_video = tmp_missing.path / "missing_input.mp4";
       fs::path missing_err_log = tmp_missing.path / "missing_err.log";
       bool open_nonexistent = false;
@@ -681,7 +682,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
     bool e2e_playback_ok = false;
     std::string helper_bin = find_recorder_bin_path().string();
 
-    ScopedTempDir tmp_video("fpshud_synth_video_");
+    ScopedTempDir tmp_video("dolphin_hud_synth_video_");
     fs::path sample_mp4 = tmp_video / "synthetic_test.mp4";
     std::string gen_cmd =
         "ffmpeg -y -f lavfi -i testsrc=duration=2:size=320x240:rate=30 -f lavfi -i "
@@ -691,7 +692,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
     (void)gen_rc;
 
     if (fs::exists(sample_mp4) && fs::exists(helper_bin)) {
-      fpshud::VideoPlayerController player;
+      dolphin_hud::VideoPlayerController player;
       if (player.open(sample_mp4.string(), helper_bin)) {
         CHECK(player.is_active());
         const auto* hdr = player.header();
@@ -728,7 +729,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
   }
 
   SUBCASE("Safe Texture Management & Deferred Release") {
-    CHECK_MESSAGE((fpshud::get_or_update_player_texture(nullptr, 0, 0, 0) == 0),
+    CHECK_MESSAGE((dolphin_hud::get_or_update_player_texture(nullptr, 0, 0, 0) == 0),
                   "10.11 Null texture returns 0 safely");
 
     // 10.18 Vulkan layer player texture returns 0 when unallocated, never raw 1
@@ -762,14 +763,14 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
   }
 
   SUBCASE("Video Gallery & Clip Scanner") {
-    ScopedTempDir gallery_dir("fpshud_test_gallery_");
+    ScopedTempDir gallery_dir("dolphin_hud_test_gallery_");
     {
-      std::ofstream f1(gallery_dir.path / "FPSHUD_20261109_010000.mp4");
+      std::ofstream f1(gallery_dir.path / "DOLPHIN_HUD_20261109_010000.mp4");
       f1 << "dummy";
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     {
-      std::ofstream f2(gallery_dir.path / "FPSHUD_20261109_020000.mp4");
+      std::ofstream f2(gallery_dir.path / "DOLPHIN_HUD_20261109_020000.mp4");
       f2 << "dummy2";
     }
     {
@@ -777,7 +778,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
       f3 << "ignore";
     }
 
-    auto clips = fpshud::scan_recorded_clips(gallery_dir.string());
+    auto clips = dolphin_hud::scan_recorded_clips(gallery_dir.string());
     CHECK_MESSAGE((clips.size() == 2), "10.12 Scanner finds exactly 2 video clips");
     CHECK_MESSAGE((!clips.empty() && clips[0].filename.find("020000") != std::string::npos),
                   "10.13 Clips sorted newest first");
@@ -810,13 +811,13 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
     fs::path rroot = find_repo_root();
 
     // 10.15 In-game GUI state contract remains coherent during in-game GUI & modal player
-    auto& cur_cfg = fpshud::get_mutable_config();
+    auto& cur_cfg = dolphin_hud::get_mutable_config();
     const bool initial_gui_state = cur_cfg.gui_open;
     cur_cfg.gui_open = !initial_gui_state;
-    CHECK_MESSAGE((fpshud::get_global_config().gui_open == !initial_gui_state),
+    CHECK_MESSAGE((dolphin_hud::get_global_config().gui_open == !initial_gui_state),
                   "10.15 In-game GUI state transition observed in global config");
     cur_cfg.gui_open = initial_gui_state;
-    CHECK_MESSAGE((fpshud::get_global_config().gui_open == initial_gui_state),
+    CHECK_MESSAGE((dolphin_hud::get_global_config().gui_open == initial_gui_state),
                   "10.15 In-game GUI state restoration observed in global config");
 
     // 10.17 GUI menu close on F12 terminates active player controller
@@ -883,12 +884,12 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
       esc_f_handling_ok =
           (gui_src.find("was_fullscreen") != std::string::npos &&
            gui_src.find("!was_fullscreen && esc_pressed") != std::string::npos &&
-           !fpshud::is_player_modal_active() &&
+           !dolphin_hud::is_player_modal_active() &&
            im_src.find("!is_player_modal_active()") != std::string::npos &&
            im_src.find("io->AddKeyEvent(ImGuiKey_Escape, down)") != std::string::npos &&
            im_src.find("io->AddKeyEvent(ImGuiKey_F, down)") != std::string::npos);
     } else {
-      esc_f_handling_ok = !fpshud::is_player_modal_active();
+      esc_f_handling_ok = !dolphin_hud::is_player_modal_active();
     }
     CHECK_MESSAGE(
         esc_f_handling_ok,
@@ -896,7 +897,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
   }
 
   SUBCASE("Lossless PNG Writer & Millisecond Screenshots") {
-    ScopedTempDir tmp_png("fpshud_test_png_");
+    ScopedTempDir tmp_png("dolphin_hud_test_png_");
     const uint32_t w = 8;
     const uint32_t h = 8;
     std::vector<uint32_t> test_pixels(w * h);
@@ -908,7 +909,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
                        (static_cast<uint32_t>(r) << 16) | (static_cast<uint32_t>(a) << 24);
     }
     fs::path p0 = tmp_png.path / "test_bgra.png";
-    CHECK(fpshud::write_rgba_to_png(
+    CHECK(dolphin_hud::write_rgba_to_png(
         p0.string(), reinterpret_cast<const uint8_t*>(test_pixels.data()), w, h, 0, false));
     CHECK(fs::exists(p0));
     {
@@ -925,7 +926,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
                        (static_cast<uint32_t>(b) << 16) | (static_cast<uint32_t>(a) << 24);
     }
     fs::path p1 = tmp_png.path / "test_rgba.png";
-    CHECK(fpshud::write_rgba_to_png(
+    CHECK(dolphin_hud::write_rgba_to_png(
         p1.string(), reinterpret_cast<const uint8_t*>(test_pixels.data()), w, h, 1, false));
     CHECK(fs::exists(p1));
     {
@@ -942,7 +943,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
           (r10 & 0x3FF) | ((g10 & 0x3FF) << 10) | ((b10 & 0x3FF) << 20) | ((a2 & 3) << 30);
     }
     fs::path p2 = tmp_png.path / "test_bgr10.png";
-    CHECK(fpshud::write_rgba_to_png(
+    CHECK(dolphin_hud::write_rgba_to_png(
         p2.string(), reinterpret_cast<const uint8_t*>(test_pixels.data()), w, h, 2, false));
     CHECK(fs::exists(p2));
     {
@@ -959,7 +960,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
           (b10 & 0x3FF) | ((g10 & 0x3FF) << 10) | ((r10 & 0x3FF) << 20) | ((a2 & 3) << 30);
     }
     fs::path p3 = tmp_png.path / "test_rgb10.png";
-    CHECK(fpshud::write_rgba_to_png(
+    CHECK(dolphin_hud::write_rgba_to_png(
         p3.string(), reinterpret_cast<const uint8_t*>(test_pixels.data()), w, h, 3, false));
     CHECK(fs::exists(p3));
     {
@@ -992,7 +993,7 @@ TEST_CASE("Recorder: Hardware Encoder & In-Game Player") {
   SUBCASE("Player Socket and SHM Cleanup on Early Failure") {
     fs::path rec_bin = find_recorder_bin_path();
     if (!rec_bin.empty()) {
-      ScopedTempDir tmp_player("fpshud_player_fail_");
+      ScopedTempDir tmp_player("dolphin_hud_player_fail_");
       fs::path fail_sock = tmp_player.path / "failed_player.sock";
       fs::path fail_shm = tmp_player.path / "failed_player_shm";
       fs::path missing_video = tmp_player.path / "missing_input.mp4";

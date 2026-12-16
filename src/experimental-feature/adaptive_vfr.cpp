@@ -3,7 +3,7 @@
 #include "imgui.h"
 #include "recorder_ipc.hpp"
 
-namespace fpshud::experimental {
+namespace dolphin_hud::experimental {
 
 bool AdaptiveVfrController::is_vfr_active(const HudConfig& cfg) noexcept {
   return cfg.record_adaptive_vfr;
@@ -51,4 +51,4 @@ void draw_experimental_menu(HudConfig& cfg) {
   ImGui::EndDisabled();
 }
 
-}  // namespace fpshud::experimental
+}  // namespace dolphin_hud::experimental

@@ -47,7 +47,7 @@ struct ElfAuditResult {
 };
 
 /// Parse ELF64 binary headers, dynamic symbol table, DT_NEEDED tags, and version requirements
-ElfAuditResult audit_libfpshud_elf(const fs::path& so_path) {
+ElfAuditResult audit_libdolphin_hud_elf(const fs::path& so_path) {
   ElfAuditResult res;
   if (so_path.empty()) return res;
   res.file_found = true;
@@ -169,12 +169,12 @@ ElfAuditResult audit_libfpshud_elf(const fs::path& so_path) {
 }  // namespace
 
 TEST_CASE("Layer: ABI, Symbols, & Portability") {
-  fs::path so_path = find_libfpshud_path();
+  fs::path so_path = find_libdolphin_hud_path();
 
   SUBCASE("Suite 7: Dynamic Symbol Audit (Exact 8 Exported Symbols)") {
-    ElfAuditResult audit = audit_libfpshud_elf(so_path);
-    CHECK_MESSAGE(audit.file_found, "libfpshud.so binary must exist on disk");
-    CHECK_MESSAGE(audit.elf_valid, "libfpshud.so must be a valid 64-bit ELF shared object");
+    ElfAuditResult audit = audit_libdolphin_hud_elf(so_path);
+    CHECK_MESSAGE(audit.file_found, "libdolphin_hud.so binary must exist on disk");
+    CHECK_MESSAGE(audit.elf_valid, "libdolphin_hud.so must be a valid 64-bit ELF shared object");
 
     // Exact 8 exported ABI dynamic symbols required by the Vulkan layer and OpenGL/EGL hooks
     const std::vector<std::string> expected_symbols = {
@@ -188,7 +188,7 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
     std::sort(actual_symbols.begin(), actual_symbols.end());
 
     CHECK_MESSAGE(actual_symbols.size() == 8,
-                  "Expected exactly 8 defined dynamic symbols in libfpshud.so");
+                  "Expected exactly 8 defined dynamic symbols in libdolphin_hud.so");
     CHECK(actual_symbols == expected_symbols);
 
     for (const auto& sym : expected_symbols) {
@@ -200,7 +200,7 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
     // dlopen / dlsym Dynamic Loading Safety and Hook Invocation
     dlerror();
     void* handle = dlopen(so_path.c_str(), RTLD_NOW | RTLD_LOCAL);
-    CHECK_MESSAGE(handle != nullptr, "dlopen(RTLD_NOW|RTLD_LOCAL) failed on libfpshud.so");
+    CHECK_MESSAGE(handle != nullptr, "dlopen(RTLD_NOW|RTLD_LOCAL) failed on libdolphin_hud.so");
 
     if (handle) {
       // 1. Resolve Vulkan hooks
@@ -237,7 +237,7 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
         CHECK(pfn_gpa(VK_NULL_HANDLE, "vkGetDeviceQueue2") != nullptr);
         CHECK(pfn_gpa(VK_NULL_HANDLE, "vkNonExistentFunctionXYZ") == nullptr);
 
-        // Exercise Vulkan instance/surface hook edge cases in libfpshud.so under ASan/UBSan
+        // Exercise Vulkan instance/surface hook edge cases in libdolphin_hud.so under ASan/UBSan
         auto pfn_destroy_inst =
             reinterpret_cast<PFN_vkDestroyInstance>(pfn_gpa(VK_NULL_HANDLE, "vkDestroyInstance"));
         auto pfn_create_wl = reinterpret_cast<PFN_vkCreateWaylandSurfaceKHR>(
@@ -260,7 +260,7 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
         CHECK(pfn_gdpa(VK_NULL_HANDLE, "vkDestroySurfaceKHR") == nullptr);
         CHECK(pfn_gdpa(VK_NULL_HANDLE, "vkNonExistentFunctionXYZ") == nullptr);
 
-        // Exercise Vulkan device/queue hook edge cases in libfpshud.so under ASan/UBSan
+        // Exercise Vulkan device/queue hook edge cases in libdolphin_hud.so under ASan/UBSan
         auto pfn_destroy_dev =
             reinterpret_cast<PFN_vkDestroyDevice>(pfn_gdpa(VK_NULL_HANDLE, "vkDestroyDevice"));
         auto pfn_present =
@@ -318,9 +318,9 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
   }
 
   SUBCASE("Suite 8: Zero DT_NEEDED Leakage Audit") {
-    ElfAuditResult audit = audit_libfpshud_elf(so_path);
-    CHECK_MESSAGE(audit.file_found, "libfpshud.so binary must exist on disk");
-    CHECK_MESSAGE(audit.elf_valid, "libfpshud.so must be a valid 64-bit ELF shared object");
+    ElfAuditResult audit = audit_libdolphin_hud_elf(so_path);
+    CHECK_MESSAGE(audit.file_found, "libdolphin_hud.so binary must exist on disk");
+    CHECK_MESSAGE(audit.elf_valid, "libdolphin_hud.so must be a valid 64-bit ELF shared object");
 
     // Strictly forbidden DT_NEEDED dependencies: graphics runtime, driver loader, and display
     // servers
@@ -339,22 +339,22 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
     }
 
     CHECK_MESSAGE(detected_leaks.empty(),
-                  "Zero DT_NEEDED leaks required! Found banned dependencies in libfpshud.so");
+                  "Zero DT_NEEDED leaks required! Found banned dependencies in libdolphin_hud.so");
 
     // Verify baseline portability libraries (only standard C/POSIX runtime permitted)
     bool has_libc = false;
     for (const auto& needed : audit.needed_libs) {
       if (needed.find("libc.so") != std::string::npos) has_libc = true;
     }
-    CHECK_MESSAGE(has_libc, "libfpshud.so must dynamically link against standard libc.so");
+    CHECK_MESSAGE(has_libc, "libdolphin_hud.so must dynamically link against standard libc.so");
   }
 
   SUBCASE("Suite 9: GLIBC Portability Gate (<= 2.35)") {
-    ElfAuditResult audit = audit_libfpshud_elf(so_path);
-    CHECK_MESSAGE(audit.file_found, "libfpshud.so binary must exist on disk");
-    CHECK_MESSAGE(audit.elf_valid, "libfpshud.so must be a valid 64-bit ELF shared object");
+    ElfAuditResult audit = audit_libdolphin_hud_elf(so_path);
+    CHECK_MESSAGE(audit.file_found, "libdolphin_hud.so binary must exist on disk");
+    CHECK_MESSAGE(audit.elf_valid, "libdolphin_hud.so must be a valid 64-bit ELF shared object");
     CHECK_MESSAGE(!audit.glibc_versions.empty(),
-                  "libfpshud.so must contain parsed GLIBC version requirements");
+                  "libdolphin_hud.so must contain parsed GLIBC version requirements");
 
     int max_glibc_major = 0;
     int max_glibc_minor = 0;
@@ -395,7 +395,7 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
   }
 
   SUBCASE("Suite 16: Vulkan Layer State Structs & Dispatch Keys") {
-    using namespace fpshud::vk;
+    using namespace dolphin_hud::vk;
 
     // 16.1 Dispatch key extraction, inheritance, and copy safety
     void* fake_dispatch_table = reinterpret_cast<void*>(0xDEADBEEF);
@@ -440,8 +440,8 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
     CHECK(!fr.has_valid_screenshot);
     CHECK(alignof(FrameResources) >= alignof(void*));
 
-    CHECK(fpshud::vk::VulkanPlayerState::kStagingRingCount == 4);
-    fpshud::vk::VulkanPlayerState ps;
+    CHECK(dolphin_hud::vk::VulkanPlayerState::kStagingRingCount == 4);
+    dolphin_hud::vk::VulkanPlayerState ps;
     CHECK(ps.owner_sd == nullptr);
     CHECK(!ps.staging[0].is_coherent);
 
@@ -512,50 +512,50 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
 
       // Verify layer manifest environment isolation
       std::string manifest_content =
-          read_text_file(repo_root / "manifest" / "VkLayer_FPSHUD_overlay.json.in");
+          read_text_file(repo_root / "manifest" / "VkLayer_DOLPHIN_HUD_overlay.json.in");
       CHECK_MESSAGE(manifest_content.find("\"enable_environment\"") != std::string::npos,
                     "Layer manifest must specify enable_environment");
-      CHECK_MESSAGE(manifest_content.find("\"FPS_HUD\"") != std::string::npos,
-                    "Layer manifest must require FPS_HUD environment variable for activation");
+      CHECK_MESSAGE(manifest_content.find("\"DOLPHIN_HUD\"") != std::string::npos,
+                    "Layer manifest must require DOLPHIN_HUD environment variable for activation");
     }
   }
 
   SUBCASE("Defensive Bounds & Security Hardening") {
     // 1. Locale-independent decimal parsing
-    float v1 = fpshud::safe_strtof("1.35", 1.0f);
-    float v2 = fpshud::safe_strtof("2.50", 1.0f);
-    float v3 = fpshud::safe_strtof("invalid", 4.2f);
+    float v1 = dolphin_hud::safe_strtof("1.35", 1.0f);
+    float v2 = dolphin_hud::safe_strtof("2.50", 1.0f);
+    float v3 = dolphin_hud::safe_strtof("invalid", 4.2f);
     CHECK(std::abs(v1 - 1.35f) < 0.001f);
     CHECK(std::abs(v2 - 2.50f) < 0.001f);
     CHECK(std::abs(v3 - 4.2f) < 0.001f);
 
     // 2. Robust INI atomic save & ENOSPC / EACCES protection
-    fpshud::HudConfig dummy_cfg;
+    dolphin_hud::HudConfig dummy_cfg;
     dummy_cfg.gui_scale = 1.25f;
-    bool save_bad = fpshud::save_ini_file("/proc/sys/unwritable_fpshud.ini", dummy_cfg);
+    bool save_bad = dolphin_hud::save_ini_file("/proc/sys/unwritable_dolphin-hud.ini", dummy_cfg);
     CHECK(!save_bad);
 
     // 3. Modifier-aware keybind matching & precedence
-    fpshud::Keybind bare_kb{.mod_key = 0, .main_key = KEY_F10};
-    fpshud::Keybind combo_kb{.mod_key = KEY_LEFTCTRL, .main_key = KEY_F10};
+    dolphin_hud::Keybind bare_kb{.mod_key = 0, .main_key = KEY_F10};
+    dolphin_hud::Keybind combo_kb{.mod_key = KEY_LEFTCTRL, .main_key = KEY_F10};
 
     std::bitset<512> keys_none;
     std::bitset<512> keys_with_ctrl;
     keys_with_ctrl.set(KEY_LEFTCTRL);
 
-    CHECK(fpshud::matches_keybind(KEY_F10, bare_kb, keys_none));
-    CHECK(!fpshud::matches_keybind(KEY_F10, bare_kb, keys_with_ctrl));
-    CHECK(fpshud::matches_keybind(KEY_F10, combo_kb, keys_with_ctrl));
+    CHECK(dolphin_hud::matches_keybind(KEY_F10, bare_kb, keys_none));
+    CHECK(!dolphin_hud::matches_keybind(KEY_F10, bare_kb, keys_with_ctrl));
+    CHECK(dolphin_hud::matches_keybind(KEY_F10, combo_kb, keys_with_ctrl));
 
     // 4. Telemetry non-atomic CPU jiffies & discharging negative battery handling
     {
-      ScopedTempDir bug_root("fpshud_bug_regress_");
+      ScopedTempDir bug_root("dolphin_hud_bug_regress_");
       write_mock_file(bug_root / "sys/class/power_supply/BAT0/capacity", "85\n");
       write_mock_file(bug_root / "sys/class/power_supply/BAT0/status", "Discharging\n");
       write_mock_file(bug_root / "sys/class/power_supply/BAT0/power_now", "-14500000\n");
       write_mock_file(bug_root / "proc/stat", "cpu  1000 0 500 8000 0 0 0 0 0 0\n");
 
-      fpshud::TelemetryCollector reg_tc(bug_root.string(), true, true);
+      dolphin_hud::TelemetryCollector reg_tc(bug_root.string(), true, true);
       write_mock_file(bug_root / "proc/stat", "cpu  2500 0 1000 7000 0 0 0 0 0 0\n");
       reg_tc.poll_once_sync();
       auto snap = reg_tc.get_snapshot();
@@ -569,7 +569,7 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
 
     // 5. Zero-frametime division resilience & NaN/Inf immunity
     {
-      fpshud::TelemetryCollector zero_tc("", true, true);
+      dolphin_hud::TelemetryCollector zero_tc("", true, true);
       zero_tc.on_simulated_frame_dt(0.0001f);
       zero_tc.on_simulated_frame_dt(0.0000f);
       auto zero_snap = zero_tc.get_snapshot();
@@ -580,19 +580,19 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
     }
 
     // 6. IPC filename prefix path traversal neutralization
-    CHECK(fpshud::sanitize_filename_prefix("../../../../tmp/malicious") == "malicious");
-    CHECK(fpshud::sanitize_filename_prefix("/root/exploit_capture") == "exploit_capture");
-    CHECK(fpshud::sanitize_filename_prefix("../../../..") == "FPSHUD");
-    CHECK(fpshud::sanitize_filename_prefix("Valid-Prefix_123") == "Valid-Prefix_123");
+    CHECK(dolphin_hud::sanitize_filename_prefix("../../../../tmp/malicious") == "malicious");
+    CHECK(dolphin_hud::sanitize_filename_prefix("/root/exploit_capture") == "exploit_capture");
+    CHECK(dolphin_hud::sanitize_filename_prefix("../../../..") == "DolphinHUD");
+    CHECK(dolphin_hud::sanitize_filename_prefix("Valid-Prefix_123") == "Valid-Prefix_123");
 
     // 7. Untrusted CWD binary search elimination
-    std::string helper_path = fpshud::get_helper_binary_path();
+    std::string helper_path = dolphin_hud::get_helper_binary_path();
     CHECK(helper_path.rfind("./", 0) != 0);
     CHECK(helper_path.rfind("../", 0) != 0);
 
     // 8. Unix domain socket 0600 mode & SO_PEERCRED UID enforcement
     {
-      ScopedTempDir sock_dir("fpshud_cred_");
+      ScopedTempDir sock_dir("dolphin_hud_cred_");
       std::string test_sock = (sock_dir / "test.sock").string();
       bool peercred_verified = false;
       bool socket_mode_ok = false;
@@ -634,7 +634,7 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
 
     // 9. Benchmark CSV symlink immunity & O_NOFOLLOW neutralization
     {
-      ScopedTempDir sym_dir("fpshud_symlink_");
+      ScopedTempDir sym_dir("dolphin_hud_symlink_");
       std::string target_file = (sym_dir / "target.csv").string();
       std::string symlink_file = (sym_dir / "symlink.csv").string();
 
@@ -652,7 +652,7 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
 
     // 10. Private 0700 Runtime Directory & Path Hardening Invariant
     {
-      std::string sdir = fpshud::get_secure_runtime_dir();
+      std::string sdir = dolphin_hud::get_secure_runtime_dir();
       struct stat st{};
       bool dir_ok = (stat(sdir.c_str(), &st) == 0 && S_ISDIR(st.st_mode) &&
                      (st.st_mode & 0777) == 0700 && st.st_uid == ::getuid());
@@ -667,9 +667,9 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
 
 TEST_CASE("Vulkan Xlib/XCB Surface Hooks & X11 Input Override") {
   SUBCASE("vkGetInstanceProcAddr exposes Xlib and XCB surface creation hooks") {
-    const std::filesystem::path so_path = std::filesystem::exists("./libfpshud.so")
-                                              ? std::filesystem::path("./libfpshud.so")
-                                              : std::filesystem::path("build/libfpshud.so");
+    const std::filesystem::path so_path = std::filesystem::exists("./libdolphin_hud.so")
+                                              ? std::filesystem::path("./libdolphin_hud.so")
+                                              : std::filesystem::path("build/libdolphin_hud.so");
     void* handle = dlopen(so_path.c_str(), RTLD_LAZY | RTLD_LOCAL);
     REQUIRE(handle != nullptr);
 
@@ -689,7 +689,7 @@ TEST_CASE("Vulkan Xlib/XCB Surface Hooks & X11 Input Override") {
   }
 
   SUBCASE("X11 swapchain notification overrides stale Wayland probe and resets cleanly") {
-    fpshud::InputManager im;
+    dolphin_hud::InputManager im;
     int fake_wl_display = 1;
     CHECK(!im.is_x11_swapchain_active());
 
@@ -714,9 +714,9 @@ TEST_CASE("Vulkan Xlib/XCB Surface Hooks & X11 Input Override") {
   }
 
   SUBCASE("X11Backend mouse button edges forward through InputManager") {
-    fpshud::InputManager im;
-    fpshud::X11Backend x11;
-    fpshud::HudConfig cfg;
+    dolphin_hud::InputManager im;
+    dolphin_hud::X11Backend x11;
+    dolphin_hud::HudConfig cfg;
     cfg.enabled = true;
     cfg.gui_open = true;
 

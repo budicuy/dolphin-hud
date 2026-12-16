@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 struct TelemetryData;
 using HardwareTelemetryData = TelemetryData;
@@ -25,4 +25,4 @@ private:
   std::string proc_pressure_mem_path_;
 };
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

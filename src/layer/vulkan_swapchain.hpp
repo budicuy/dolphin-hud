@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace fpshud::vk {
+namespace dolphin_hud::vk {
 
 template <typename T>
 inline void* get_dispatch_key(T obj) {
@@ -184,4 +184,4 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueueSubmit2KHR(VkQueue queue, uint32_t subm
 
 VKAPI_ATTR VkResult VKAPI_CALL Hook_QueueWaitIdle(VkQueue queue);
 
-}  // namespace fpshud::vk
+}  // namespace dolphin_hud::vk

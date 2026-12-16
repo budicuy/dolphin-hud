@@ -21,7 +21,7 @@
 
 namespace fs = std::filesystem;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 TelemetryCollector::TelemetryCollector()
     : cpu_provider_(""), ram_provider_(""), system_provider_("") {
@@ -155,10 +155,10 @@ void TelemetryCollector::on_simulated_frame_dt(float dt_ms, bool force_display_u
 
   auto now = std::chrono::steady_clock::now();
 
-  // Automated Benchmark Controller (via FPSHUD_BENCHMARK=seconds environment variable)
+  // Automated Benchmark Controller (via DOLPHIN_HUD_BENCHMARK=seconds environment variable)
   static const int s_auto_bench_secs = []() {
-    if (const char* env = std::getenv("FPSHUD_BENCHMARK")) {
-      return std::max(1, fpshud::parse::parse_int_or(env, 1));
+    if (const char* env = std::getenv("DOLPHIN_HUD_BENCHMARK")) {
+      return std::max(1, dolphin_hud::parse::parse_int_or(env, 1));
     }
     return 0;
   }();
@@ -173,7 +173,8 @@ void TelemetryCollector::on_simulated_frame_dt(float dt_ms, bool force_display_u
       if (warmup >= 1.0) {
         start_benchmark();
         bench_started_ = true;
-        std::fprintf(stderr, "[FPSHUD] Automated Benchmark started (duration: %d seconds)...\n",
+        std::fprintf(stderr,
+                     "[Dolphin HUD] Automated Benchmark started (duration: %d seconds)...\n",
                      s_auto_bench_secs);
       }
     } else if (bench_started_ && !bench_finished_) {
@@ -181,9 +182,9 @@ void TelemetryCollector::on_simulated_frame_dt(float dt_ms, bool force_display_u
       if (elapsed >= static_cast<float>(s_auto_bench_secs)) {
         stop_benchmark();
         bench_finished_ = true;
-        std::fprintf(stderr, "[FPSHUD] Automated Benchmark complete! Results saved to CSV.\n");
-        if (const char* exit_env = std::getenv("FPSHUD_BENCHMARK_EXIT");
-            exit_env && fpshud::parse::parse_int_or(exit_env, 0) != 0) {
+        std::fprintf(stderr, "[Dolphin HUD] Automated Benchmark complete! Results saved to CSV.\n");
+        if (const char* exit_env = std::getenv("DOLPHIN_HUD_BENCHMARK_EXIT");
+            exit_env && dolphin_hud::parse::parse_int_or(exit_env, 0) != 0) {
           std::exit(0);
         }
       }
@@ -352,7 +353,7 @@ void TelemetryCollector::update_api_vram_info(uint64_t used_bytes, uint64_t tota
 
 void TelemetryCollector::worker_loop() {
 #if defined(__linux__)
-  pthread_setname_np(pthread_self(), "fpshud_telem");
+  pthread_setname_np(pthread_self(), "dolphin_hud_telem");
   // Set nice +10 to guarantee game engine and render threads take scheduling priority
   setpriority(PRIO_PROCESS, 0, 10);
 #endif
@@ -428,4 +429,4 @@ TelemetryCollector& get_telemetry() {
   return instance;
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

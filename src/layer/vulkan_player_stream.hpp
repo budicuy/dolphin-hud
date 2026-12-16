@@ -4,7 +4,7 @@
 
 #include "imgui.h"
 
-namespace fpshud::vk {
+namespace dolphin_hud::vk {
 
 struct VulkanPlayerState {
   VkDevice device = VK_NULL_HANDLE;
@@ -50,4 +50,4 @@ void register_vulkan_player_texture_backend();
 
 void record_player_texture_upload(DeviceData* dd, VkCommandBuffer cmd);
 
-}  // namespace fpshud::vk
+}  // namespace dolphin_hud::vk

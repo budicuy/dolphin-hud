@@ -18,7 +18,7 @@
 
 namespace fs = std::filesystem;
 
-namespace fpshud {
+namespace dolphin_hud {
 
 namespace {
 
@@ -173,12 +173,12 @@ bool parse_metric_id_key(const std::string& key, MetricType& out) {
 
 std::string get_config_dir() {
   if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && *xdg) {
-    return std::string(xdg) + "/fpshud";
+    return std::string(xdg) + "/dolphin-hud";
   }
   if (const char* home = std::getenv("HOME"); home && *home) {
-    return std::string(home) + "/.config/fpshud";
+    return std::string(home) + "/.config/dolphin-hud";
   }
-  return "/tmp/fpshud";
+  return "/tmp/dolphin-hud";
 }
 
 std::string get_config_file_path() { return get_config_dir() + "/config.ini"; }
@@ -193,13 +193,13 @@ void ensure_parent_dir(const std::string& file_path) {
 }
 
 static inline int safe_strtoi(std::string_view str, int fallback = 0) {
-  return fpshud::parse::parse_int_or(str, fallback);
+  return dolphin_hud::parse::parse_int_or(str, fallback);
 }
 
 }  // namespace
 
 float safe_strtof(std::string_view str, float fallback) noexcept {
-  return fpshud::parse::parse_float_or(str, fallback);
+  return dolphin_hud::parse::parse_float_or(str, fallback);
 }
 
 std::string sanitize_ini_value(const std::string& val) {
@@ -222,15 +222,15 @@ bool save_ini_file(const std::string& path, const HudConfig& cfg, const char* he
   if (!fp) {
     fp = std::fopen(path.c_str(), "w");
     if (!fp) {
-      FPSHUD_LOG_WARN(fpshud::log::Subsystem::Core, "Failed to open config file for writing: %s",
-                      path.c_str());
+      DOLPHIN_HUD_LOG_WARN(dolphin_hud::log::Subsystem::Core,
+                           "Failed to open config file for writing: %s", path.c_str());
       return false;
     }
     tmp_path.clear();
   }
 
   std::fprintf(fp, "# %s\n",
-               sanitize_ini_value(header_comment ? header_comment : "FPSHUD Config").c_str());
+               sanitize_ini_value(header_comment ? header_comment : "Dolphin HUD Config").c_str());
   std::fprintf(fp, "preset=%s\n", sanitize_ini_value(cfg.active_preset).c_str());
   std::fprintf(fp, "gui_scale=%.2f\n", cfg.gui_scale);
   std::fprintf(fp, "hud_visible=%d\n", cfg.hud_visible ? 1 : 0);
@@ -297,7 +297,8 @@ bool save_ini_file(const std::string& path, const HudConfig& cfg, const char* he
   std::fclose(fp);
 
   if (write_error) {
-    FPSHUD_LOG_WARN(fpshud::log::Subsystem::Core, "Failed to write config file: %s", path.c_str());
+    DOLPHIN_HUD_LOG_WARN(dolphin_hud::log::Subsystem::Core, "Failed to write config file: %s",
+                         path.c_str());
     if (!tmp_path.empty()) {
       std::remove(tmp_path.c_str());
     }
@@ -306,9 +307,9 @@ bool save_ini_file(const std::string& path, const HudConfig& cfg, const char* he
 
   if (!tmp_path.empty()) {
     if (std::rename(tmp_path.c_str(), path.c_str()) != 0) {
-      FPSHUD_LOG_WARN(fpshud::log::Subsystem::Core,
-                      "Failed to rename temporary config file: %s -> %s", tmp_path.c_str(),
-                      path.c_str());
+      DOLPHIN_HUD_LOG_WARN(dolphin_hud::log::Subsystem::Core,
+                           "Failed to rename temporary config file: %s -> %s", tmp_path.c_str(),
+                           path.c_str());
       std::remove(tmp_path.c_str());
       return false;
     }
@@ -373,15 +374,15 @@ bool load_ini_file(const std::string& path, HudConfig& cfg) {
     } else if (key == "text_color") {
       int r = 255, g = 255, b = 255;
       std::string_view sv = val;
-      if (fpshud::parse::parse_int_prefix(sv, r, &sv)) {
-        sv = fpshud::parse::trim_leading_whitespace(sv);
+      if (dolphin_hud::parse::parse_int_prefix(sv, r, &sv)) {
+        sv = dolphin_hud::parse::trim_leading_whitespace(sv);
         if (sv.starts_with(',')) {
           sv.remove_prefix(1);
-          if (fpshud::parse::parse_int_prefix(sv, g, &sv)) {
-            sv = fpshud::parse::trim_leading_whitespace(sv);
+          if (dolphin_hud::parse::parse_int_prefix(sv, g, &sv)) {
+            sv = dolphin_hud::parse::trim_leading_whitespace(sv);
             if (sv.starts_with(',')) {
               sv.remove_prefix(1);
-              if (fpshud::parse::parse_int(sv, b)) {
+              if (dolphin_hud::parse::parse_int(sv, b)) {
                 cfg.text_color.r = static_cast<uint8_t>(std::clamp(r, 0, 255));
                 cfg.text_color.g = static_cast<uint8_t>(std::clamp(g, 0, 255));
                 cfg.text_color.b = static_cast<uint8_t>(std::clamp(b, 0, 255));
@@ -442,11 +443,12 @@ bool load_ini_file(const std::string& path, HudConfig& cfg) {
       unsigned int mod_k = 0, main_k = 0;
       std::string_view sv = val;
       bool parsed_bind = false;
-      if (fpshud::parse::parse_int_prefix(sv, mod_k, &sv)) {
-        sv = fpshud::parse::trim_leading_whitespace(sv);
+      if (dolphin_hud::parse::parse_int_prefix(sv, mod_k, &sv)) {
+        sv = dolphin_hud::parse::trim_leading_whitespace(sv);
         if (sv.starts_with(',')) {
           sv.remove_prefix(1);
-          if (fpshud::parse::parse_int(sv, main_k) && main_k > 0 && main_k < 512 && mod_k < 512) {
+          if (dolphin_hud::parse::parse_int(sv, main_k) && main_k > 0 && main_k < 512 &&
+              mod_k < 512) {
             parsed_bind = true;
           }
         }
@@ -636,7 +638,7 @@ bool load_config_from_disk() {
 bool save_config_to_disk(const HudConfig& cfg, std::string* out_path) {
   std::string path = get_config_file_path();
   if (out_path) *out_path = path;
-  return save_ini_file(path, cfg, "FPSHUD Saved Configuration");
+  return save_ini_file(path, cfg, "Dolphin HUD Saved Configuration");
 }
 
 bool load_config_from_disk(HudConfig& cfg, std::string* out_path) {
@@ -651,7 +653,7 @@ std::mutex& get_config_mutex() {
 }
 
 HudConfig& get_mutable_config() {
-  static HudConfig instance = init_config_from_env(std::getenv("FPS_HUD"));
+  static HudConfig instance = init_config_from_env(std::getenv("DOLPHIN_HUD"));
   return instance;
 }
 
@@ -876,17 +878,17 @@ std::string format_keybind(const Keybind& kb) {
 std::string get_default_record_dir() {
   static const std::string cached_dir = []() -> std::string {
     if (const char* xdg_vid = std::getenv("XDG_VIDEOS_DIR"); xdg_vid && *xdg_vid) {
-      return std::string(xdg_vid) + "/FPSHUD";
+      return std::string(xdg_vid) + "/Dolphin HUD";
     }
     if (const char* home = std::getenv("HOME"); home && *home) {
       std::error_code ec;
-      fs::path p_id = fs::path(home) / "Video" / "FPSHUD";
+      fs::path p_id = fs::path(home) / "Video" / "DolphinHUD";
       if (fs::exists(fs::path(home) / "Video", ec)) {
         return p_id.string();
       }
-      return (fs::path(home) / "Videos" / "FPSHUD").string();
+      return (fs::path(home) / "Videos" / "DolphinHUD").string();
     }
-    return "/tmp/FPSHUD";
+    return "/tmp/Dolphin HUD";
   }();
   return cached_dir;
 }
@@ -898,4 +900,4 @@ std::string get_effective_record_dir(const HudConfig& cfg) {
   return get_default_record_dir();
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

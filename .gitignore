@@ -12,10 +12,10 @@ out/
 *.a
 *.o
 *.obj
-fpshud_test
+dolphin_hud_test
 
 # Generated files
-VkLayer_FPSHUD_overlay.json
+VkLayer_DOLPHIN_HUD_overlay.json
 Testing/
 # Generated release artifacts and documentation scratch/plans
 dist/

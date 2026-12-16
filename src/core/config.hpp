@@ -6,7 +6,7 @@
 #include <mutex>
 #include <string>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 enum class MetricType {
   FPS = 0,
@@ -151,7 +151,7 @@ struct HudConfig {
   int record_quality_mode = 0;
   // record_cq_level: 16-30 (18=Ultra, 22=Balanced/Default, 26=Performance)
   int record_cq_level = 22;
-  // record_directory: default ~/Videos/FPSHUD
+  // record_directory: default ~/Videos/DolphinHUD
   std::string record_directory;
 
   // Experimental Features (Isolated in src/experimental-feature/)
@@ -195,10 +195,10 @@ void apply_preset_advance(HudConfig& cfg);
 void apply_preset_custom(HudConfig& cfg);
 void reset_layout_to_default(HudConfig& cfg) noexcept;
 
-// Initialize config purely from FPS_HUD=1 (enabled) or FPS_HUD=0 (disabled)
+// Initialize config purely from DOLPHIN_HUD=1 (enabled) or DOLPHIN_HUD=0 (disabled)
 HudConfig init_config_from_env(const char* env_value);
 
-// Save / Load main config file (~/.config/fpshud/config.ini)
+// Save / Load main config file (~/.config/dolphin-hud/config.ini)
 bool save_config_to_disk();
 bool load_config_from_disk();
 bool save_config_to_disk(const HudConfig& cfg, std::string* out_path = nullptr);
@@ -223,4 +223,4 @@ std::string get_default_record_dir();
 std::string get_effective_record_dir(const HudConfig& cfg);
 std::string sanitize_ini_value(const std::string& val);
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

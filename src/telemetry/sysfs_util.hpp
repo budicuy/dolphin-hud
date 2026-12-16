@@ -12,7 +12,7 @@
 #include <string>
 #include <strings.h>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 // Fast zero-allocation sysfs reader using stack buffer
 inline bool read_sysfs_buf(const char* path, char* buf, size_t buf_size) noexcept {
@@ -156,4 +156,4 @@ inline bool lookup_pci_device_name(const char* vendor_hex, const char* device_he
   return false;
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

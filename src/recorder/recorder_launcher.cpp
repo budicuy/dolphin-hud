@@ -110,20 +110,20 @@ int main(int argc, char* argv[]) {
     }
   }
 
-  // 2. Locate the real binary fpshud_recorder_bin
+  // 2. Locate the real binary dolphin_hud_recorder_bin
   std::string target;
   if (!dir.empty()) {
-    target = dir + "/fpshud_recorder_bin";
+    target = dir + "/dolphin_hud_recorder_bin";
   }
 
   struct stat st{};
   if (target.empty() || ::stat(target.c_str(), &st) != 0) {
     if (const char* home = std::getenv("HOME"); home && *home) {
-      std::string cand1 = std::string(home) + "/.local/lib/fpshud/fpshud_recorder_bin";
+      std::string cand1 = std::string(home) + "/.local/lib/dolphin-hud/dolphin_hud_recorder_bin";
       if (::stat(cand1.c_str(), &st) == 0) {
         target = std::move(cand1);
       } else {
-        std::string cand2 = std::string(home) + "/.local/bin/fpshud_recorder_bin";
+        std::string cand2 = std::string(home) + "/.local/bin/dolphin_hud_recorder_bin";
         if (::stat(cand2.c_str(), &st) == 0) {
           target = std::move(cand2);
         }
@@ -132,7 +132,7 @@ int main(int argc, char* argv[]) {
   }
 
   if (target.empty()) {
-    target = "fpshud_recorder_bin";
+    target = "dolphin_hud_recorder_bin";
   }
 
   // 3. Inject container host library paths if inside pressure-vessel / bubblewrap / flatpak
@@ -153,6 +153,6 @@ int main(int argc, char* argv[]) {
   ::execv(target.c_str(), exec_args.data());
 
   // If execv failed, print diagnostic
-  std::perror("fpshud_recorder: execv failed");
+  std::perror("dolphin_hud_recorder: execv failed");
   return 127;
 }

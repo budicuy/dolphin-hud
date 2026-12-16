@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 struct TelemetryData;
 using HardwareTelemetryData = TelemetryData;
@@ -48,4 +48,4 @@ private:
   std::chrono::steady_clock::time_point prev_net_poll_time_{};
 };
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

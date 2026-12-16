@@ -41,12 +41,12 @@ int main(int argc, char** argv) {
   // 1. Live sensor diagnostic tool intercept
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--probe-sensors") == 0 || std::strcmp(argv[i], "--status") == 0) {
-      fpshud::tools::run_sensor_probe();
+      dolphin_hud::tools::run_sensor_probe();
       return 0;
     }
   }
 
-  // 2. Filter positional argument '1' (FPS_HUD=1 backward compatibility)
+  // 2. Filter positional argument '1' (DOLPHIN_HUD=1 backward compatibility)
   std::vector<const char*> filtered_argv;
   filtered_argv.reserve(static_cast<size_t>(argc));
 
@@ -60,9 +60,9 @@ int main(int argc, char** argv) {
   }
 
   if (found_positional_one) {
-    ::setenv("FPS_HUD", "1", 1);
-  } else if (std::getenv("FPS_HUD") == nullptr) {
-    ::setenv("FPS_HUD", "1", 0);
+    ::setenv("DOLPHIN_HUD", "1", 1);
+  } else if (std::getenv("DOLPHIN_HUD") == nullptr) {
+    ::setenv("DOLPHIN_HUD", "1", 0);
   }
 
   // 3. Initialize and execute doctest Context

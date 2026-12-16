@@ -4,7 +4,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 template <std::size_t N, typename... Types>
 using PackType = Types...[N];
@@ -19,4 +19,4 @@ constexpr decltype(auto) pack_element(Args&&... args) noexcept {
   }
 }
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

@@ -13,7 +13,7 @@
 #include <thread>
 #include <vector>
 
-namespace fpshud {
+namespace dolphin_hud {
 
 struct HudConfig;
 
@@ -76,7 +76,7 @@ struct IpcStatusResponse {
   char error_msg[128] = {0};
 };
 
-// Header located at start of POSIX Shared Memory (/dev/shm/fpshud_rec_shm_<PID>)
+// Header located at start of POSIX Shared Memory (/dev/shm/dolphin_hud_rec_shm_<PID>)
 constexpr uint32_t kShmFrameMagic = 0x4650534D;  // "FPSM"
 
 struct ShmFrameHeader {
@@ -111,7 +111,7 @@ std::string get_secure_runtime_dir();
 
 // Sanitizes IPC filename prefixes to prevent path traversal and arbitrary file placement
 inline std::string sanitize_filename_prefix(const std::string& input,
-                                            const std::string& fallback = "FPSHUD") {
+                                            const std::string& fallback = "DolphinHUD") {
   std::string leaf = std::filesystem::path(input).filename().string();
   std::string sanitized;
   for (char c : leaf) {
@@ -125,10 +125,10 @@ inline std::string sanitize_filename_prefix(const std::string& input,
   return sanitized;
 }
 
-// Finds the trusted fpshud_recorder helper binary path (dladdr, user prefix, or PATH)
+// Finds the trusted dolphin_hud_recorder helper binary path (dladdr, user prefix, or PATH)
 std::string get_helper_binary_path();
 
-// Singleton controller in libfpshud.so to manage on-demand helper process & IPC
+// Singleton controller in libdolphin_hud.so to manage on-demand helper process & IPC
 class RecorderController {
 public:
   static RecorderController& instance();
@@ -261,4 +261,4 @@ private:
   std::string socket_path_;
 };
 
-}  // namespace fpshud
+}  // namespace dolphin_hud

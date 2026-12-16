@@ -4,7 +4,7 @@
 
 #include <chrono>
 
-namespace fpshud::experimental {
+namespace dolphin_hud::experimental {
 
 class AdaptiveVfrController {
 public:
@@ -17,4 +17,4 @@ public:
 
 void draw_experimental_menu(HudConfig& cfg);
 
-}  // namespace fpshud::experimental
+}  // namespace dolphin_hud::experimental
