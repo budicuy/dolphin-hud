@@ -50,6 +50,10 @@ void X11Backend::shutdown() noexcept {
         fn_xfree_cursor_(x11_display_, blank_cursor_);
         blank_cursor_ = 0;
       }
+      if (native_cursor_ != 0 && fn_xfree_cursor_) {
+        fn_xfree_cursor_(x11_display_, native_cursor_);
+        native_cursor_ = 0;
+      }
       if (fn_xclose_display_) {
         fn_xclose_display_(x11_display_);
       }
@@ -100,6 +104,20 @@ void X11Backend::ensure_blank_cursor_locked(void* dpy, unsigned long root) noexc
         static_cast<unsigned long>(fn_create_cursor(x_dpy, pm, pm, &black, &black, 0u, 0u));
     fn_free_pixmap(x_dpy, pm);
   }
+}
+
+void X11Backend::ensure_native_cursor_locked(void* dpy) noexcept {
+  if (native_cursor_ != 0 || !dpy || !x11_lib_) return;
+
+  using PFN_XCreateFontCursor = Cursor (*)(Display*, unsigned int);
+  auto fn_create_font_cursor =
+      reinterpret_cast<PFN_XCreateFontCursor>(dlsym(x11_lib_, "XCreateFontCursor"));
+  if (!fn_create_font_cursor) return;
+
+  // XC_left_ptr (68): standard native desktop arrow cursor
+  constexpr unsigned int kXcLeftPtr = 68u;
+  native_cursor_ =
+      static_cast<unsigned long>(fn_create_font_cursor(static_cast<Display*>(dpy), kXcLeftPtr));
 }
 
 void X11Backend::init_x11() {
@@ -285,23 +303,31 @@ void X11Backend::set_grab(bool grab) {
       }
     }
 
-    // Grab ONLY the pointer on the game's target window (never XGrabKeyboard and never root):
+    // Grab ONLY the pointer (never XGrabKeyboard!) using the native OS arrow cursor:
+    // - Spawns the system default cursor while GUI is open (no custom ImGui cursor).
     // - Prevents mouse clicks from leaking into the game behind the HUD menu.
-    // - Avoids sending FocusOut (NotifyGrab) to Wine's winex11.drv (which caused UE4 hangs).
-    // - Keeps desktop/Wayland keyboard shortcuts (Alt-Tab, Super, ESC) completely responsive.
+    // - Avoids sending FocusOut (NotifyGrab) to Wine's winex11.drv (no UE4 hangs or desktop lock).
+    ensure_native_cursor_locked(dpy);
+    const unsigned long cursor_arg = native_cursor_;
+
     bool ptr_ok = false;
-    if (grab_win > 1 && grab_win != root && fn_xgrab_pointer_) {
-      ensure_blank_cursor_locked(dpy, root);
-      const unsigned long cursor_arg = blank_cursor_;
+    if (fn_xgrab_pointer_) {
       // PointerMotionMask (64) | ButtonPressMask (4) | ButtonReleaseMask (8) = 76
       // GrabModeAsync = 1, CurrentTime = 0
-      const int res = fn_xgrab_pointer_(dpy, grab_win, False, 76u, 1, 1, 0, cursor_arg, 0);
-      ptr_ok = (res == 0 /* GrabSuccess */);
+      if (grab_win > 1 && grab_win != root) {
+        const int res = fn_xgrab_pointer_(dpy, grab_win, False, 76u, 1, 1, 0, cursor_arg, 0);
+        ptr_ok = (res == 0 /* GrabSuccess */);
+      }
+      if (!ptr_ok && root != 0) {
+        const int res = fn_xgrab_pointer_(dpy, root, False, 76u, 1, 1, 0, cursor_arg, 0);
+        ptr_ok = (res == 0 /* GrabSuccess */);
+      }
     }
 
     is_grabbed_.store(ptr_ok, std::memory_order_relaxed);
     keyboard_grabbed_.store(false, std::memory_order_relaxed);
-    pointer_cursor_hidden_.store(ptr_ok && (blank_cursor_ != 0), std::memory_order_relaxed);
+    // Keep pointer_cursor_hidden_ false so ImGui does not draw a duplicate custom software cursor.
+    pointer_cursor_hidden_.store(false, std::memory_order_relaxed);
   } else {
     if (fn_xungrab_pointer_) {
       fn_xungrab_pointer_(dpy, 0);
