@@ -621,9 +621,10 @@ ImFont* get_hud_font(int family, int tier) {
   if (!ImGui::GetCurrentContext()) return nullptr;
   auto* atlas = ImGui::GetIO().Fonts;
   if (!atlas || atlas->Fonts.empty()) return nullptr;
-  int base_idx = (family == 0) ? 3 : 6;
-  int clamped_tier = std::clamp(tier, 0, 2);
-  int idx = base_idx + clamped_tier;
+  int clamped_family = std::clamp(family, 0, 4);
+  int clamped_tier = std::clamp(tier, 0, 1);
+  // Index 0..2: GUI fonts; Index 3..12: 5 HUD font families x 2 size tiers (20px, 32px)
+  int idx = 3 + (clamped_family * 2) + clamped_tier;
   if (idx < atlas->Fonts.Size) {
     return atlas->Fonts[idx];
   }
@@ -631,17 +632,8 @@ ImFont* get_hud_font(int family, int tier) {
 }
 
 ImFont* get_hud_font(FontFamily family, float font_size_px, float& out_base_size) {
-  int tier = 1;
-  if (font_size_px <= 15.0f) {
-    tier = 0;
-    out_base_size = 14.0f;
-  } else if (font_size_px >= 26.0f) {
-    tier = 2;
-    out_base_size = 32.0f;
-  } else {
-    tier = 1;
-    out_base_size = 20.0f;
-  }
+  int tier = (font_size_px >= 26.0f) ? 1 : 0;
+  out_base_size = (tier == 1) ? 32.0f : 20.0f;
   ImFont* font = get_hud_font(static_cast<int>(family), tier);
   return font ? font : ImGui::GetFont();
 }
@@ -662,48 +654,45 @@ void compute_clamped_hud_pos(const HudConfig& cfg, float display_w, float displa
 
 void setup_overlay_font(ImGuiIO& io) {
   io.IniFilename = nullptr;
-  std::string home_fonts;
-  if (const char* home = std::getenv("HOME"); home && *home) {
-    home_fonts = std::string(home) + "/.local/share/dolphin-hud/fonts/";
-  }
+  const std::vector<std::string> no_disk_paths;
 
-  std::vector<std::string> open_sans_paths = {home_fonts + "OpenSans-Bold.ttf",
-                                              "/run/host/usr/share/fonts/TTF/OpenSans-Bold.ttf",
-                                              "/usr/share/fonts/TTF/OpenSans-Bold.ttf"};
-
-  std::vector<std::string> mono_paths = {home_fonts + "DejaVuSansMono-Bold.ttf",
-                                         "/run/host/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf",
-                                         "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf",
-                                         home_fonts + "AdwaitaMono-Bold.ttf",
-                                         "/run/host/usr/share/fonts/Adwaita/AdwaitaMono-Bold.ttf",
-                                         "/usr/share/fonts/Adwaita/AdwaitaMono-Bold.ttf"};
-
-  // Index 0..2: Dedicated GUI Menu Fonts (Small 15px, Normal 17px, Large 20px)
-  load_ttf_with_fallback(io, open_sans_paths, kEmbeddedOpenSansBoldTTF,
+  // Index 0..2: Dedicated GUI Menu Fonts (OpenSans-Bold: Small 15px, Normal 17px, Large 20px)
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedOpenSansBoldTTF,
                          sizeof(kEmbeddedOpenSansBoldTTF), 15.0f);
-  load_ttf_with_fallback(io, open_sans_paths, kEmbeddedOpenSansBoldTTF,
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedOpenSansBoldTTF,
                          sizeof(kEmbeddedOpenSansBoldTTF), 17.0f);
-  load_ttf_with_fallback(io, open_sans_paths, kEmbeddedOpenSansBoldTTF,
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedOpenSansBoldTTF,
                          sizeof(kEmbeddedOpenSansBoldTTF), 20.0f);
 
-  // Index 3..5: HUD Sans-Serif Fonts (Small 14px, Normal 20px, Large 32px)
-  load_ttf_with_fallback(io, open_sans_paths, kEmbeddedOpenSansBoldTTF,
-                         sizeof(kEmbeddedOpenSansBoldTTF), 14.0f);
-  load_ttf_with_fallback(io, open_sans_paths, kEmbeddedOpenSansBoldTTF,
+  // Index 3..12: All 5 Rust v0.2 HUD Font Families x 2 Size Tiers (20px Normal, 32px Large)
+  // 0: Open Sans Bold
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedOpenSansBoldTTF,
                          sizeof(kEmbeddedOpenSansBoldTTF), 20.0f);
-  load_ttf_with_fallback(io, open_sans_paths, kEmbeddedOpenSansBoldTTF,
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedOpenSansBoldTTF,
                          sizeof(kEmbeddedOpenSansBoldTTF), 32.0f);
+  // 1: JetBrains Mono Bold
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedJetBrainsMonoBoldTTF,
+                         sizeof(kEmbeddedJetBrainsMonoBoldTTF), 20.0f);
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedJetBrainsMonoBoldTTF,
+                         sizeof(kEmbeddedJetBrainsMonoBoldTTF), 32.0f);
+  // 2: Fira Code Bold
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedFiraCodeBoldTTF,
+                         sizeof(kEmbeddedFiraCodeBoldTTF), 20.0f);
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedFiraCodeBoldTTF,
+                         sizeof(kEmbeddedFiraCodeBoldTTF), 32.0f);
+  // 3: Poppins Bold
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedPoppinsBoldTTF,
+                         sizeof(kEmbeddedPoppinsBoldTTF), 20.0f);
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedPoppinsBoldTTF,
+                         sizeof(kEmbeddedPoppinsBoldTTF), 32.0f);
+  // 4: Quicksand Bold
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedQuicksandBoldTTF,
+                         sizeof(kEmbeddedQuicksandBoldTTF), 20.0f);
+  load_ttf_with_fallback(io, no_disk_paths, kEmbeddedQuicksandBoldTTF,
+                         sizeof(kEmbeddedQuicksandBoldTTF), 32.0f);
 
-  // Index 6..8: HUD Monospace Fonts (Small 14px, Normal 20px, Large 32px)
-  // Rasterized once per size tier instead of 3 duplicate times across families!
-  load_ttf_with_fallback(io, mono_paths, kEmbeddedVeraMonoBoldTTF, sizeof(kEmbeddedVeraMonoBoldTTF),
-                         14.0f);
-  load_ttf_with_fallback(io, mono_paths, kEmbeddedVeraMonoBoldTTF, sizeof(kEmbeddedVeraMonoBoldTTF),
-                         20.0f);
-  load_ttf_with_fallback(io, mono_paths, kEmbeddedVeraMonoBoldTTF, sizeof(kEmbeddedVeraMonoBoldTTF),
-                         32.0f);
-
-  DOLPHIN_HUD_LOG_DEBUG(dolphin_hud::log::Subsystem::UI, "Initialized 9-font overlay atlas");
+  DOLPHIN_HUD_LOG_DEBUG(dolphin_hud::log::Subsystem::UI,
+                        "Initialized 13-font overlay atlas (5 HUD families)");
 }
 
 void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_width,

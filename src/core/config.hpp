@@ -75,10 +75,12 @@ enum class BackgroundStyle {
 };
 
 enum class FontFamily {
-  SansBold = 0,    // OpenSans-Bold (Embedded TTF, NVIDIA clean style)
-  MonoBold = 1,    // DejaVuSansMono-Bold / VeraMono-Bold
-  VeraMono = 2,    // Bitstream Vera Sans Mono Bold (Embedded TTF)
-  AdwaitaMono = 3  // AdwaitaMono-Bold
+  OpenSansBold = 0,       // OpenSans-Bold (Embedded TTF, clean default)
+  SansBold = 0,           // Alias for backwards compatibility
+  JetBrainsMonoBold = 1,  // JetBrainsMono-Bold (Embedded TTF)
+  FiraCodeBold = 2,       // FiraCode-Bold (Embedded TTF)
+  PoppinsBold = 3,        // Poppins-Bold (Embedded TTF)
+  QuicksandBold = 4       // Quicksand-Bold (Embedded TTF)
 };
 
 constexpr float kAtlasBaseFontSizePx = 20.0f;

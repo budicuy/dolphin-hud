@@ -169,12 +169,12 @@ ElfAuditResult audit_libdolphin_hud_elf(const fs::path& so_path) {
 TEST_CASE("Layer: ABI, Symbols, & Portability") {
   fs::path so_path = find_libdolphin_hud_path();
 
-  SUBCASE("Suite 7: Dynamic Symbol Audit (Exact 19 Exported Symbols)") {
+  SUBCASE("Suite 7: Dynamic Symbol Audit (Exact 22 Exported Symbols)") {
     ElfAuditResult audit = audit_libdolphin_hud_elf(so_path);
     CHECK_MESSAGE(audit.file_found, "libdolphin_hud.so binary must exist on disk");
     CHECK_MESSAGE(audit.elf_valid, "libdolphin_hud.so must be a valid 64-bit ELF shared object");
 
-    // Exact 19 exported ABI dynamic symbols required by Vulkan, OpenGL/EGL, and X11/XI2 hooks
+    // Exact 22 exported ABI dynamic symbols required by Vulkan, OpenGL/EGL, and X11/XI2 hooks
     const std::vector<std::string> expected_symbols = {
         "XCheckIfEvent",
         "XCheckMaskEvent",
@@ -183,10 +183,13 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
         "XCheckWindowEvent",
         "XDefineCursor",
         "XGetEventData",
+        "XGrabPointer",
         "XNextEvent",
         "XPeekEvent",
         "XQueryPointer",
+        "XUngrabPointer",
         "XWarpPointer",
+        "XWindowEvent",
         "eglGetProcAddress",
         "eglSwapBuffers",
         "glXGetProcAddress",
@@ -200,8 +203,8 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
     std::vector<std::string> actual_symbols = audit.defined_dynamic_symbols;
     std::sort(actual_symbols.begin(), actual_symbols.end());
 
-    CHECK_MESSAGE(actual_symbols.size() == 19,
-                  "Expected exactly 19 defined dynamic symbols in libdolphin_hud.so");
+    CHECK_MESSAGE(actual_symbols.size() == 22,
+                  "Expected exactly 22 defined dynamic symbols in libdolphin_hud.so");
     CHECK(actual_symbols == expected_symbols);
 
     for (const auto& sym : expected_symbols) {

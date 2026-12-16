@@ -15,6 +15,7 @@ namespace dolphin_hud {
 namespace {
 
 std::atomic<bool> g_x11_game_input_suppressed{false};
+std::atomic<int> g_x11_pending_wheel_y{0};
 
 void release_imgui_inputs(ImGuiIO& io) {
   io.MouseDrawCursor = false;
@@ -87,6 +88,14 @@ void set_x11_game_input_suppressed(bool suppressed) noexcept {
 
 bool is_x11_game_input_suppressed() noexcept {
   return g_x11_game_input_suppressed.load(std::memory_order_acquire);
+}
+
+void add_x11_pending_wheel_y(int delta_notches) noexcept {
+  g_x11_pending_wheel_y.fetch_add(delta_notches, std::memory_order_relaxed);
+}
+
+float consume_x11_pending_wheel_y() noexcept {
+  return static_cast<float>(g_x11_pending_wheel_y.exchange(0, std::memory_order_acq_rel));
 }
 
 bool matches_keybind(uint32_t code, const Keybind& kb, const std::bitset<512>& keys_down) noexcept {
@@ -461,6 +470,11 @@ void InputManager::update_for_frame(ImGuiIO& io, HudConfig& cfg, float display_w
     } else if (wayland_has_display) {
       wayland_backend_->poll(*this);
     }
+  }
+
+  const float x11_wheel_y = consume_x11_pending_wheel_y();
+  if (cfg.gui_open && x11_wheel_y != 0.0f) {
+    io.AddMouseWheelEvent(0.0f, x11_wheel_y);
   }
 
   sync_grab_state(io, cfg);

@@ -657,9 +657,9 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
       ImGui::Text("Font Family");
       ImGui::TableSetColumnIndex(1);
       ImGui::SetNextItemWidth(-1.0f);
-      const char* font_items[] = {"Sans Bold (NVIDIA Style)", "DejaVu Sans Mono Bold",
-                                  "Vera Sans Mono Bold", "Adwaita Mono Bold"};
-      int current_font = static_cast<int>(cfg.font_family);
+      const char* font_items[] = {"Open Sans Bold", "JetBrains Mono Bold", "Fira Code Bold",
+                                  "Poppins Bold", "Quicksand Bold"};
+      int current_font = std::clamp(static_cast<int>(cfg.font_family), 0, 4);
       if (ImGui::Combo("##FontStyle", &current_font, font_items, IM_ARRAYSIZE(font_items))) {
         cfg.font_family = static_cast<FontFamily>(current_font);
       }

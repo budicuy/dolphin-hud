@@ -51,12 +51,16 @@ using PFN_XCheckTypedEvent = Bool (*)(Display*, int, XEvent*);
 using PFN_XCheckTypedWindowEvent = Bool (*)(Display*, Window, int, XEvent*);
 using PFN_XCheckIfEvent = Bool (*)(Display*, XEvent*, Bool (*)(Display*, XEvent*, XPointer),
                                    XPointer);
+using PFN_XWindowEvent = int (*)(Display*, Window, long, XEvent*);
 using PFN_XGetEventData = Bool (*)(Display*, XGenericEventCookie*);
 using PFN_XFreeEventData = void (*)(Display*, XGenericEventCookie*);
 using PFN_XQueryPointer = Bool (*)(Display*, Window, Window*, Window*, int*, int*, int*, int*,
                                    unsigned int*);
 using PFN_XWarpPointer = int (*)(Display*, Window, Window, int, int, unsigned int, unsigned int,
                                  int, int);
+using PFN_XGrabPointer = int (*)(Display*, Window, Bool, unsigned int, int, int, Window, Cursor,
+                                 Time);
+using PFN_XUngrabPointer = int (*)(Display*, Time);
 using PFN_XDefineCursor = int (*)(Display*, Window, Cursor);
 using PFN_XUndefineCursor = int (*)(Display*, Window);
 
@@ -67,44 +71,101 @@ std::atomic<void*> g_real_XCheckWindowEvent{nullptr};
 std::atomic<void*> g_real_XCheckTypedEvent{nullptr};
 std::atomic<void*> g_real_XCheckTypedWindowEvent{nullptr};
 std::atomic<void*> g_real_XCheckIfEvent{nullptr};
+std::atomic<void*> g_real_XWindowEvent{nullptr};
 std::atomic<void*> g_real_XGetEventData{nullptr};
 std::atomic<void*> g_real_XFreeEventData{nullptr};
 std::atomic<void*> g_real_XQueryPointer{nullptr};
 std::atomic<void*> g_real_XWarpPointer{nullptr};
+std::atomic<void*> g_real_XGrabPointer{nullptr};
+std::atomic<void*> g_real_XUngrabPointer{nullptr};
 std::atomic<void*> g_real_XDefineCursor{nullptr};
 std::atomic<void*> g_real_XUndefineCursor{nullptr};
 
-// Track last cursor defined by the game on its own X11 thread/Display so we can reveal the native
-// OS arrow cursor via XUndefineCursor when the HUD menu opens and restore it on close.
+// Per-thread state for the game's own X11 thread/Display (e.g., Wine's winex11.drv).
+// Manipulating cursor & game pointer grab strictly on the game's own Display* and thread
+// guarantees zero cross-connection XGrabPointer conflicts and immediate native OS cursor reveal.
+struct SavedGameGrab {
+  bool active = false;
+  Display* display = nullptr;
+  Window grab_window = 0;
+  Bool owner_events = False;
+  unsigned int event_mask = 0;
+  int pointer_mode = GrabModeAsync;
+  int keyboard_mode = GrabModeAsync;
+  Window confine_to = 0;
+  Cursor cursor = 0;
+};
+
+thread_local SavedGameGrab tl_saved_grab{};
+thread_local bool tl_grab_temporarily_released = false;
+
 thread_local Display* tl_cursor_display = nullptr;
 thread_local Window tl_cursor_window = 0;
 thread_local Cursor tl_saved_cursor = 0;
 thread_local bool tl_cursor_overridden = false;
 
-void sync_game_cursor_on_this_thread(Display* dpy, Window live_window) noexcept {
-  if (!dpy || dpy != tl_cursor_display || tl_cursor_window == 0 ||
-      live_window != tl_cursor_window) {
-    return;
-  }
+// Frozen pointer coordinates for XQueryPointer while HUD menu is open (prevents camera/cursor
+// movement leaking into games that poll XQueryPointer / GetCursorPos).
+thread_local bool tl_has_frozen_ptr = false;
+thread_local int tl_frozen_root_x = 0;
+thread_local int tl_frozen_root_y = 0;
+thread_local int tl_frozen_win_x = 0;
+thread_local int tl_frozen_win_y = 0;
+
+void sync_game_cursor_and_grab_on_this_thread(Display* dpy, Window live_window) noexcept {
+  if (!dpy) return;
   const bool suppressed = dolphin_hud::is_x11_game_input_suppressed();
-  if (suppressed && !tl_cursor_overridden) {
-    auto fn_undef = resolve_x11_fn<PFN_XUndefineCursor>("XUndefineCursor", g_real_XUndefineCursor);
-    if (fn_undef) {
-      fn_undef(dpy, tl_cursor_window);
-      tl_cursor_overridden = true;
+
+  // 1. Temporarily release the game's own XGrabPointer (e.g. Wine 3D camera lock + blank cursor)
+  //    when the HUD menu opens so the native OS arrow cursor appears immediately without Alt-Tab.
+  if (suppressed && !tl_grab_temporarily_released) {
+    auto fn_ungrab = resolve_x11_fn<PFN_XUngrabPointer>("XUngrabPointer", g_real_XUngrabPointer);
+    if (fn_ungrab && (tl_saved_grab.active || dpy == tl_cursor_display)) {
+      fn_ungrab(dpy, CurrentTime);
+      tl_grab_temporarily_released = true;
     }
-  } else if (!suppressed && tl_cursor_overridden) {
-    auto fn_def = resolve_x11_fn<PFN_XDefineCursor>("XDefineCursor", g_real_XDefineCursor);
-    if (fn_def && tl_saved_cursor != 0) {
-      fn_def(dpy, tl_cursor_window, tl_saved_cursor);
+  } else if (!suppressed && tl_grab_temporarily_released) {
+    tl_grab_temporarily_released = false;
+    if (tl_saved_grab.active && tl_saved_grab.display == dpy && tl_saved_grab.grab_window != 0) {
+      auto fn_grab = resolve_x11_fn<PFN_XGrabPointer>("XGrabPointer", g_real_XGrabPointer);
+      if (fn_grab) {
+        fn_grab(dpy, tl_saved_grab.grab_window, tl_saved_grab.owner_events,
+                tl_saved_grab.event_mask, tl_saved_grab.pointer_mode, tl_saved_grab.keyboard_mode,
+                tl_saved_grab.confine_to, tl_saved_grab.cursor, CurrentTime);
+      }
     }
-    tl_cursor_overridden = false;
+  }
+
+  // 2. Reveal native OS default arrow cursor via XUndefineCursor on the game's live window.
+  if (dpy == tl_cursor_display && tl_cursor_window != 0 && live_window == tl_cursor_window) {
+    if (suppressed && !tl_cursor_overridden) {
+      auto fn_undef =
+          resolve_x11_fn<PFN_XUndefineCursor>("XUndefineCursor", g_real_XUndefineCursor);
+      if (fn_undef) {
+        fn_undef(dpy, tl_cursor_window);
+        tl_cursor_overridden = true;
+      }
+    } else if (!suppressed && tl_cursor_overridden) {
+      auto fn_def = resolve_x11_fn<PFN_XDefineCursor>("XDefineCursor", g_real_XDefineCursor);
+      if (fn_def && tl_saved_cursor != 0) {
+        fn_def(dpy, tl_cursor_window, tl_saved_cursor);
+      }
+      tl_cursor_overridden = false;
+    }
   }
 }
 
 void suppress_event_if_mouse(XEvent* ev) noexcept {
   if (!ev) return;
-  if (ev->type == ButtonPress || ev->type == ButtonRelease || ev->type == MotionNotify) {
+  if (ev->type == ButtonPress) {
+    // Forward X11 mouse wheel notches (Button4 = scroll up, Button5 = scroll down) to ImGui
+    if (ev->xbutton.button == Button4) {
+      dolphin_hud::add_x11_pending_wheel_y(1);
+    } else if (ev->xbutton.button == Button5) {
+      dolphin_hud::add_x11_pending_wheel_y(-1);
+    }
+    ev->type = NoExpose;
+  } else if (ev->type == ButtonRelease || ev->type == MotionNotify) {
     // Convert to harmless NoExpose event ignored by Wine (winex11.drv), SDL2, and GLFW
     ev->type = NoExpose;
   }
@@ -124,7 +185,7 @@ __attribute__((visibility("default"))) int XNextEvent(Display* display, XEvent* 
   if (!real_fn) return 0;
   int res = real_fn(display, event_return);
   if (event_return) {
-    sync_game_cursor_on_this_thread(display, event_return->xany.window);
+    sync_game_cursor_and_grab_on_this_thread(display, event_return->xany.window);
   }
   if (dolphin_hud::is_x11_game_input_suppressed()) {
     suppress_event_if_mouse(event_return);
@@ -137,7 +198,7 @@ __attribute__((visibility("default"))) int XPeekEvent(Display* display, XEvent* 
   if (!real_fn) return 0;
   int res = real_fn(display, event_return);
   if (event_return) {
-    sync_game_cursor_on_this_thread(display, event_return->xany.window);
+    sync_game_cursor_and_grab_on_this_thread(display, event_return->xany.window);
   }
   if (dolphin_hud::is_x11_game_input_suppressed()) {
     suppress_event_if_mouse(event_return);
@@ -151,7 +212,7 @@ __attribute__((visibility("default"))) Bool XCheckMaskEvent(Display* display, lo
   if (!real_fn) return False;
   Bool res = real_fn(display, event_mask, event_return);
   if (res && event_return) {
-    sync_game_cursor_on_this_thread(display, event_return->xany.window);
+    sync_game_cursor_and_grab_on_this_thread(display, event_return->xany.window);
     if (dolphin_hud::is_x11_game_input_suppressed()) {
       suppress_event_if_mouse(event_return);
     }
@@ -165,7 +226,7 @@ __attribute__((visibility("default"))) Bool XCheckWindowEvent(Display* display, 
   auto real_fn =
       resolve_x11_fn<PFN_XCheckWindowEvent>("XCheckWindowEvent", g_real_XCheckWindowEvent);
   if (!real_fn) return False;
-  sync_game_cursor_on_this_thread(display, w);
+  sync_game_cursor_and_grab_on_this_thread(display, w);
   Bool res = real_fn(display, w, event_mask, event_return);
   if (res && dolphin_hud::is_x11_game_input_suppressed()) {
     suppress_event_if_mouse(event_return);
@@ -179,7 +240,7 @@ __attribute__((visibility("default"))) Bool XCheckTypedEvent(Display* display, i
   if (!real_fn) return False;
   Bool res = real_fn(display, event_type, event_return);
   if (res && event_return) {
-    sync_game_cursor_on_this_thread(display, event_return->xany.window);
+    sync_game_cursor_and_grab_on_this_thread(display, event_return->xany.window);
     if (dolphin_hud::is_x11_game_input_suppressed()) {
       suppress_event_if_mouse(event_return);
     }
@@ -193,7 +254,7 @@ __attribute__((visibility("default"))) Bool XCheckTypedWindowEvent(Display* disp
   auto real_fn = resolve_x11_fn<PFN_XCheckTypedWindowEvent>("XCheckTypedWindowEvent",
                                                             g_real_XCheckTypedWindowEvent);
   if (!real_fn) return False;
-  sync_game_cursor_on_this_thread(display, w);
+  sync_game_cursor_and_grab_on_this_thread(display, w);
   Bool res = real_fn(display, w, event_type, event_return);
   if (res && dolphin_hud::is_x11_game_input_suppressed()) {
     suppress_event_if_mouse(event_return);
@@ -209,10 +270,22 @@ __attribute__((visibility("default"))) Bool XCheckIfEvent(Display* display, XEve
   if (!real_fn) return False;
   Bool res = real_fn(display, event_return, predicate, arg);
   if (res && event_return) {
-    sync_game_cursor_on_this_thread(display, event_return->xany.window);
+    sync_game_cursor_and_grab_on_this_thread(display, event_return->xany.window);
     if (dolphin_hud::is_x11_game_input_suppressed()) {
       suppress_event_if_mouse(event_return);
     }
+  }
+  return res;
+}
+
+__attribute__((visibility("default"))) int XWindowEvent(Display* display, Window w, long event_mask,
+                                                        XEvent* event_return) {
+  auto real_fn = resolve_x11_fn<PFN_XWindowEvent>("XWindowEvent", g_real_XWindowEvent);
+  if (!real_fn) return 0;
+  sync_game_cursor_and_grab_on_this_thread(display, w);
+  int res = real_fn(display, w, event_mask, event_return);
+  if (dolphin_hud::is_x11_game_input_suppressed()) {
+    suppress_event_if_mouse(event_return);
   }
   return res;
 }
@@ -240,11 +313,27 @@ __attribute__((visibility("default"))) Bool XQueryPointer(Display* display, Wind
                                                           unsigned int* mask_return) {
   auto real_fn = resolve_x11_fn<PFN_XQueryPointer>("XQueryPointer", g_real_XQueryPointer);
   if (!real_fn) return False;
-  sync_game_cursor_on_this_thread(display, w);
+  sync_game_cursor_and_grab_on_this_thread(display, w);
   Bool res = real_fn(display, w, root_return, child_return, root_x_return, root_y_return,
                      win_x_return, win_y_return, mask_return);
-  if (res && mask_return && dolphin_hud::is_x11_game_input_suppressed()) {
-    *mask_return &= ~kAllMouseButtonMasks;
+  if (res) {
+    if (dolphin_hud::is_x11_game_input_suppressed()) {
+      if (tl_has_frozen_ptr) {
+        if (root_x_return) *root_x_return = tl_frozen_root_x;
+        if (root_y_return) *root_y_return = tl_frozen_root_y;
+        if (win_x_return) *win_x_return = tl_frozen_win_x;
+        if (win_y_return) *win_y_return = tl_frozen_win_y;
+      }
+      if (mask_return) {
+        *mask_return &= ~kAllMouseButtonMasks;
+      }
+    } else {
+      if (root_x_return) tl_frozen_root_x = *root_x_return;
+      if (root_y_return) tl_frozen_root_y = *root_y_return;
+      if (win_x_return) tl_frozen_win_x = *win_x_return;
+      if (win_y_return) tl_frozen_win_y = *win_y_return;
+      tl_has_frozen_ptr = true;
+    }
   }
   return res;
 }
@@ -261,6 +350,38 @@ __attribute__((visibility("default"))) int XWarpPointer(Display* display, Window
   auto real_fn = resolve_x11_fn<PFN_XWarpPointer>("XWarpPointer", g_real_XWarpPointer);
   if (!real_fn) return 0;
   return real_fn(display, src_w, dest_w, src_x, src_y, src_width, src_height, dest_x, dest_y);
+}
+
+__attribute__((visibility("default"))) int XGrabPointer(Display* display, Window grab_window,
+                                                        Bool owner_events, unsigned int event_mask,
+                                                        int pointer_mode, int keyboard_mode,
+                                                        Window confine_to, Cursor cursor,
+                                                        Time time) {
+  tl_saved_grab = {true,         display,       grab_window, owner_events, event_mask,
+                   pointer_mode, keyboard_mode, confine_to,  cursor};
+
+  if (dolphin_hud::is_x11_game_input_suppressed()) {
+    // Do not let the game lock/hide the cursor while HUD menu is open; report GrabSuccess
+    auto fn_ungrab = resolve_x11_fn<PFN_XUngrabPointer>("XUngrabPointer", g_real_XUngrabPointer);
+    if (fn_ungrab) {
+      fn_ungrab(display, CurrentTime);
+    }
+    tl_grab_temporarily_released = true;
+    return GrabSuccess;
+  }
+  tl_grab_temporarily_released = false;
+  auto real_fn = resolve_x11_fn<PFN_XGrabPointer>("XGrabPointer", g_real_XGrabPointer);
+  if (!real_fn) return GrabSuccess;
+  return real_fn(display, grab_window, owner_events, event_mask, pointer_mode, keyboard_mode,
+                 confine_to, cursor, time);
+}
+
+__attribute__((visibility("default"))) int XUngrabPointer(Display* display, Time time) {
+  tl_saved_grab.active = false;
+  tl_grab_temporarily_released = false;
+  auto real_fn = resolve_x11_fn<PFN_XUngrabPointer>("XUngrabPointer", g_real_XUngrabPointer);
+  if (!real_fn) return 0;
+  return real_fn(display, time);
 }
 
 __attribute__((visibility("default"))) int XDefineCursor(Display* display, Window w,

@@ -339,7 +339,7 @@ bool load_ini_file(const std::string& path, HudConfig& cfg) {
       cfg.background = static_cast<BackgroundStyle>(v);
       parsed_any = true;
     } else if (key == "font_family") {
-      int v = std::clamp(safe_strtoi(val, 0), 0, 3);
+      int v = std::clamp(safe_strtoi(val, 0), 0, 4);
       cfg.font_family = static_cast<FontFamily>(v);
       parsed_any = true;
     } else if (key == "font_size_px") {
