@@ -14,9 +14,9 @@
 
 Dolphin HUD adalah overlay performa gaming Linux yang ringan dan bebas sudo, ditulis dalam ISO C++26 dengan menu konfigurasi langsung di dalam game. Mendukung Vulkan, OpenGL, dan game Wine/Proton dengan 31 sensor hardware tanpa perlu mengedit file konfigurasi secara manual.
 
-| Tampilan Overlay | Menu Pengaturan In-Game |
-| :---: | :---: |
-| ![Pratinjau Overlay](preview/preview.png) | ![Menu GUI](preview/menu-ui.png) |
+| Tampilan Overlay | Menu Pengaturan In-Game | Preset Advance (31 Sensor) |
+| :---: | :---: | :---: |
+| ![Pratinjau Overlay](preview/preview.png) | ![Menu GUI](preview/menu-ui.png) | ![Advance HUD](preview/advance-hud.png) |
 
 ## Instalasi
 

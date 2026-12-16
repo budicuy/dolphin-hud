@@ -523,7 +523,7 @@ void apply_preset_advance(HudConfig& cfg) {
   for (MetricType m : kCanonicalMetricsOrder) {
     cfg.metrics.try_push_back(m);
   }
-  cfg.layout = LayoutPosition::TopRight;
+  cfg.layout = LayoutPosition::TopLeft;
   cfg.arrangement = ArrangementMode::Stack;
   cfg.background = BackgroundStyle::Translucent;
   cfg.bg_alpha = 0.42f;
