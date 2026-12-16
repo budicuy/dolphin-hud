@@ -1,40 +1,40 @@
 #!/usr/bin/env bash
 # ====================================================================
-# FPSHUD — Linux Gaming Performance Overlay & Management CLI
+# Dolphin HUD — Linux Gaming Performance Overlay & Management CLI
 # ====================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LIB_SO="@FPSHUD_LIB_PATH@"
+LIB_SO="@DOLPHIN_HUD_LIB_PATH@"
 if [ ! -f "$LIB_SO" ]; then
-    if [ -f "$SCRIPT_DIR/libfpshud.so" ]; then
-        LIB_SO="$SCRIPT_DIR/libfpshud.so"
-    elif [ -f "$HOME/.local/lib/fpshud/libfpshud.so" ]; then
-        LIB_SO="$HOME/.local/lib/fpshud/libfpshud.so"
-    elif [ -f "/usr/local/lib/fpshud/libfpshud.so" ]; then
-        LIB_SO="/usr/local/lib/fpshud/libfpshud.so"
-    elif [ -f "/usr/lib/fpshud/libfpshud.so" ]; then
-        LIB_SO="/usr/lib/fpshud/libfpshud.so"
+    if [ -f "$SCRIPT_DIR/libdolphin_hud.so" ]; then
+        LIB_SO="$SCRIPT_DIR/libdolphin_hud.so"
+    elif [ -f "$HOME/.local/lib/dolphin-hud/libdolphin_hud.so" ]; then
+        LIB_SO="$HOME/.local/lib/dolphin-hud/libdolphin_hud.so"
+    elif [ -f "/usr/local/lib/dolphin-hud/libdolphin_hud.so" ]; then
+        LIB_SO="/usr/local/lib/dolphin-hud/libdolphin_hud.so"
+    elif [ -f "/usr/lib/dolphin-hud/libdolphin_hud.so" ]; then
+        LIB_SO="/usr/lib/dolphin-hud/libdolphin_hud.so"
     fi
 fi
 
 show_help() {
     cat <<'EOF'
 ====================================================================
-  FPSHUD — Linux Gaming Performance Overlay & Management CLI
+  Dolphin HUD — Linux Gaming Performance Overlay & Management CLI
 ====================================================================
 Usage:
-  fpshud <command/game> [args...]  Launch OpenGL / Vulkan game with overlay
-  fpshud --status, -c              Check hardware sensor permissions & availability
-  fpshud --setup, -s               Configure hardware sensor permissions (RAPL CPU Power, sudo optional)
-  fpshud --uninstall               Cleanly uninstall FPSHUD from system
-  fpshud --help, -h                Show this help message
+  dolphin-hud <command/game> [args...]  Launch OpenGL / Vulkan game with overlay
+  dolphin-hud --status, -c              Check hardware sensor permissions & availability
+  dolphin-hud --setup, -s               Configure hardware sensor permissions (RAPL CPU Power, sudo optional)
+  dolphin-hud --uninstall               Cleanly uninstall Dolphin HUD from system
+  dolphin-hud --help, -h                Show this help message
 
 Examples:
-  fpshud glxgears
-  fpshud %command%                 (Steam Launch Options for Proton & Native games)
-  fpshud --status                  (Check hardware sensor readability)
-  fpshud --setup                   (Grant CPU Wattage sensor permissions anytime without reinstalling)
-  fpshud --uninstall               (Cleanly remove all overlay files, layers, and binaries)
+  dolphin-hud glxgears
+  dolphin-hud %command%                 (Steam Launch Options for Proton & Native games)
+  dolphin-hud --status                  (Check hardware sensor readability)
+  dolphin-hud --setup                   (Grant CPU Wattage sensor permissions anytime without reinstalling)
+  dolphin-hud --uninstall               (Cleanly remove all overlay files, layers, and binaries)
 ====================================================================
 EOF
 }
@@ -45,10 +45,10 @@ check_status() {
     local LIB_DIR_LOCAL
     LIB_DIR_LOCAL="$(dirname "$LIB_SO")"
     for candidate in \
-        "$LIB_DIR_LOCAL/fpshud_test" \
-        "$HOME/.local/lib/fpshud/fpshud_test" \
-        "$SCRIPT_DIR_LOCAL/fpshud_test" \
-        "$SCRIPT_DIR_LOCAL/../build/fpshud_test"; do
+        "$LIB_DIR_LOCAL/dolphin_hud_test" \
+        "$HOME/.local/lib/dolphin-hud/dolphin_hud_test" \
+        "$SCRIPT_DIR_LOCAL/dolphin_hud_test" \
+        "$SCRIPT_DIR_LOCAL/../build/dolphin_hud_test"; do
         if [ -x "$candidate" ] && grep -aq -- "--probe-sensors" "$candidate" 2>/dev/null; then
             "$candidate" --probe-sensors
             return 0
@@ -56,7 +56,7 @@ check_status() {
     done
 
     echo "===================================================================="
-    echo "  FPSHUD — Hardware Sensor Permissions & Access Status"
+    echo "  Dolphin HUD — Hardware Sensor Permissions & Access Status"
     echo "===================================================================="
 
     local rapl_ok=0
@@ -98,14 +98,14 @@ check_status() {
         echo -e "\033[32mAll hardware sensor and input permissions are complete and ready to use!\033[0m"
     else
         echo -e "\033[33mTo enable direct CPU Wattage (RAPL), run:\033[0m"
-        echo "    fpshud --setup"
+        echo "    dolphin-hud --setup"
     fi
     echo "===================================================================="
 }
 
 run_setup() {
     echo "===================================================================="
-    echo "  FPSHUD — Hardware Sensor Permissions Setup (RAPL CPU Wattage)"
+    echo "  Dolphin HUD — Hardware Sensor Permissions Setup (RAPL CPU Wattage)"
     echo "===================================================================="
     echo "Configuring standard Linux udev rules so that CPU Wattage (RAPL)"
     echo "can be read by unprivileged users without root privileges during gaming."
@@ -113,8 +113,8 @@ run_setup() {
     echo "Security Notice (I6):"
     echo "  1. Granting read access to RAPL CPU Watt (GROUP=\"render\", MODE=\"0440\") allows"
     echo "     members of the 'render' group to read CPU energy counters (CVE-2020-8694 Platypus trade-off)."
-    echo "  2. What sudo does: writes /etc/udev/rules.d/99-fpshud-rapl.rules (mode 0440)"
-    echo "     and executes 'udevadm control --reload-rules'. Without sudo, FPSHUD automatically"
+    echo "  2. What sudo does: writes /etc/udev/rules.d/99-dolphin-hud-rapl.rules (mode 0440)"
+    echo "     and executes 'udevadm control --reload-rules'. Without sudo, Dolphin HUD automatically"
     echo "     uses safe TDP + CPU frequency estimation (never stuck at 0W)."
     echo "  3. Input isolation works 100% sudo-free via X11/Wayland (no /dev/input group changes)."
     echo "--------------------------------------------------------------------"
@@ -135,7 +135,7 @@ run_setup() {
             *) echo "Setup cancelled by user."; return 0 ;;
         esac
     else
-        echo "[!] Non-interactive environment detected without TTY. To run setup, use: fpshud --setup -y"
+        echo "[!] Non-interactive environment detected without TTY. To run setup, use: dolphin-hud --setup -y"
         return 1
     fi
 
@@ -155,12 +155,12 @@ run_setup() {
     fi
 
     # 1. RAPL CPU Wattage udev rule (scoped to 'render' group 0440 instead of world-readable 0444)
-    echo "[*] Installing udev rule for CPU Wattage (/etc/udev/rules.d/99-fpshud-rapl.rules)..."
-    $SUDO_CMD bash -c 'cat > /etc/udev/rules.d/99-fpshud-rapl.rules << "EOF"
+    echo "[*] Installing udev rule for CPU Wattage (/etc/udev/rules.d/99-dolphin-hud-rapl.rules)..."
+    $SUDO_CMD bash -c 'cat > /etc/udev/rules.d/99-dolphin-hud-rapl.rules << "EOF"
 SUBSYSTEM=="powercap", ACTION=="add|change", KERNEL=="*rapl*", ATTR{energy_uj}!="", GROUP="render", MODE="0440"
 SUBSYSTEM=="powercap", ACTION=="add|change", KERNEL=="*rapl:*", ATTR{energy_uj}!="", GROUP="render", MODE="0440"
 EOF'
-    $SUDO_CMD chmod 644 /etc/udev/rules.d/99-fpshud-rapl.rules 2>/dev/null || true
+    $SUDO_CMD chmod 644 /etc/udev/rules.d/99-dolphin-hud-rapl.rules 2>/dev/null || true
 
     # 2. Reload udev rules
     echo "[*] Reloading system udev rules..."
@@ -179,19 +179,19 @@ EOF'
         echo "[*] Detected Flatpak Steam directory: $FLATPAK_STEAM_DIR"
         if command -v flatpak >/dev/null 2>&1; then
             if [ -n "$SUDO_USER" ] && [ "$EUID" -eq 0 ]; then
-                su - "$SUDO_USER" -c 'flatpak override --user --filesystem="$HOME/.local/lib/fpshud:ro" --filesystem=xdg-config/fpshud:create --filesystem=xdg-data/fpshud:ro com.valvesoftware.Steam' 2>/dev/null || true
+                su - "$SUDO_USER" -c 'flatpak override --user --filesystem="$HOME/.local/lib/dolphin-hud:ro" --filesystem=xdg-config/dolphin-hud:create --filesystem=xdg-data/dolphin-hud:ro com.valvesoftware.Steam' 2>/dev/null || true
             else
-                flatpak override --user --filesystem="$HOME/.local/lib/fpshud:ro" --filesystem=xdg-config/fpshud:create --filesystem=xdg-data/fpshud:ro com.valvesoftware.Steam 2>/dev/null || true
+                flatpak override --user --filesystem="$HOME/.local/lib/dolphin-hud:ro" --filesystem=xdg-config/dolphin-hud:create --filesystem=xdg-data/dolphin-hud:ro com.valvesoftware.Steam 2>/dev/null || true
             fi
         fi
-        VK_SRC="${XDG_DATA_HOME:-$TARGET_HOME/.local/share}/vulkan/implicit_layer.d/VkLayer_FPSHUD_overlay.json"
+        VK_SRC="${XDG_DATA_HOME:-$TARGET_HOME/.local/share}/vulkan/implicit_layer.d/VkLayer_DOLPHIN_HUD_overlay.json"
         VK_DST="$FLATPAK_STEAM_DIR/data/vulkan/implicit_layer.d"
         if [ -n "$SUDO_USER" ] && [ "$EUID" -eq 0 ]; then
-            su - "$SUDO_USER" -c "mkdir -p '$VK_DST' && [ -f '$VK_SRC' ] && cp -f '$VK_SRC' '$VK_DST/VkLayer_FPSHUD_overlay.json'" 2>/dev/null || true
+            su - "$SUDO_USER" -c "mkdir -p '$VK_DST' && [ -f '$VK_SRC' ] && cp -f '$VK_SRC' '$VK_DST/VkLayer_DOLPHIN_HUD_overlay.json'" 2>/dev/null || true
         else
             mkdir -p "$VK_DST" 2>/dev/null || true
             if [ -f "$VK_SRC" ]; then
-                cp -f "$VK_SRC" "$VK_DST/VkLayer_FPSHUD_overlay.json" 2>/dev/null || true
+                cp -f "$VK_SRC" "$VK_DST/VkLayer_DOLPHIN_HUD_overlay.json" 2>/dev/null || true
             fi
         fi
         echo "    [+] Flatpak Steam permissions and Vulkan implicit layer configured successfully."
@@ -213,7 +213,7 @@ case "$1" in
         exit 0
         ;;
     --version|-v|version)
-        echo "FPSHUD v1.3.0 (ISO C++26 Low-Overhead Vulkan/OpenGL Overlay)"
+        echo "Dolphin HUD v0.1.0 (ISO C++26 Low-Overhead Vulkan/OpenGL Overlay)"
         exit 0
         ;;
     --status|-c|status|check)
@@ -226,7 +226,7 @@ case "$1" in
         ;;
     --uninstall|uninstall)
         shift || true
-        UNINSTALL_SH="${HOME}/.local/lib/fpshud/uninstall.sh"
+        UNINSTALL_SH="${HOME}/.local/lib/dolphin-hud/uninstall.sh"
         if [ -f "$UNINSTALL_SH" ]; then
             exec bash "$UNINSTALL_SH" "$@"
         fi
@@ -244,6 +244,11 @@ case "$1" in
         fi
         ;;
 esac
+
+# Zero-injection passthrough when explicitly disabled (e.g. DOLPHIN_HUD=0 dolphin-hud %command%)
+if [ "${DOLPHIN_HUD:-}" = "0" ]; then
+    exec "$@"
+fi
 
 # Resolve target binary to check for ELF32
 TARGET_BIN="$1"
@@ -263,11 +268,11 @@ if [ -f "$TARGET_BIN" ] && [ -r "$TARGET_BIN" ]; then
 fi
 
 if [ "$IS_ELF32" -eq 1 ]; then
-    echo "[INFO] Target binary is 32-bit ELF (ELFCLASS32); skipping 64-bit FPSHUD overlay injection."
+    echo "[INFO] Target binary is 32-bit ELF (ELFCLASS32); skipping 64-bit Dolphin HUD overlay injection."
     exec "$@"
 fi
 
-# Check if libfpshud.so requires AddressSanitizer runtime.
+# Check if libdolphin_hud.so requires AddressSanitizer runtime.
 # If so, the ASan runtime DSO MUST be placed strictly FIRST in LD_PRELOAD
 # before any instrumented shared objects or application binaries.
 ASAN_RT=""
@@ -288,13 +293,13 @@ fi
 
 # Launch game with LD_PRELOAD
 if [ ! -f "$LIB_SO" ]; then
-    echo "[!] ERROR: libfpshud.so not found at '$LIB_SO' or standard paths." >&2
-    echo "    Please verify FPSHUD installation before launching games." >&2
+    echo "[!] ERROR: libdolphin_hud.so not found at '$LIB_SO' or standard paths." >&2
+    echo "    Please verify Dolphin HUD installation before launching games." >&2
     exit 1
 fi
 
-if [ -z "$FPS_HUD" ]; then
-    export FPS_HUD=1
+if [ -z "$DOLPHIN_HUD" ]; then
+    export DOLPHIN_HUD=1
 fi
 LIB_DIR="$(dirname "$LIB_SO")"
 if [ -n "$LIB_DIR" ] && [ "$LIB_DIR" != "." ]; then

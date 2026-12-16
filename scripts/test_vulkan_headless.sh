@@ -7,7 +7,7 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/build"
 
 echo "=========================================================="
-echo "  FPSHUD Vulkan Swapchain Hook & Rendering Test"
+echo "  Dolphin HUD Vulkan Swapchain Hook & Rendering Test"
 echo "=========================================================="
 
 # 1. Verify vkcube availability
@@ -16,15 +16,15 @@ if ! command -v vkcube >/dev/null 2>&1; then
     exit 1
 fi
 
-# 2. Locate libfpshud.so and layer manifest
-if [ ! -f "${BUILD_DIR}/libfpshud.so" ]; then
-    echo "[!] libfpshud.so not found in ${BUILD_DIR}. Please compile first."
+# 2. Locate libdolphin_hud.so and layer manifest
+if [ ! -f "${BUILD_DIR}/libdolphin_hud.so" ]; then
+    echo "[!] libdolphin_hud.so not found in ${BUILD_DIR}. Please compile first."
     exit 1
 fi
 
 LAYER_DIR="${BUILD_DIR}"
-if [ ! -f "${LAYER_DIR}/VkLayer_FPSHUD_overlay.json" ]; then
-    echo "[!] VkLayer_FPSHUD_overlay.json not found in ${LAYER_DIR}."
+if [ ! -f "${LAYER_DIR}/VkLayer_DOLPHIN_HUD_overlay.json" ]; then
+    echo "[!] VkLayer_DOLPHIN_HUD_overlay.json not found in ${LAYER_DIR}."
     exit 1
 fi
 
@@ -52,11 +52,11 @@ elif [ -n "$LVP_JSON" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" 
 fi
 
 export VK_LAYER_PATH="${LAYER_DIR}"
-export VK_INSTANCE_LAYERS="VK_LAYER_FPSHUD_overlay"
-export FPS_HUD=1
+export VK_INSTANCE_LAYERS="VK_LAYER_DOLPHIN_HUD_overlay"
+export DOLPHIN_HUD=1
 
 FRAME_COUNT=120
-echo "[*] Running vkcube for ${FRAME_COUNT} frames under FPSHUD layer..."
+echo "[*] Running vkcube for ${FRAME_COUNT} frames under Dolphin HUD layer..."
 
 RUN_CMD="vkcube --c ${FRAME_COUNT}"
 if command -v timeout >/dev/null 2>&1; then

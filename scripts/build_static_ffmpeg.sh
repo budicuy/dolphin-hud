@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/build_static_ffmpeg.sh - Compiles ultra-minimal static FFmpeg (<4MB) for single-binary FPSHUD recorder
+# scripts/build_static_ffmpeg.sh - Compiles ultra-minimal static FFmpeg (<4MB) for single-binary Dolphin HUD recorder
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -7,7 +7,7 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 OUT_ARG="${1:-$PROJECT_DIR/build/ffmpeg_minimal}"
 mkdir -p "$OUT_ARG"
 OUT_DIR="$(cd "$OUT_ARG" && pwd)"
-BUILD_CACHE="${FFMPEG_BUILD_CACHE:-/tmp/fpshud_ffmpeg_src_$(id -u)}"
+BUILD_CACHE="${FFMPEG_BUILD_CACHE:-/tmp/dolphin_hud_ffmpeg_src_$(id -u)}"
 
 if [ -f "$OUT_DIR/lib/libavformat.a" ] && [ -f "$OUT_DIR/lib/libavcodec.a" ] && \
    [ -f "$OUT_DIR/lib/libswscale.a" ] && [ -f "$OUT_DIR/lib/libswresample.a" ] && \

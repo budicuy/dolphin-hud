@@ -12,7 +12,7 @@ BUILD_DIR="${ROOT_DIR}/build"
 BUILD_TYPE="${BUILD_TYPE:-Release}"
 
 echo "=========================================================="
-echo "  FPSHUD Clang 23 Extreme Optimization Build Pipeline"
+echo "  Dolphin HUD Clang 23 Extreme Optimization Build Pipeline"
 echo "  Compiler : $(which ${CXX}) ($(${CXX} --version | head -n1))"
 echo "  Linker   : $(which ld.lld 2>/dev/null || echo 'LLD default')"
 echo "  Profile  : ${BUILD_TYPE} (ThinLTO + LLD + -O3)"

@@ -6,43 +6,43 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 BUILD_DIR="$PROJECT_DIR/build"
 
-LIB_DIR="$HOME/.local/lib/fpshud"
+LIB_DIR="$HOME/.local/lib/dolphin-hud"
 BIN_DIR="$HOME/.local/bin"
 VULKAN_LAYER_DIR="$HOME/.local/share/vulkan/implicit_layer.d"
-FONT_DIR="$HOME/.local/share/fpshud/fonts"
+FONT_DIR="$HOME/.local/share/dolphin-hud/fonts"
 
 echo "=================================================================="
-echo "  FPSHUD — Local Developer Build Installer"
+echo "  Dolphin HUD — Local Developer Build Installer"
 echo "=================================================================="
 
-if [ ! -f "$BUILD_DIR/libfpshud.so" ]; then
-    echo "[!] ERROR: Local build not found at $BUILD_DIR/libfpshud.so" >&2
+if [ ! -f "$BUILD_DIR/libdolphin_hud.so" ]; then
+    echo "[!] ERROR: Local build not found at $BUILD_DIR/libdolphin_hud.so" >&2
     echo "    Please compile the project first via: ./scripts/build_clang.sh" >&2
     exit 1
 fi
 
 mkdir -p "$LIB_DIR" "$BIN_DIR" "$VULKAN_LAYER_DIR" "$FONT_DIR"
-rm -f "$BIN_DIR/fpshud_test"
+rm -f "$BIN_DIR/dolphin_hud_test"
 
 echo "[*] Installing local build binaries..."
-cp -f "$BUILD_DIR/libfpshud.so" "$LIB_DIR/libfpshud.so"
-chmod 755 "$LIB_DIR/libfpshud.so"
+cp -f "$BUILD_DIR/libdolphin_hud.so" "$LIB_DIR/libdolphin_hud.so"
+chmod 755 "$LIB_DIR/libdolphin_hud.so"
 
-if [ -f "$BUILD_DIR/fpshud_test" ]; then
-    cp -f "$BUILD_DIR/fpshud_test" "$LIB_DIR/fpshud_test"
-    chmod 755 "$LIB_DIR/fpshud_test"
+if [ -f "$BUILD_DIR/dolphin_hud_test" ]; then
+    cp -f "$BUILD_DIR/dolphin_hud_test" "$LIB_DIR/dolphin_hud_test"
+    chmod 755 "$LIB_DIR/dolphin_hud_test"
 fi
 
-if [ -f "$BUILD_DIR/fpshud_recorder" ]; then
-    cp -f "$BUILD_DIR/fpshud_recorder" "$BIN_DIR/fpshud_recorder"
-    cp -f "$BUILD_DIR/fpshud_recorder" "$LIB_DIR/fpshud_recorder"
-    chmod 755 "$BIN_DIR/fpshud_recorder" "$LIB_DIR/fpshud_recorder"
+if [ -f "$BUILD_DIR/dolphin_hud_recorder" ]; then
+    cp -f "$BUILD_DIR/dolphin_hud_recorder" "$BIN_DIR/dolphin_hud_recorder"
+    cp -f "$BUILD_DIR/dolphin_hud_recorder" "$LIB_DIR/dolphin_hud_recorder"
+    chmod 755 "$BIN_DIR/dolphin_hud_recorder" "$LIB_DIR/dolphin_hud_recorder"
 fi
 
-if [ -f "$BUILD_DIR/fpshud_recorder_bin" ]; then
-    cp -f "$BUILD_DIR/fpshud_recorder_bin" "$BIN_DIR/fpshud_recorder_bin"
-    cp -f "$BUILD_DIR/fpshud_recorder_bin" "$LIB_DIR/fpshud_recorder_bin"
-    chmod 755 "$BIN_DIR/fpshud_recorder_bin" "$LIB_DIR/fpshud_recorder_bin"
+if [ -f "$BUILD_DIR/dolphin_hud_recorder_bin" ]; then
+    cp -f "$BUILD_DIR/dolphin_hud_recorder_bin" "$BIN_DIR/dolphin_hud_recorder_bin"
+    cp -f "$BUILD_DIR/dolphin_hud_recorder_bin" "$LIB_DIR/dolphin_hud_recorder_bin"
+    chmod 755 "$BIN_DIR/dolphin_hud_recorder_bin" "$LIB_DIR/dolphin_hud_recorder_bin"
 fi
 
 if [ -f "$SCRIPT_DIR/uninstall.sh" ]; then
@@ -50,8 +50,8 @@ if [ -f "$SCRIPT_DIR/uninstall.sh" ]; then
     chmod 755 "$LIB_DIR/uninstall.sh"
 fi
 
-sed "s|@FPSHUD_LIB_PATH@|$LIB_DIR/libfpshud.so|g" "$SCRIPT_DIR/fpshud.in" > "$BIN_DIR/fpshud"
-chmod 755 "$BIN_DIR/fpshud"
+sed "s|@DOLPHIN_HUD_LIB_PATH@|$LIB_DIR/libdolphin_hud.so|g" "$SCRIPT_DIR/dolphin-hud.in" > "$BIN_DIR/dolphin-hud"
+chmod 755 "$BIN_DIR/dolphin-hud"
 
 # Copy optional system fonts if available
 for f in \
@@ -68,33 +68,33 @@ for f in \
     fi
 done
 
-# Generate Vulkan Implicit Layer JSON manifest pointing to ~/.local/lib/fpshud/libfpshud.so
-cat > "$VULKAN_LAYER_DIR/VkLayer_FPSHUD_overlay.json" <<EOF
+# Generate Vulkan Implicit Layer JSON manifest pointing to ~/.local/lib/dolphin-hud/libdolphin_hud.so
+cat > "$VULKAN_LAYER_DIR/VkLayer_DOLPHIN_HUD_overlay.json" <<EOF
 {
     "file_format_version": "1.2.1",
     "layer": {
-        "name": "VK_LAYER_FPSHUD_overlay",
+        "name": "VK_LAYER_DOLPHIN_HUD_overlay",
         "type": "GLOBAL",
-        "library_path": "$LIB_DIR/libfpshud.so",
+        "library_path": "$LIB_DIR/libdolphin_hud.so",
         "api_version": "1.3.0",
         "implementation_version": "1",
-        "description": "FPSHUD Minimalist Performance Overlay Layer",
+        "description": "Dolphin HUD Minimalist Performance Overlay Layer",
         "functions": {
             "vkNegotiateLoaderLayerInterfaceVersion": "vkNegotiateLoaderLayerInterfaceVersion",
             "vkGetInstanceProcAddr": "vkGetInstanceProcAddr",
             "vkGetDeviceProcAddr": "vkGetDeviceProcAddr"
         },
         "enable_environment": {
-            "FPS_HUD": "1"
+            "DOLPHIN_HUD": "1"
         },
         "disable_environment": {
-            "DISABLE_FPS_HUD": "1"
+            "DISABLE_DOLPHIN_HUD": "1"
         }
     }
 }
 EOF
 
 echo "[✓] Local developer build installed successfully to $LIB_DIR and $BIN_DIR"
-if [ -x "$BIN_DIR/fpshud" ]; then
-    "$BIN_DIR/fpshud" --status || true
+if [ -x "$BIN_DIR/dolphin-hud" ]; then
+    "$BIN_DIR/dolphin-hud" --status || true
 fi
