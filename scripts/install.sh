@@ -22,16 +22,11 @@ if [ ! -f "$BUILD_DIR/libdolphin_hud.so" ]; then
 fi
 
 mkdir -p "$LIB_DIR" "$BIN_DIR" "$VULKAN_LAYER_DIR" "$FONT_DIR"
-rm -f "$BIN_DIR/dolphin_hud_test" "$BIN_DIR/dolphin_hud_recorder" "$BIN_DIR/dolphin_hud_recorder_bin" \
+rm -f "$BIN_DIR/dolphin_hud_test" "$LIB_DIR/dolphin_hud_test" "$BIN_DIR/dolphin_hud_recorder" "$BIN_DIR/dolphin_hud_recorder_bin" \
       "$LIB_DIR/dolphin_hud_recorder" "$LIB_DIR/dolphin_hud_recorder_bin"
 
 echo "[*] Installing local build binaries..."
 install -m 755 "$BUILD_DIR/libdolphin_hud.so" "$LIB_DIR/libdolphin_hud.so"
-
-if [ -f "$BUILD_DIR/dolphin_hud_test" ]; then
-    cp -f "$BUILD_DIR/dolphin_hud_test" "$LIB_DIR/dolphin_hud_test"
-    chmod 755 "$LIB_DIR/dolphin_hud_test"
-fi
 
 if [ -f "$SCRIPT_DIR/uninstall.sh" ]; then
     cp -f "$SCRIPT_DIR/uninstall.sh" "$LIB_DIR/uninstall.sh"
@@ -84,5 +79,5 @@ EOF
 
 echo "[✓] Local developer build installed successfully to $LIB_DIR and $BIN_DIR"
 if [ -x "$BIN_DIR/dolphin-hud" ]; then
-    "$BIN_DIR/dolphin-hud" --status || true
+    "$BIN_DIR/dolphin-hud" --doctor || true
 fi

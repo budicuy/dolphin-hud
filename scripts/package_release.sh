@@ -17,9 +17,9 @@ cp "$SCRIPT_DIR/uninstall.sh" "$BUILD_DIR/uninstall.sh"
 chmod 755 "$BUILD_DIR/uninstall.sh"
 
 STRIP_BIN="$(command -v llvm-strip || command -v strip || true)"
-STRIP_TARGETS=("$BUILD_DIR/libdolphin_hud.so" "$BUILD_DIR/dolphin_hud_test")
-PORTABLE_GATE_TARGETS=("$BUILD_DIR/libdolphin_hud.so" "$BUILD_DIR/dolphin_hud_test")
-TAR_FILES=("libdolphin_hud.so" "dolphin-hud" "dolphin_hud_test" "uninstall.sh")
+STRIP_TARGETS=("$BUILD_DIR/libdolphin_hud.so")
+PORTABLE_GATE_TARGETS=("$BUILD_DIR/libdolphin_hud.so")
+TAR_FILES=("libdolphin_hud.so" "dolphin-hud" "uninstall.sh")
 
 if [ -n "$STRIP_BIN" ]; then
     "$STRIP_BIN" --strip-unneeded "${STRIP_TARGETS[@]}"

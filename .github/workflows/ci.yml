@@ -83,19 +83,19 @@ jobs:
         distro:
           - name: "Arch Linux (Rolling)"
             image: "archlinux:latest"
-            cmd: "pacman -Syu --noconfirm --needed tar gzip procps-ng vulkan-icd-loader libpulse libva libdrm binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin_hud_test 1"
+            cmd: "pacman -Syu --noconfirm --needed tar gzip procps-ng vulkan-icd-loader libpulse libva libdrm binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin-hud --doctor && LD_PRELOAD=./libdolphin_hud.so DOLPHIN_HUD=0 true"
           - name: "Fedora Latest (RPM)"
             image: "fedora:latest"
-            cmd: "dnf install -y tar gzip procps-ng vulkan-loader pulseaudio-libs libva libdrm binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin_hud_test 1"
+            cmd: "dnf install -y tar gzip procps-ng vulkan-loader pulseaudio-libs libva libdrm binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin-hud --doctor && LD_PRELOAD=./libdolphin_hud.so DOLPHIN_HUD=0 true"
           - name: "Debian 12 (Bookworm)"
             image: "debian:bookworm-slim"
-            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip procps libvulkan1 ca-certificates libpulse0 libva2 libva-drm2 libdrm2 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin_hud_test 1"
+            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip procps libvulkan1 ca-certificates libpulse0 libva2 libva-drm2 libdrm2 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin-hud --doctor && LD_PRELOAD=./libdolphin_hud.so DOLPHIN_HUD=0 true"
           - name: "Ubuntu 22.04 LTS (Jammy - GLIBC 2.35 Baseline)"
             image: "ubuntu:22.04"
-            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip procps libvulkan1 ca-certificates libpulse0 libva2 libva-drm2 libdrm2 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin_hud_test 1"
+            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip procps libvulkan1 ca-certificates libpulse0 libva2 libva-drm2 libdrm2 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin-hud --doctor && LD_PRELOAD=./libdolphin_hud.so DOLPHIN_HUD=0 true"
           - name: "Ubuntu 24.04 LTS (Noble)"
             image: "ubuntu:24.04"
-            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip procps libvulkan1 ca-certificates libpulse0 libva2 libva-drm2 libdrm2 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin_hud_test 1"
+            cmd: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tar gzip procps libvulkan1 ca-certificates libpulse0 libva2 libva-drm2 libdrm2 binutils && tar -xzf dolphin-hud-linux-x86_64.tar.gz && ./dolphin-hud --doctor && LD_PRELOAD=./libdolphin_hud.so DOLPHIN_HUD=0 true"
     steps:
       - name: Download Portable Build Artifact
         uses: actions/download-artifact@v4

@@ -24,7 +24,7 @@ show_help() {
 ====================================================================
 Usage:
   dolphin-hud <command/game> [args...]  Launch OpenGL / Vulkan game with overlay
-  dolphin-hud --status, -c              Check hardware sensor permissions & availability
+  dolphin-hud --doctor, --status, -c    Verify library, Vulkan layer & hardware sensor readiness
   dolphin-hud --setup, -s               Configure hardware sensor permissions (RAPL CPU Power, sudo optional)
   dolphin-hud --uninstall               Cleanly uninstall Dolphin HUD from system
   dolphin-hud --help, -h                Show this help message
@@ -40,29 +40,47 @@ EOF
 }
 
 check_status() {
-    local SCRIPT_DIR_LOCAL
-    SCRIPT_DIR_LOCAL="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    local LIB_DIR_LOCAL
-    LIB_DIR_LOCAL="$(dirname "$LIB_SO")"
-    for candidate in \
-        "$LIB_DIR_LOCAL/dolphin_hud_test" \
-        "$HOME/.local/lib/dolphin-hud/dolphin_hud_test" \
-        "$SCRIPT_DIR_LOCAL/dolphin_hud_test" \
-        "$SCRIPT_DIR_LOCAL/../build/dolphin_hud_test"; do
-        if [ -x "$candidate" ] && grep -aq -- "--probe-sensors" "$candidate" 2>/dev/null; then
-            "$candidate" --probe-sensors
-            return 0
-        fi
-    done
-
     echo "===================================================================="
-    echo "  Dolphin HUD — Hardware Sensor Permissions & Access Status"
+    echo "  Dolphin HUD — Doctor & Hardware Sensor Readiness Check"
     echo "===================================================================="
 
+    local lib_ok=0
+    local layer_ok=0
     local rapl_ok=0
     local input_ok=0
 
-    # 1. RAPL CPU Wattage
+    # 1. Runtime shared library check (and ldd resolution check)
+    echo -n "  [+] Runtime Library (libdolphin_hud.so): "
+    if [ -f "$LIB_SO" ]; then
+        if command -v ldd >/dev/null 2>&1 && ldd "$LIB_SO" 2>/dev/null | grep -q "not found"; then
+            echo -e "\033[31mMISSING DEPENDENCY ($LIB_SO)\033[0m"
+            ldd "$LIB_SO" | grep "not found" || true
+            return 1
+        fi
+        lib_ok=1
+        echo -e "\033[32mOK ($LIB_SO)\033[0m"
+    else
+        echo -e "\033[31mNOT FOUND\033[0m"
+        return 1
+    fi
+
+    # 2. Vulkan Implicit Layer manifest check
+    echo -n "  [+] Vulkan Implicit Layer JSON         : "
+    for layer_json in \
+        "$HOME/.local/share/vulkan/implicit_layer.d/VkLayer_DOLPHIN_HUD_overlay.json" \
+        "/usr/share/vulkan/implicit_layer.d/VkLayer_DOLPHIN_HUD_overlay.json" \
+        "/usr/local/share/vulkan/implicit_layer.d/VkLayer_DOLPHIN_HUD_overlay.json"; do
+        if [ -f "$layer_json" ]; then
+            layer_ok=1
+            echo -e "\033[32mOK ($layer_json)\033[0m"
+            break
+        fi
+    done
+    if [ "$layer_ok" -eq 0 ]; then
+        echo -e "\033[33mNOT REGISTERED (portable LD_PRELOAD mode still works)\033[0m"
+    fi
+
+    # 3. RAPL CPU Wattage
     for r in /sys/class/powercap/*rapl*/*/energy_uj /sys/class/powercap/*rapl*/energy_uj; do
         if [ -r "$r" ] 2>/dev/null; then
             rapl_ok=1
@@ -70,7 +88,7 @@ check_status() {
         fi
     done
 
-    # 2. Evdev input devices
+    # 4. Evdev input devices
     for ev in /dev/input/event*; do
         if [ -r "$ev" ] 2>/dev/null; then
             input_ok=1
@@ -78,27 +96,29 @@ check_status() {
         fi
     done
 
-    echo -n "  [+] CPU Package Power (RAPL / Watt)   : "
+    echo -n "  [+] CPU Package Power (RAPL / Watt)    : "
     if [ "$rapl_ok" -eq 1 ]; then
         echo -e "\033[32mAVAILABLE (Direct RAPL Counter)\033[0m"
     else
         echo -e "\033[32mAVAILABLE (TDP Dynamic Estimation - Sudo-Free)\033[0m"
     fi
 
-    echo -e "  [+] RAM Usage, Swap & PSI (/proc)     : \033[32mAVAILABLE (Sudo-Free)\033[0m"
-    echo -n "  [+] Input Isolation & Cursor Grab   : "
+    echo -e "  [+] RAM Usage, Swap & PSI (/proc)      : \033[32mAVAILABLE (Sudo-Free)\033[0m"
+    echo -n "  [+] Input Isolation & Cursor Filter    : "
     if [ "$input_ok" -eq 1 ]; then
-        echo -e "\033[32mAVAILABLE (Direct Evdev Hardware Grab)\033[0m"
+        echo -e "\033[32mAVAILABLE (Evdev + LD_PRELOAD X11/XI2)\033[0m"
     else
-        echo -e "\033[32mACTIVE (Sudo-Free X11/Wayland Input Isolation)\033[0m"
+        echo -e "\033[32mACTIVE (Sudo-Free LD_PRELOAD X11/XI2 + SHM)\033[0m"
     fi
 
     echo "--------------------------------------------------------------------"
-    if [ "$rapl_ok" -eq 1 ]; then
-        echo -e "\033[32mAll hardware sensor and input permissions are complete and ready to use!\033[0m"
+    if [ "$lib_ok" -eq 1 ] && [ "$rapl_ok" -eq 1 ]; then
+        echo -e "\033[32mAll Dolphin HUD runtime & hardware sensor checks PASSED!\033[0m"
     else
-        echo -e "\033[33mTo enable direct CPU Wattage (RAPL), run:\033[0m"
-        echo "    dolphin-hud --setup"
+        echo -e "\033[32mDolphin HUD runtime is READY (sudo-free mode).\033[0m"
+        if [ "$rapl_ok" -eq 0 ]; then
+            echo -e "\033[33mOptional: run 'dolphin-hud --setup' for direct hardware RAPL CPU Wattage.\033[0m"
+        fi
     fi
     echo "===================================================================="
 }
@@ -216,9 +236,9 @@ case "$1" in
         echo "Dolphin HUD v0.1.0 (ISO C++26 Low-Overhead Vulkan/OpenGL Overlay)"
         exit 0
         ;;
-    --status|-c|status|check)
+    --doctor|doctor|--status|-c|status|check)
         check_status
-        exit 0
+        exit $?
         ;;
     --setup|-s|setup)
         run_setup
