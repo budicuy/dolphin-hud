@@ -58,13 +58,11 @@ Traditional Linux overlays require closing the game and editing text configurati
 Dolphin HUD is written in ISO C++26 using fixed inline storage (`std::inplace_vector`), pack indexing, and SIMD frametime analytics to eliminate heap allocations during gameplay. It uses Dear ImGui for the overlay and configuration menu, hooking into Vulkan (implicit layer) and OpenGL (`LD_PRELOAD`). Fonts are embedded directly in the binary so text renders crisply across native installs and container runtimes like Proton and Steam Linux Runtime.
 
 ### Core Features
-- **3-Column Split View In-Game Dashboard (`Insert` / `F12`)**: A clean, widescreen control panel divided into 3 modular sections (Left: HUD Style, Colors, GUI Render Scale `50%–200%` & 1-or-2-Key Shortcuts | Center: 31 Live Hardware Sensors & Presets | Right: Screen Recorder, Instant Replay, Lossless Screenshot & Benchmark Hub).
-- **Hardware-Accelerated Screen Recording (`F7`), Instant Replay (`F8`) & Lossless Screenshot (`F10`)**: Dedicated background video capture daemon supporting HEVC (H.265) and H.264 (`.mp4`, `.mkv`, `.webm`) with Adaptive CQP (`16–30`), VBV Max Bitrate Ceiling (`4–80 Mbps`), Experimental Pure `1:1` Adaptive VFR, zero-disk-wear In-RAM Instant Replay (`15s–120s`), dependency-free Lossless PNG Screenshots (Clean Game or With HUD, 8-bit & 10-bit HDR), and PulseAudio/PipeWire audio mixing (Game, Mic, or Both).
-- **In-Game Video Player & Recorded Clips Gallery**: Review and play recorded gameplay clips directly inside the game overlay. Uses multi-threaded decoding to play 60 and 120 FPS clips without lag, 48 kHz stereo audio via PulseAudio / PipeWire matching OS volume, seek controls, two-step clip deletion, responsive fullscreen mode via `F` or double-click, and frame-boundary deferred GPU release leaving 0 bytes VRAM and 0% CPU overhead when closed.
+- **2-Column Balanced In-Game Dashboard (`Insert` / `F12`)**: A clean, responsive control panel divided into 2 modular columns (Left: Layout & Grouping, Interactive Monitor Preview, Typography & Deferred Scale Fine-Tune `50%–200%`, Colors & Opacity, and 1-or-2-Key Shortcuts | Right: 31 Live Hardware Sensors & Quick Presets).
 - **4 Ready-to-Use Presets**: Switch with one click between **Minimal** (FPS + Frametime only), **Standard** (FPS, GPU, CPU, RAM essentials), **Advance** (all 31 sensors), or save your own **Custom** preset.
 - **Works Across All Hardware (NVIDIA, AMD, Intel)**: Automatically detects and reads sensors from **NVIDIA GPUs** (with Optimus `D3cold` sleep protection), **AMD Radeon GPUs & APUs**, **Intel Arc & Iris GPUs**, and **Intel Core & AMD Ryzen CPUs**—including dual-GPU gaming laptops and handhelds like the Steam Deck.
 - **Easy-to-Read Two-Tone Design & 14-Metric Smart Color Alerts**: Numbers are displayed in bright white while units (`MHz`, `GB`, `°C`, `W`) are softly dimmed so values never blend together, with automatic yellow/red color warnings across 14 metrics (FPS, 1%/0.1% Low, Frametime, GPU/CPU Load & Temp, VRAM, Fan, RAM, Swap, Memory PSI, Disk Temp & I/O, and Battery).
-- **Accurate 1% & 0.1% Low FPS + CSV Benchmark Recorder (`F9`)**: Measures real frame smoothness over a rolling 3.5-second window (automatically ignoring loading-screen freezes) and lets you record benchmark results directly to a `.csv` file.
+- **Accurate 1% & 0.1% Low FPS & Live Frametime Graph**: Measures real frame smoothness over a rolling 3.5-second window (automatically ignoring loading-screen freezes) with an optional live frametime waveform graph right on the HUD.
 
 ### Workflow
 1. **Install once** via the one-line `curl` script or manual tarball extraction.
@@ -80,38 +78,23 @@ Dolphin HUD is written in ISO C++26 using fixed inline storage (`std::inplace_ve
 2. [Installation & Sensor Permissions](#2-installation--sensor-permissions)
 3. [How to Use in Steam, Lutris, Heroic & Terminal](#3-how-to-use-in-steam-lutris-heroic--terminal)
 4. [In-Game GUI Guide & Keyboard Shortcuts](#4-in-game-gui-guide--keyboard-shortcuts)
-5. [Screen Recording, Instant Replay & Lossless Screenshot](#5-screen-recording-instant-replay--lossless-screenshot)
-6. [Supported Hardware & All 31 Sensors](#6-supported-hardware--all-31-sensors)
-7. [Tech Stack & System Architecture](#7-tech-stack--system-architecture)
-8. [Developer Guide (Building from Source, Sanitizers & Testing)](#8-developer-guide-building-from-source-sanitizers--testing)
-9. [Troubleshooting & FAQ](#9-troubleshooting--faq)
-10. [Contributing, Credits & License](#10-contributing-credits--license)
+5. [Supported Hardware & All 31 Sensors](#5-supported-hardware--all-31-sensors)
+6. [Tech Stack & System Architecture](#6-tech-stack--system-architecture)
+7. [Developer Guide (Building from Source, Sanitizers & Testing)](#7-developer-guide-building-from-source-sanitizers--testing)
+8. [Troubleshooting & FAQ](#8-troubleshooting--faq)
+9. [Contributing, Credits & License](#9-contributing-credits--license)
 
 ---
 
 ## 1. Key Features
 
 - **Simple Activation (`DOLPHIN_HUD=1` / `DOLPHIN_HUD=0`)**:
-  - `DOLPHIN_HUD=1`: Turns on the HUD overlay, Screen Recorder, Instant Replay, Screenshot Hub, and the In-Game GUI Configurator.
+  - `DOLPHIN_HUD=1`: Turns on the HUD overlay and the In-Game GUI Configurator.
   - `DOLPHIN_HUD=0` (or unset / deleted from launch options): Completely disabled with zero background impact.
-- **3-Column Split View In-Game GUI (`Dolphin HUD Configuration Tool`)**:
-  - Press **`Insert`** or **`F12`** in-game to open a clean 3-column widescreen dashboard (Left: Position, Interactive Draggable Monitor Preview + Manual X/Y Position & Reset Layout, Layout, Font, Colors, Live GUI Scale `50%–200%`, 1-or-2-Key Shortcuts | Center: 31 Live Hardware Sensors & Quick Filters | Right: Screen Recorder, Instant Replay, Screenshot & Benchmark Hub).
+- **2-Column Balanced In-Game GUI (`Dolphin HUD Configuration`)**:
+  - Press **`Insert`** or **`F12`** in-game to open a clean 2-column dashboard (Left: Position, Interactive Draggable Monitor Preview + Manual X/Y Position & Reset Layout, Layout, Font, Colors, Deferred GUI Scale `50%–200%`, 1-or-2-Key Shortcuts | Right: 31 Live Hardware Sensors & Quick Filters).
   - Automatically captures your mouse cursor while the menu is open and returns control to the game the moment you close it.
   - Automatically saves all your changes to `~/.config/dolphin-hud/config.ini`.
-- **Hardware-Accelerated Screen Recording (`F7`), Instant Replay (`F8`) & Lossless Screenshot (`F10`)**:
-  - Dedicated background recording daemon (`dolphin_hud_recorder`) with decoupled triple-buffered POSIX Shared Memory IPC isolated inside a private `0700` user runtime directory (`$XDG_RUNTIME_DIR/dolphin-hud`).
-  - Supports hardware-accelerated **HEVC (H.265 / `hvc1`)** and **H.264** via NVIDIA NVENC and VAAPI in **`.mp4 (FastStart)`**, **`.mkv (Matroska)`**, or **`.webm (WebM)`** containers, with **Adaptive CQP (CQ 16–30)** + **VBV Max Bitrate Ceiling (`4–80 Mbps`)** or **Fixed VBR**, plus **Experimental Pure `1:1` Adaptive VFR**.
-  - **Zero-Disk-Wear Instant Replay (`F8`)**: Optional In-RAM encoded packet ring buffer (`15s`, `30s`, `60s`, or `120s`, `0 MB` RAM when disabled) that flushes the last N seconds to disk on demand.
-  - **Lossless PNG Screenshot (`F10`)**: Dependency-free background PNG encoder with **Clean Game (Without HUD)** or **With HUD** capture modes, supporting both 8-bit (`RGBA`/`BGRA`) and 10-bit HDR (`A2B10G10R10`/`A2R10G10B10`) swapchains.
-  - Multi-source audio recording (Game Audio, Microphone Only, Game + Microphone mixed in stereo, or Mute) via PulseAudio/PipeWire saved directly to `$XDG_VIDEOS_DIR/DolphinHUD` (`~/Videos/DolphinHUD` or `~/Video/DolphinHUD`).
-- **In-Game Video Player & Recorded Clips Gallery**:
-  - Review saved clips directly in Column 3 of the configuration menu (`Insert` / `F12`) without leaving your game.
-  - **Multi-Threaded 60/120 FPS Decoding**: Video decoding uses multi-core decoding threads with clock resync and adaptive frame dropping under high system load, keeping audio and video tightly synchronized on 60 FPS and 120 FPS clips without stutter.
-  - **Native System Audio Playback**: Audio decodes via minimal FFmpeg AAC and streams to PulseAudio / PipeWire at 48 kHz stereo, matching your desktop system volume without extra software sliders.
-  - **Playback Controls**: Play/Pause, -5s and +5s jumps, and a draggable timeline seek bar.
-  - **Responsive Fullscreen Mode & Stepped ESC Navigation**: Press **`F`**, double-click the video, or click **`[Fullscreen]`** to expand the video across your full game viewport with aspect-ratio letterboxing. Pressing **`ESC`** in fullscreen drops back to windowed mode; pressing **`ESC`** in windowed mode closes the video player.
-  - **Zero Overhead & Clean GPU Memory Reclamation**: Closing the player via `[Close]`, the title-bar `X`, `ESC`, or `F12` instantly shuts down the background helper process and audio stream. Textures and GPU staging buffers are freed at the frame boundary (`deferred release`) to prevent driver crashes, ensuring 0 bytes VRAM and 0% CPU remain when you return to gaming.
-  - **Two-Step Clip Deletion**: Click **`[Delete]`** and confirm with **`[Confirm?]`** to permanently remove unwanted clips from disk.
 - **Universal Multi-Vendor Hardware Support & Sensor Hardening**:
   - **NVIDIA (`NVML` + Optimus `D3cold` Protection + dGPU Priority)**: Uses `libnvidia-ml.so.1` dynamically, checks `/sys/bus/pci/devices/*/power/runtime_status` before initializing NVML so sleeping laptop dGPUs (`suspended` / `D3cold`) are never woken up on battery, and iterates all NVIDIA adapters (`nvmlDeviceGetCount_v2`) to prioritize the dedicated discrete GPU (`dGPU`) via active DRM PCI Device ID matching or highest VRAM capacity.
   - **AMD Radeon & APUs (`amdgpu` + 5-Tier VRAM Bandwidth)**: Reads Linux DRM & `hwmon` sensors, supports `pp_dpm_sclk` / `pp_dpm_mclk` fallback, combines shared `GTT` memory on APUs/Steam Deck, and estimates VRAM bandwidth using `gpu_metrics` `vram_max_bandwidth` or a **5-tier VRAM capacity bus-width hierarchy** (`>=19.5 GB` -> 384-bit, `>=14.5 GB` -> 256-bit, `>=10.5 GB` -> 192-bit, `>=5.5 GB` -> 128-bit, `<5.5 GB` -> 64-bit).
@@ -129,19 +112,18 @@ Dolphin HUD is written in ISO C++26 using fixed inline storage (`std::inplace_ve
   - **Hybrid Gaming Laptops (Vulkan + DRM dGPU Selection)**: Automatically prioritizes the dedicated gaming GPU over integrated graphics by evaluating Vulkan `VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU`, PCI vendor IDs (`0x10de` NVIDIA / `0x1002` AMD discrete over `0x8086` Intel iGPU), and `boot_vga` attributes rather than static card numbering, with exact GPU model resolution via `/usr/share/hwdata/pci.ids`.
 - **High-Contrast Readability & 14-Metric Smart Color Alerts**:
   - Category color badges (`FPS` Gold, `GPU` Green, `CPU` Cyan, `RAM` Purple, `SYS` Silver), optional dimmed unit/sub-labels (`Dim Unit & Sub-Labels`), middle-dot (`·`) separators, and **Smart Color Alerts (Yellow/Red)** across 14 metrics (including GPU/CPU Temp **Yellow at `>= 72°C`**, **Red at `>= 82°C`**, GPU/CPU Load, FPS/1% Low, Frametime, VRAM, Fan, RAM, Swap, PSI, Disk Temp/I/O, and Battery).
-- **Mini Frametime Graph & CSV Benchmark Logging (`F9`)**:
-  - Optional live frametime waveform graph right on the HUD, plus 1-key CSV benchmarking (`~/Documents/dolphin_hud_benchmark.csv`) that logs Avg FPS, 1% Low, 0.1% Low, Min/Max FPS, and peak GPU/CPU temperatures and wattage.
+- **Mini Frametime Graph**:
+  - Optional live frametime waveform graph right on the HUD to spot frame-pacing spikes and micro-stutters at a glance.
 - **Optimized LLVM/Clang Toolchain & Memory Hardening**:
-  - Compiled with modern Clang, LLD linker, ThinLTO (`-flto=thin`), and `-O3` producing a compact **1.3 MB** library with memory safety verified by AddressSanitizer and UndefinedBehaviorSanitizer.
+  - Compiled with modern Clang, LLD linker, ThinLTO (`-flto=thin`), and `-O3` producing a compact standalone library with zero external media dependencies and memory safety verified by AddressSanitizer and UndefinedBehaviorSanitizer.
 
 ### Comparison with MangoHud
 
 | Aspect | **MangoHud** | **Dolphin HUD** |
 | :--- | :--- | :--- |
-| **Primary Philosophy** | Standard industry overlay with exhaustive textual config file options. | Modern all-in-one in-game experience with live visual configuration. |
-| **Configuration Workflow** | Requires closing the game and editing text configuration files (`~/.config/MangoHud/MangoHud.conf`) or using external tools like GOverlay. | **In-game 3-Column GUI (`Insert` / `F12`)**: adjust position, layout, 31 sensors, fonts, colors, GUI scale, and 1-or-2-key hotkeys live on screen without leaving the game. |
-| **Screen Recording & Replay** | Requires separate capture software (OBS Studio, GPU Screen Recorder, ReplaySorcery). | **Built-in companion recording daemon (`dolphin_hud_recorder`)** with 1-click recording (`F7`), Instant Replay (`F8`), Lossless Screenshot (`F10`), HEVC/H.264 CQP, and audio mixing. |
-| **Maturity & Ecosystem** | Extremely mature, widely adopted across Linux distros, default overlay in SteamOS GameScope. | Modern lightweight alternative designed for gamers wanting immediate visual customization and integrated clipping. |
+| **Primary Philosophy** | Standard industry overlay with exhaustive textual config file options. | Modern lightweight in-game overlay with live visual configuration. |
+| **Configuration Workflow** | Requires closing the game and editing text configuration files (`~/.config/MangoHud/MangoHud.conf`) or using external tools like GOverlay. | **In-game 2-Column GUI (`Insert` / `F12`)**: adjust position, layout, 31 sensors, fonts, colors, GUI scale, and 1-or-2-key hotkeys live on screen without leaving the game. |
+| **Maturity & Ecosystem** | Extremely mature, widely adopted across Linux distros, default overlay in SteamOS GameScope. | Modern lightweight alternative designed for gamers wanting immediate visual customization with zero external dependencies. |
 
 ---
 
@@ -167,9 +149,7 @@ sha256sum -c dolphin-hud-linux-x86_64.tar.gz.sha256
 mkdir -p ~/.local/lib/dolphin-hud ~/.local/bin ~/.local/share/vulkan/implicit_layer.d
 tar -xzf dolphin-hud-linux-x86_64.tar.gz -C ~/.local/lib/dolphin-hud/
 cp -f ~/.local/lib/dolphin-hud/dolphin-hud ~/.local/bin/dolphin-hud
-cp -f ~/.local/lib/dolphin-hud/dolphin_hud_recorder ~/.local/bin/dolphin_hud_recorder 2>/dev/null || true
-cp -f ~/.local/lib/dolphin-hud/dolphin_hud_recorder_bin ~/.local/bin/dolphin_hud_recorder_bin 2>/dev/null || true
-chmod 755 ~/.local/bin/dolphin-hud ~/.local/bin/dolphin_hud_recorder* ~/.local/lib/dolphin-hud/libdolphin_hud.so
+chmod 755 ~/.local/bin/dolphin-hud ~/.local/lib/dolphin-hud/libdolphin_hud.so
 
 # 4. Generate Vulkan implicit layer manifest:
 cat > ~/.local/share/vulkan/implicit_layer.d/VkLayer_DOLPHIN_HUD_overlay.json << EOF
@@ -223,7 +203,7 @@ EOF
 >    - Reloads udev rules via `sudo udevadm control --reload-rules` and `sudo udevadm trigger --subsystem-match=powercap`.
 >    - If Flatpak Steam (`~/.var/app/com.valvesoftware.Steam`) is installed, ensures the copied Vulkan layer manifest directory is owned by your normal user account (`chown -R $USER`).
 > 2. **During `dolphin-hud --uninstall`**:
->    - All user-space files (`~/.local/lib/dolphin-hud`, `~/.local/bin/dolphin-hud ~/.local/bin/dolphin_hud_recorder*`, Vulkan layer manifest, and `~/.config/dolphin-hud`) are removed **first without `sudo`**.
+>    - All user-space files (`~/.local/lib/dolphin-hud`, `~/.local/bin/dolphin-hud`, Vulkan layer manifest, and `~/.config/dolphin-hud`) are removed **first without `sudo`**.
 >    - If you never enabled `sudo` during installation, `dolphin-hud --uninstall` finishes immediately without asking for `sudo`.
 >    - Only if `/etc/udev/rules.d/99-dolphin-hud-*.rules` exists on your system, it asks an optional `[y/N]` prompt whether you also want to remove the system udev rule via `sudo` (so you can press `N` to skip `sudo` at any time).
 
@@ -297,20 +277,13 @@ DOLPHIN_HUD=1 ./your_game
 
 ## 4. In-Game GUI Guide & Keyboard Shortcuts
 
-Once inside a game with `DOLPHIN_HUD=1`, use these shortcuts. All 6 shortcuts support **interactive 1-key or 2-key (`Modifier + Key`, e.g., `Alt + F` or `Ctrl + Shift`) live capture** inside Column 1 of the GUI:
+Once inside a game with `DOLPHIN_HUD=1`, use these shortcuts. Both shortcuts support **interactive 1-key or 2-key (`Modifier + Key`, e.g., `Alt + F` or `Ctrl + Shift`) live capture** inside Column 1 of the GUI:
 
 | Default Key | Action |
 | :--- | :--- |
-| **`Insert` / `F12`** | Open or Close the **`Dolphin HUD Configuration Tool`** menu |
+| **`Insert` / `F12`** | Open or Close the **`Dolphin HUD Configuration`** menu |
 | **`F11`** | Quickly hide or show the HUD overlay without opening the menu |
-| **`F7`** | Start or Stop **Hardware-Accelerated Screen Recording** (`~/Videos/DolphinHUD`) |
-| **`F8`** | Save **Instant Replay** clip (flushes the last 15s–120s from RAM ring buffer to disk) |
-| **`F10`** | Take **Lossless PNG Screenshot** (Clean Game without HUD, or With HUD) |
-| **`F9`** | Start or Stop **CSV Benchmark Recording** (`~/Documents/dolphin_hud_benchmark.csv`) |
 | **`ESC`** | Close the GUI menu (or cancel active keybind capture) and return mouse control to the game |
-| **`F`** *(In Video Player)* | Toggle between Windowed and Fullscreen player view |
-| **`Double-Click`** *(On Video)* | Toggle between Windowed and Fullscreen player view |
-| **`ESC`** *(In Video Player)* | Exit fullscreen to windowed mode; if pressed in windowed mode, close the video player |
 
 > [!TIP]
 > **Steam Deck and Handheld Devices**
@@ -338,56 +311,7 @@ When **Smart Color Alerts (Yellow/Red)** is enabled in the GUI, Dolphin HUD high
 
 ---
 
-## 5. Screen Recording, Instant Replay & Lossless Screenshot
-
-Dolphin HUD includes a dedicated, lightweight background screen recording daemon (`dolphin_hud_recorder`) that runs decoupled from the game process. Frames are submitted via triple-buffered POSIX Shared Memory inside a private `0700` runtime directory (`$XDG_RUNTIME_DIR/dolphin-hud`), ensuring that hardware video encoding never introduces frame stutter or micro-freezes to your gameplay.
-
-### Hardware Encoder & GPU Readback Architecture
-To ensure high-framerate gameplay is never penalized during active recording:
-- **Hardware Encoders Supported**:
-  - **NVIDIA**: Automatic hardware acceleration via **NVENC** (`hevc_nvenc`, `h264_nvenc`) with Spatial-AQ & Temporal-AQ enabled in CQP mode.
-  - **AMD & Intel**: Automatic hardware acceleration via **VAAPI** (`hevc_vaapi`, `h264_vaapi`).
-  - **Software Fallback**: Graceful fallback to `libx265` / `libx264` if hardware encoder contexts cannot be initialized.
-- **Asynchronous GPU Readback Pipeline**:
-  - **Vulkan**: Double-buffered staging copy using `vkCmdCopyImageToBuffer` into host-cached staging memory with a bounded 2-second fence timeout. Frame submission to IPC shared memory is pipelined behind GPU transfer completion fences, eliminating CPU presentation stalls.
-  - **OpenGL**: Asynchronous dual-PBO (`GL_PIXEL_PACK_BUFFER`) ring buffer. Frame capture executes non-blocking DMA readback in `pbo[write]` while mapping the previously completed frame in `pbo[read]`.
-  - **Decoupled Worker Daemon**: Video encoding, container muxing, and audio mixing occur entirely in the standalone `dolphin_hud_recorder` process via private POSIX shared memory (`$XDG_RUNTIME_DIR/dolphin-hud`), preventing encoder overhead from impacting the game's render thread.
-
-### Key Capabilities & Codec Options
-
-| Feature | Description | Default / Recommended |
-| :--- | :--- | :--- |
-| **Video Codecs** | **HEVC (H.265 / `hvc1`)** or **H.264 (AVC)** | **H.264 (AVC)** default; **HEVC (`hvc1`)** for 50% smaller files with native playback in MPV, VLC, Haruna, and browsers. |
-| **Container Formats** | **`.mp4 (FastStart)`**, **`.mkv (Matroska)`**, or **`.webm (WebM)`** | **`.mp4 (FastStart)`** for instant web/Discord streaming. |
-| **Rate Control & Max Bitrate** | **Adaptive CQP (CQ 16–28 in GUI / 16–30 CLI)** with **VBV Max Bitrate Ceiling (`4–80 Mbps`)** or **Fixed VBR (`4–80 Mbps`)** | **Adaptive CQP (CQ 22)** with **20 Mbps Cap** so complex foliage/action stays sharp without bloated files. |
-| **Framerate & Resolution** | **Native (Match Game)**, **1440p (`2560x1440`)**, **1080p (`1920x1080`)**, or **720p (`1280x720`)** at **60, 30, 120 FPS, or Match Display** | **Native @ 60 FPS** |
-| **Experimental Adaptive VFR** | **Pure `1:1` Adaptive Variable Framerate** (`Experimental` menu bar) with configurable **Safety Max FPS (`30–240 FPS`)** | Encodes exact game frame timestamps without static 60 FPS frame duplication or drops. |
-| **Instant Replay (`F8`)** | **In-RAM Encoded Packet Ring Buffer** (**OFF / `0 MB` RAM**, **15s**, **30s**, **60s**, or **120s**) | Zero SSD/NVMe disk wear while buffering; press **`F8`** to flush `Replay_YYYYMMDD_HHMMSS.<ext>` to disk. |
-| **Lossless Screenshot (`F10`)** | **Dependency-Free Background PNG Writer** (**Clean Game Without HUD** or **With HUD**, 8-bit & 10-bit HDR) | Saved asynchronously to `Screenshot_YYYYMMDD_HHMMSS_mmm.png` with zero render stall. |
-| **Audio Capture** | Low-latency audio via PulseAudio / PipeWire: **Game Audio Only**, **Microphone Only**, **Game + Microphone (Stereo Mixed)**, or **Mute**. | **Game Audio Only** |
-| **Storage Destination** | Automatically saved to `$XDG_VIDEOS_DIR/DolphinHUD` (`~/Videos/DolphinHUD` or `~/Video/DolphinHUD`). | `~/Videos/DolphinHUD` |
-
-### How to Use Screen Recorder, Instant Replay & Screenshot
-
-1. **Start / Stop Recording (`F7`)**:
-   - Press **`F7`** in-game (or click **`[REC] Start Record`** in Column 3 of the GUI).
-   - An in-game status toast confirms recording has started. Press **`F7`** again to finalize the `.mp4`/`.mkv`/`.webm` video file in the background.
-2. **Save Instant Replay (`F8`)**:
-   - Enable **Replay Buffer** (`15s`–`120s`) in Column 3. Whenever a highlight happens, press **`F8`** (or click **`[SAVE REPLAY]`**) to instantaneously mux the RAM buffer to disk.
-3. **Take Lossless Screenshot (`F10`)**:
-   - Choose **Clean Game** or **With HUD** under Screenshot Capture Mode, then press **`F10`** (or click **`[IMG] Take Screenshot`**).
-4. **Open Save Folder**:
-   - Click the **`[DIR] Open Save Folder`** button in Column 3 of the GUI to open your recordings directory directly in your desktop file manager.
-5. **Review Clips in the In-Game Video Player**:
-   - In Column 3 of the in-game menu (`Insert` / `F12`), browse saved clips in the **Recorded Clips Gallery**.
-   - Click **`[Play]`** on any clip to launch the embedded video player (supports smooth playback up to 120 FPS).
-   - Press **`F`** or double-click the video canvas to toggle fullscreen mode. Audio plays directly through PulseAudio / PipeWire at your system volume.
-   - Press **`ESC`** to return from fullscreen to the windowed modal, then press **`ESC`** again (or click **`[Close]`** / **`X`**) to close the player. All VRAM and CPU usage immediately drops to 0%.
-   - Click **`[Delete]`** and confirm with **`[Confirm?]`** to permanently delete a clip from disk.
-
----
-
-## 6. Supported Hardware & All 31 Sensors
+## 5. Supported Hardware & All 31 Sensors
 
 ### Hardware Compatibility Matrix
 
@@ -440,22 +364,21 @@ To ensure high-framerate gameplay is never penalized during active recording:
 
 ---
 
-## 7. Tech Stack & System Architecture
+## 6. Tech Stack & System Architecture
 
 | Layer | Technology | Highlights |
 | :--- | :--- | :--- |
 | **Language & Build** | **C++26**, **Clang/LLVM 23 + LLD**, **ThinLTO (`-O3`)** | ISO C++26 zero-heap inline storage (`std::inplace_vector`), Pack Indexing, SIMD frametime analytics, ThinLTO, `-fno-plt`, stack canaries, ASan/UBSan diagnostics & static libstdc++. |
 | **Graphics Hooks** | **Vulkan Layer (`1.3`)** + **GLX/EGL Hook** | Hooks `vkQueuePresentKHR`, `glXSwapBuffers`, and `eglSwapBuffers`. |
-| **UI Framework** | **Dear ImGui (`v1.91.6`)** | Custom vertex-shaded outline/drop-shadow text & 3-Column Split View dashboard. |
+| **UI Framework** | **Dear ImGui (`v1.91.6`)** | Custom vertex-shaded outline/drop-shadow text & 2-Column Balanced dashboard. |
 | **Input Capture** | **In-Process Wayland & X11 Hooks + `evdev`** | Zero-sudo in-process Wayland `wl_keyboard`/`wl_pointer` hooking & non-blocking `evdev` with `EVIOCGRAB`. |
 | **Telemetry Engine** | **Async 500ms Worker Thread** | Zero heap allocations per frame; lock-free atomic snapshot reads. |
-| **Screen Recorder** | **POSIX SHM IPC + FFmpeg (libavcodec)** | Triple-buffered hardware-accelerated HEVC/H.264 capture & PulseAudio/PipeWire audio. |
 
 ```mermaid
 flowchart TD
     Env["Launch Option: DOLPHIN_HUD=1"] --> Init["Config Manager (~/.config/dolphin-hud/config.ini)"]
     subgraph GameProcess["Game Process (Vulkan / Proton / DXVK / vkd3d / OpenGL)"]
-        VK["Vulkan Loader (VkLayer_DOLPHIN_HUD_overlay)"] --> HUD["3-Column Split View HUD & In-Game GUI"]
+        VK["Vulkan Loader (VkLayer_DOLPHIN_HUD_overlay)"] --> HUD["2-Column Balanced HUD & In-Game GUI"]
         GL["OpenGL Wrapper (glXSwapBuffers / eglSwapBuffers)"] --> HUD
         Input["In-Process Wayland + X11 + evdev Input Manager"] --> HUD
         HUD <--> Init
@@ -465,8 +388,6 @@ flowchart TD
             CPU["CPU, RAM, Storage & Net: /proc + cpufreq + RAPL + hwmon"]
         end
         Worker -->|Lock-Free Snapshot| HUD
-        HUD -->|Private 0700 $XDG_RUNTIME_DIR/dolphin-hud SHM| RecDaemon["Recorder & Instant Replay Daemon (dolphin_hud_recorder)"]
-        HUD -->|Async Worker Thread| PNG["Lossless PNG Screenshot Writer"]
     end
 ```
 
@@ -495,7 +416,7 @@ To prevent speculation, Dolphin HUD's real-world overhead was empirically measur
 
 ---
 
-## 8. Developer Guide (Building from Source, Sanitizers & Testing)
+## 7. Developer Guide (Building from Source, Sanitizers & Testing)
 
 If you are a developer or want to compile **Dolphin HUD** from source instead of using the prebuilt binary:
 
@@ -510,7 +431,6 @@ To build Dolphin HUD from source, ensure your environment meets these specificat
 | **Linker** | **LLD (`lld`)** | Fast linking with ThinLTO (`-flto=thin`) optimization |
 | **Graphics APIs** | **Vulkan Headers & Loader (>= 1.3)** & **libglvnd (OpenGL / EGL)** | Swapchain presentation hooking |
 | **Windowing & Input** | **libX11**, **Wayland client headers**, **Linux evdev** (`linux-api-headers`) | In-game input grabbing & cursor management |
-| **Screen Recorder** | **FFmpeg development libraries** (`libavcodec`, `libavformat`, `libswscale`, `libswresample`, `libavutil`) & **libpulse** | Hardware video encoding & audio capture |
 | **Hardware Database** | **hwdata** or **pci.ids** | Discrete & integrated GPU model name identification |
 | **Asset Generator** | **Python 3.8+** | Generates embedded font C++ headers from TTF assets |
 
@@ -563,26 +483,24 @@ dolphin-hud/
 │   └── test_vulkan_headless.sh          # Headless Mesa Lavapipe Vulkan rendering & swapchain verification
 ├── src/
 │   ├── core/                            # Config manager, INI parser, native C++26 pack_indexing
-│   ├── experimental-feature/            # Pure 1:1 Adaptive VFR controller & Experimental GUI menu
 │   ├── input/                           # In-process Wayland + X11 hooks & Linux evdev mouse lock
 │   ├── layer/                           # Vulkan Implicit Layer, OpenGL GLX/EGL hooks & glibc_compat.cpp
-│   ├── recorder/                        # FFmpeg daemon, Instant Replay, PNG writer & recorder_launcher.cpp
-│   ├── telemetry/                       # Multi-vendor GPU/CPU/Storage/Net telemetry & CSV benchmark
-│   └── ui/                              # Dear ImGui 3-column GUI menu, two-tone HUD & embedded fonts
+│   ├── telemetry/                       # Multi-vendor GPU/CPU/Storage/Net telemetry & frametime analytics
+│   └── ui/                              # Dear ImGui 2-column GUI menu, two-tone HUD & embedded fonts
 └── tests/
     ├── test_main.cpp                    # Doctest entrypoint, CLI filter & probe flag dispatcher
     ├── test_common.hpp                  # RAII ScopedTempDir, binary locators & doctest shims
-    ├── suites/                          # Modular test suites (core, telemetry, layer ABI, recorder, input)
+    ├── suites/                          # Modular test suites (core, telemetry, layer ABI, input)
     └── tools/                           # Sensor probe hardware diagnostics CLI tool
 ```
 
 ---
 
-## 9. Troubleshooting & FAQ
+## 8. Troubleshooting & FAQ
 
 1. **Input handling, mouse cursor isolation, and shortcut keys:**
    - **Preventing mouse click-through and camera spinning (Steam Proton & Native)**: For Steam Proton games, launch with `~/.local/bin/dolphin-hud %command%`. Dolphin HUD isolates the cursor in-process via non-blocking `EVIOCGRAB` so clicks inside the GUI menu never bleed into the game, camera rotation stays locked, and no double cursor appears.
-   - **`ESC` & `F` key navigation in the video player**: When the video player modal is open, `InputManager` routes keys directly to the player: pressing `ESC` while fullscreen returns to windowed mode, and pressing `ESC` in windowed mode closes the video player without closing the main HUD overlay. Pressing `F` toggles fullscreen. Pressing `ESC` when the video player is closed dismisses the GUI menu and returns mouse control to the game.
+   - **Closing the GUI menu**: Pressing `ESC` (or your Toggle Menu hotkey, `Insert` / `F12`) dismisses the GUI menu and immediately returns mouse control to the game.
 2. **The `sudo` mechanism and CPU wattage telemetry:**
    - **100% Sudo-Free by Default**: Dolphin HUD installs and executes entirely in user space (`~/.local/`). All metrics (FPS, frametimes, NVIDIA/AMD/Intel GPU sensors, RAM, Swap, PSI, Disk I/O, NVMe, Network, and input shortcuts) function out of the box without root access or custom groups.
    - **CPU Wattage Without Sudo**: If kernel RAPL counters are root-only (`0400`), Dolphin HUD automatically uses Layer 2 (real-time dynamic estimation using PL1 power ceiling `constraint_0_max_power_uw` and CPU boost frequency)—wattage remains accurate and never gets stuck at `0 W`.
@@ -596,7 +514,7 @@ dolphin-hud/
 
 ---
 
-## 10. Contributing, Credits & License
+## 9. Contributing, Credits & License
 
 ### Contributing
 Pull requests, issue reports, and hardware test feedback are always welcome! Before opening a PR, please run `./build/dolphin_hud_test` to ensure all modular doctest suites and memory safety tests pass.

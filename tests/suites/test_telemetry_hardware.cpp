@@ -28,7 +28,7 @@ struct RamExpect {
   float psi_pct;       // < 0 -> PSI must be reported as unavailable
 };
 
-// Tests all 23 metrics, Low FPS engine, Scene-Stall Reset, API switching, and Benchmark CSV
+// Tests all core metrics, Low FPS engine, Scene-Stall Reset, and API switching
 void verify_all_features_on_device(dolphin_hud::TelemetryCollector& tc, const char* device_title,
                                    const RamExpect* ram_expect = nullptr) {
   INFO("Device Profile: ", device_title);
@@ -43,8 +43,7 @@ void verify_all_features_on_device(dolphin_hud::TelemetryCollector& tc, const ch
   tc.on_simulated_frame_dt(16.6f, true);
   tc.on_simulated_frame_dt(420.0f, true);  // 420ms loading stall -> must auto-reset ring buffer!
 
-  // 3. Start Benchmark CSV Recording + Simulate 100 frames
-  tc.start_benchmark();
+  // 3. Simulate 100 frames
   for (int i = 0; i < 96; ++i) {
     tc.on_simulated_frame_dt(6.944f, true);
   }
@@ -52,7 +51,6 @@ void verify_all_features_on_device(dolphin_hud::TelemetryCollector& tc, const ch
     tc.on_simulated_frame_dt(20.0f, true);
   }
   tc.poll_once_sync();
-  tc.stop_benchmark();
 
   TelemetryData d = tc.get_snapshot();
 
@@ -78,13 +76,6 @@ void verify_all_features_on_device(dolphin_hud::TelemetryCollector& tc, const ch
                 d.cpu_load_pct, d.cpu_clock_mhz, d.cpu_temp_c, d.cpu_power_w, d.ram_used_gb,
                 d.ram_total_gb, d.local_time_str);
 
-  char detail_bench[160];
-  std::snprintf(detail_bench, sizeof(detail_bench),
-                "CSV AVG=%.1f | 1%%Low=%.1f | PeakGPU=%dC/%.1fW | PeakCPU=%dC/%.1fW",
-                d.last_benchmark.avg_fps, d.last_benchmark.fps_1pct_low,
-                d.last_benchmark.max_gpu_temp_c, d.last_benchmark.max_gpu_power_w,
-                d.last_benchmark.max_cpu_temp_c, d.last_benchmark.max_cpu_power_w);
-
   const bool is_real_hw = (ram_expect == nullptr);
   const bool hw_detect_ok =
       is_real_hw
@@ -101,11 +92,6 @@ void verify_all_features_on_device(dolphin_hud::TelemetryCollector& tc, const ch
                     std::strlen(d.local_time_str) >= 4 && api_switch_ok)
                  : (d.cpu_load_pct > 0.0f && d.cpu_clock_mhz > 0 && d.cpu_temp_c > 0 &&
                     d.cpu_power_w > 0.0f && d.ram_total_gb > 0.0f && api_switch_ok);
-  const bool bench_ok =
-      is_real_hw ? (d.last_benchmark.has_result && d.last_benchmark.avg_fps > 120.0f &&
-                    d.last_benchmark.max_gpu_temp_c >= 0 && d.last_benchmark.max_cpu_temp_c >= 0)
-                 : (d.last_benchmark.has_result && d.last_benchmark.avg_fps > 120.0f &&
-                    d.last_benchmark.max_gpu_temp_c > 0 && d.last_benchmark.max_cpu_power_w > 0);
 
   check_cond(hw_detect_ok, "1. Hardware Model & Vendor Auto-Detection", detail_hw);
   check_cond(d.fps > 80.0f && d.fps_avg > 120.0f && d.fps_1pct_low >= 45.0f &&
@@ -113,7 +99,6 @@ void verify_all_features_on_device(dolphin_hud::TelemetryCollector& tc, const ch
              "2. FPS, AVG, 1% Low, 0.1% Low & Stall Reset", detail_fps);
   check_cond(gpu_sensors_ok, "3. All 7 GPU Sensors (Load/Clk/VRAM/BW/Tmp/Fan/W)", detail_gpu);
   check_cond(cpu_sensors_ok, "4. All 7 CPU/RAM/System Sensors & API Hook", detail_cpu);
-  check_cond(bench_ok, "5. Benchmark CSV Recorder & Peak Sensor Log", detail_bench);
 
   // 6. Extended RAM sensors (Game RAM / Swap / Memory Pressure - 100% sudo-free)
   char psi_str[24], swap_str[32];

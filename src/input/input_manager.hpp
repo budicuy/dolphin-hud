@@ -21,10 +21,6 @@ enum class KeybindTarget {
   None = 0,
   ToggleGui,
   ToggleHud,
-  ToggleBenchmark,
-  ToggleRecord,
-  SaveReplay,
-  TakeScreenshot,
 };
 
 // Check whether a key event matches a configured keybind given currently pressed keys

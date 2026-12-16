@@ -47,15 +47,6 @@ struct FrameResources {
   VkCommandBuffer command_buffer = VK_NULL_HANDLE;
   VkFence fence = VK_NULL_HANDLE;
   VkSemaphore semaphore = VK_NULL_HANDLE;
-
-  // Staging resources for screen recording & screenshot capture
-  VkBuffer staging_buffer = VK_NULL_HANDLE;
-  VkDeviceMemory staging_memory = VK_NULL_HANDLE;
-  void* mapped_ptr = nullptr;
-  VkDeviceSize buffer_size = 0;
-  bool is_coherent = false;
-  bool has_valid_capture = false;
-  bool has_valid_screenshot = false;
 };
 
 struct DeviceData {
@@ -141,8 +132,6 @@ struct SwapchainData {
   std::vector<FrameResources> frames;
   ImGuiContext* imgui_context = nullptr;
   bool imgui_initialized = false;
-  bool supports_transfer_src = false;
-  std::chrono::steady_clock::time_point last_capture_time{};
 };
 
 extern std::mutex g_map_mutex;

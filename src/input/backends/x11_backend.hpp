@@ -49,10 +49,12 @@ private:
   void worker_loop();
   void stop_worker();
   void ensure_blank_cursor_locked(void* dpy, unsigned long root) noexcept;
+  void ensure_native_cursor_locked(void* dpy) noexcept;
 
   void* x11_lib_ = nullptr;
   void* x11_display_ = nullptr;
   unsigned long blank_cursor_ = 0;
+  unsigned long native_cursor_ = 0;
   bool x11_attempted_ = false;
   char prev_x11_keymap_[32] = {0};
 

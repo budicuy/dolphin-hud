@@ -22,27 +22,15 @@ if [ ! -f "$BUILD_DIR/libdolphin_hud.so" ]; then
 fi
 
 mkdir -p "$LIB_DIR" "$BIN_DIR" "$VULKAN_LAYER_DIR" "$FONT_DIR"
-rm -f "$BIN_DIR/dolphin_hud_test"
+rm -f "$BIN_DIR/dolphin_hud_test" "$BIN_DIR/dolphin_hud_recorder" "$BIN_DIR/dolphin_hud_recorder_bin" \
+      "$LIB_DIR/dolphin_hud_recorder" "$LIB_DIR/dolphin_hud_recorder_bin"
 
 echo "[*] Installing local build binaries..."
-cp -f "$BUILD_DIR/libdolphin_hud.so" "$LIB_DIR/libdolphin_hud.so"
-chmod 755 "$LIB_DIR/libdolphin_hud.so"
+install -m 755 "$BUILD_DIR/libdolphin_hud.so" "$LIB_DIR/libdolphin_hud.so"
 
 if [ -f "$BUILD_DIR/dolphin_hud_test" ]; then
     cp -f "$BUILD_DIR/dolphin_hud_test" "$LIB_DIR/dolphin_hud_test"
     chmod 755 "$LIB_DIR/dolphin_hud_test"
-fi
-
-if [ -f "$BUILD_DIR/dolphin_hud_recorder" ]; then
-    cp -f "$BUILD_DIR/dolphin_hud_recorder" "$BIN_DIR/dolphin_hud_recorder"
-    cp -f "$BUILD_DIR/dolphin_hud_recorder" "$LIB_DIR/dolphin_hud_recorder"
-    chmod 755 "$BIN_DIR/dolphin_hud_recorder" "$LIB_DIR/dolphin_hud_recorder"
-fi
-
-if [ -f "$BUILD_DIR/dolphin_hud_recorder_bin" ]; then
-    cp -f "$BUILD_DIR/dolphin_hud_recorder_bin" "$BIN_DIR/dolphin_hud_recorder_bin"
-    cp -f "$BUILD_DIR/dolphin_hud_recorder_bin" "$LIB_DIR/dolphin_hud_recorder_bin"
-    chmod 755 "$BIN_DIR/dolphin_hud_recorder_bin" "$LIB_DIR/dolphin_hud_recorder_bin"
 fi
 
 if [ -f "$SCRIPT_DIR/uninstall.sh" ]; then

@@ -50,6 +50,10 @@ void X11Backend::shutdown() noexcept {
         fn_xfree_cursor_(x11_display_, blank_cursor_);
         blank_cursor_ = 0;
       }
+      if (native_cursor_ != 0 && fn_xfree_cursor_) {
+        fn_xfree_cursor_(x11_display_, native_cursor_);
+        native_cursor_ = 0;
+      }
       if (fn_xclose_display_) {
         fn_xclose_display_(x11_display_);
       }
@@ -102,6 +106,20 @@ void X11Backend::ensure_blank_cursor_locked(void* dpy, unsigned long root) noexc
   }
 }
 
+void X11Backend::ensure_native_cursor_locked(void* dpy) noexcept {
+  if (native_cursor_ != 0 || !dpy || !x11_lib_) return;
+
+  using PFN_XCreateFontCursor = Cursor (*)(Display*, unsigned int);
+  auto fn_create_font_cursor =
+      reinterpret_cast<PFN_XCreateFontCursor>(dlsym(x11_lib_, "XCreateFontCursor"));
+  if (!fn_create_font_cursor) return;
+
+  // XC_left_ptr (68): standard native desktop arrow cursor
+  constexpr unsigned int kXcLeftPtr = 68u;
+  native_cursor_ =
+      static_cast<unsigned long>(fn_create_font_cursor(static_cast<Display*>(dpy), kXcLeftPtr));
+}
+
 void X11Backend::init_x11() {
   if (x11_attempted_) return;
   x11_attempted_ = true;
@@ -109,12 +127,10 @@ void X11Backend::init_x11() {
   x11_lib_ = dlopen("libX11.so.6", RTLD_LAZY | RTLD_LOCAL);
   if (!x11_lib_) return;
 
+  // Note: Do NOT call XInitThreads() here — calling it after Wine/Proton has already opened
+  // X11 displays corrupts Xlib's global locking pointers. Our private x11_display_ is already
+  // serialized by dpy_mutex_.
   using PFN_XOpenDisplay = Display* (*)(const char*);
-  using PFN_XInitThreads = int (*)();
-  auto fnInitThreads = reinterpret_cast<PFN_XInitThreads>(dlsym(x11_lib_, "XInitThreads"));
-  if (fnInitThreads) {
-    fnInitThreads();
-  }
 
   auto fnOpen = reinterpret_cast<PFN_XOpenDisplay>(dlsym(x11_lib_, "XOpenDisplay"));
   fn_xclose_display_ = reinterpret_cast<PFN_XCloseDisplay>(dlsym(x11_lib_, "XCloseDisplay"));
@@ -258,63 +274,15 @@ void X11Backend::worker_loop() {
   }
 }
 
-void X11Backend::set_grab(bool grab) {
-  if (!grab && !x11_display_) {
-    is_grabbed_.store(false, std::memory_order_relaxed);
-    keyboard_grabbed_.store(false, std::memory_order_relaxed);
-    pointer_cursor_hidden_.store(false, std::memory_order_relaxed);
-    return;
-  }
-  init_x11();
-  if (!x11_display_ || !x11_lib_) {
-    is_grabbed_.store(false, std::memory_order_relaxed);
-    keyboard_grabbed_.store(false, std::memory_order_relaxed);
-    pointer_cursor_hidden_.store(false, std::memory_order_relaxed);
-    return;
-  }
-
-  auto* dpy = static_cast<Display*>(x11_display_);
-  std::lock_guard<std::mutex> dpy_lock(dpy_mutex_);
-  if (grab) {
-    Window root = fn_xdefault_root_ ? fn_xdefault_root_(dpy) : 0;
-    ensure_blank_cursor_locked(dpy, root);
-    const unsigned long cursor_arg = blank_cursor_;
-
-    bool ptr_ok = false;
-    if (root != 0 && fn_xgrab_pointer_) {
-      // PointerMotionMask (64) | ButtonPressMask (4) | ButtonReleaseMask (8) = 76
-      // GrabModeAsync = 1, CurrentTime = 0
-      const int res = fn_xgrab_pointer_(dpy, root, False, 76u, 1, 1, 0, cursor_arg, 0);
-      ptr_ok = (res == 0 /* GrabSuccess */);
-    }
-
-    bool kbd_ok = false;
-    if (root != 0 && fn_xgrab_keyboard_) {
-      // GrabModeAsync = 1, CurrentTime = 0
-      const int kbd_res = fn_xgrab_keyboard_(dpy, root, False, 1, 1, 0);
-      kbd_ok = (kbd_res == 0 /* GrabSuccess */);
-    }
-
-    is_grabbed_.store(ptr_ok, std::memory_order_relaxed);
-    keyboard_grabbed_.store(kbd_ok, std::memory_order_relaxed);
-    pointer_cursor_hidden_.store(ptr_ok && (blank_cursor_ != 0), std::memory_order_relaxed);
-  } else {
-    if (fn_xungrab_pointer_) {
-      fn_xungrab_pointer_(dpy, 0);
-    }
-    if (fn_xungrab_keyboard_) {
-      fn_xungrab_keyboard_(dpy, 0);
-    }
-    is_grabbed_.store(false, std::memory_order_relaxed);
-    keyboard_grabbed_.store(false, std::memory_order_relaxed);
-    pointer_cursor_hidden_.store(false, std::memory_order_relaxed);
-    for (int i = 0; i < 3; ++i) {
-      mouse_down_[i].store(false, std::memory_order_relaxed);
-    }
-  }
-  if (fn_xflush_) {
-    fn_xflush_(dpy);
-  }
+void X11Backend::set_grab(bool /*grab*/) {
+  // Never call XGrabPointer or XGrabKeyboard on X11/XWayland:
+  // Proven via live Proton/UE4 (Wuthering Waves) profiling that XGrabPointer with
+  // owner_events=False deadlocks winex11.drv's main message loop ("Hang detected on GameThread").
+  // Non-blocking XQueryPointer / XTranslateCoordinates / XQueryKeymap in worker_loop() remain
+  // active; full hardware click isolation is provided by EvdevBackend (EVIOCGRAB) when available.
+  is_grabbed_.store(false, std::memory_order_relaxed);
+  keyboard_grabbed_.store(false, std::memory_order_relaxed);
+  pointer_cursor_hidden_.store(false, std::memory_order_relaxed);
 }
 
 void X11Backend::dispatch_mouse_buttons(InputManager& mgr, bool left, bool right, bool middle,

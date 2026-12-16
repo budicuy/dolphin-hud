@@ -1,15 +1,9 @@
-#include "vulkan_capture.hpp"
 #include "vulkan_hooks.hpp"
-#include "vulkan_player_stream.hpp"
 #include "vulkan_swapchain.hpp"
 
 #include "config.hpp"
-#if DOLPHIN_HUD_ENABLE_EXPERIMENTAL
-#include "adaptive_vfr.hpp"
-#endif
 #include "input_manager.hpp"
 #include "overlay_ui.hpp"
-#include "recorder_ipc.hpp"
 #include "telemetry.hpp"
 
 #include "backends/imgui_impl_vulkan.h"
@@ -101,37 +95,19 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
     dd->ResetFences(dd->device, 1, &frame.fence);
     dd->ResetCommandBuffer(frame.command_buffer, 0);
 
-    // If recording/replay or screenshot copy finished on previous fence, submit to controller
-    process_frame_capture_readback(dd, sd.get(), frame, cfg);
-
     float w = static_cast<float>(sd->extent.width);
     float h = static_cast<float>(sd->extent.height);
-
-    bool take_shot = dolphin_hud::RecorderController::instance().consume_screenshot_request() &&
-                     sd->supports_transfer_src;
-    bool clean_shot_recorded = false;
 
     VkCommandBufferBeginInfo begin_info{};
     begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     dd->BeginCommandBuffer(frame.command_buffer, &begin_info);
 
-    // Clean Game Screenshot (Tanpa HUD): copy swapchain image BEFORE ImGui render pass!
-    if (take_shot && !cfg.screenshot_with_hud && ensure_frame_capture_buffer(dd, sd.get(), frame)) {
-      record_image_copy_to_staging(dd, sd.get(), frame);
-      frame.has_valid_screenshot = true;
-      clean_shot_recorded = true;
-    }
-
     {
       std::lock_guard<std::mutex> imgui_lock(g_vulkan_imgui_mutex);
-      set_current_rendering_swapchain(sd.get());
       ImGui::SetCurrentContext(sd->imgui_context);
       ImGuiIO& io = ImGui::GetIO();
       io.DisplaySize = ImVec2(w, h);
-
-      // Safe deferred texture release (vulkan_player_texture_releaser sets pending_release)
-      check_and_perform_player_release(dd);
 
       {
         std::lock_guard<std::mutex> cfg_lock(dolphin_hud::get_config_mutex());
@@ -145,9 +121,6 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
         ImGui::Render();
       }
 
-      // Copy pending video playback frame from staging buffer to optimal VkImage
-      record_player_texture_upload(dd, frame.command_buffer);
-
       VkRenderPassBeginInfo rp_begin{};
       rp_begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
       rp_begin.renderPass = sd->render_pass;
@@ -158,52 +131,6 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
       ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), frame.command_buffer);
 
       dd->CmdEndRenderPass(frame.command_buffer);
-
-      set_current_rendering_swapchain(nullptr);
-    }
-
-    // Record GPU copy of swapchain image to staging buffer if recording/replay is active (with
-    // jitter-resilient pacing / adaptive VFR) or if Screenshot With HUD was requested
-    bool should_capture_frame = false;
-    if (dolphin_hud::RecorderController::instance().is_capturing_frames() &&
-        sd->supports_transfer_src) {
-      auto now = std::chrono::steady_clock::now();
-#if DOLPHIN_HUD_ENABLE_EXPERIMENTAL
-      if (dolphin_hud::experimental::AdaptiveVfrController::is_vfr_active(cfg)) {
-        if (dolphin_hud::experimental::AdaptiveVfrController::should_capture_frame(
-                now, sd->last_capture_time, cfg.record_vfr_max_fps)) {
-          sd->last_capture_time = now;
-          should_capture_frame = true;
-        }
-      } else
-#endif
-      {
-        int rec_fps = (cfg.record_fps > 0) ? cfg.record_fps : 60;
-        auto target_interval = std::chrono::microseconds(1000000 / rec_fps);
-        auto min_interval = target_interval * 70 / 100;
-        if (sd->last_capture_time == std::chrono::steady_clock::time_point{} ||
-            now - sd->last_capture_time >= min_interval) {
-          sd->last_capture_time = now;
-          should_capture_frame = true;
-        }
-      }
-    } else {
-      sd->last_capture_time = std::chrono::steady_clock::time_point{};
-    }
-
-    bool want_hud_shot = (take_shot && cfg.screenshot_with_hud);
-    if (!clean_shot_recorded && (should_capture_frame || want_hud_shot) &&
-        ensure_frame_capture_buffer(dd, sd.get(), frame)) {
-      record_image_copy_to_staging(dd, sd.get(), frame);
-      frame.has_valid_capture = should_capture_frame;
-      if (want_hud_shot) {
-        frame.has_valid_screenshot = true;
-      }
-    } else if (!clean_shot_recorded) {
-      frame.has_valid_capture = false;
-      frame.has_valid_screenshot = false;
-    } else {
-      frame.has_valid_capture = false;
     }
 
     dd->EndCommandBuffer(frame.command_buffer);
@@ -237,6 +164,8 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
     VkQueue target_queue = dd->graphics_queue ? dd->graphics_queue : queue;
     VkResult pres_res = VK_SUCCESS;
     {
+      // Per Vulkan spec, vkQueueSubmit and vkQueuePresentKHR on the same VkQueue require
+      // external synchronization; hold dd->queue_mutex across both to prevent driver races.
       std::lock_guard<std::mutex> qlock(dd->queue_mutex);
       VkResult sub_res = dd->QueueSubmit(target_queue, 1, &submit_info, frame.fence);
       if (sub_res == VK_SUCCESS) {
@@ -264,7 +193,7 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
         }
       } else {
         // QueueSubmit failed: frame.fence was reset and remains unsignaled.
-        // Submit an empty batch or recreate in signaled state so future frames do not deadlock
+        // Submit an empty batch or recreate in signaled state so future frames do not deadlock.
         VkSubmitInfo empty_sub{};
         empty_sub.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
         if (dd->QueueSubmit(target_queue, 1, &empty_sub, frame.fence) != VK_SUCCESS) {
@@ -278,7 +207,6 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
       }
     }
 
-    dolphin_hud::RecorderController::instance().sync_replay_state(cfg, w, h);
     return pres_res;
   } catch (...) {
     DeviceData* dd = find_device_data(get_dispatch_key(queue));

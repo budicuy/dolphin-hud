@@ -13,6 +13,7 @@ struct HudConfig;
 struct EvdevDevice {
   int fd = -1;
   bool is_mouse = false;
+  bool is_keyboard = false;
   bool is_grabbed = false;
 };
 
@@ -34,6 +35,7 @@ public:
   void shutdown() noexcept;
 
   bool is_mouse_grabbed() const noexcept;
+  bool has_keyboard() const noexcept;
   const std::vector<EvdevDevice>& devices() const noexcept { return devices_; }
 
 private:

@@ -70,8 +70,10 @@ void EvdevBackend::scan_devices() {
       if (has_key) ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keybit)), keybit);
 
       bool is_mouse_dev = has_rel && test_bit(REL_X, relbit) && test_bit(BTN_LEFT, keybit);
-      if (has_key || has_rel) {
-        devices_.push_back({fd, is_mouse_dev, false});
+      bool is_kbd_dev = has_key && (test_bit(KEY_ESC, keybit) || test_bit(KEY_F12, keybit) ||
+                                    test_bit(KEY_ENTER, keybit));
+      if (is_mouse_dev || is_kbd_dev) {
+        devices_.push_back({fd, is_mouse_dev, is_kbd_dev, false});
         continue;
       }
     }
@@ -116,6 +118,15 @@ void EvdevBackend::set_grab(bool grab) {
 bool EvdevBackend::is_mouse_grabbed() const noexcept {
   for (const auto& dev : devices_) {
     if (dev.is_mouse && dev.is_grabbed) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool EvdevBackend::has_keyboard() const noexcept {
+  for (const auto& dev : devices_) {
+    if (dev.is_keyboard) {
       return true;
     }
   }

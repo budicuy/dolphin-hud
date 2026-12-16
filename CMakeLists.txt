@@ -49,7 +49,6 @@ option(DOLPHIN_HUD_NATIVE_ARCH "Optimize for host CPU microarchitecture (-march=
 option(ENABLE_ASAN "Enable AddressSanitizer and LeakSanitizer" OFF)
 option(ENABLE_UBSAN "Enable UndefinedBehaviorSanitizer" OFF)
 option(ENABLE_TSAN "Enable ThreadSanitizer" OFF)
-option(DOLPHIN_HUD_ENABLE_EXPERIMENTAL "Enable isolated experimental features" ON)
 
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(DOLPHIN_HUD_ENABLE_DEBUG_LOGGING_DEFAULT ON)
@@ -60,19 +59,6 @@ option(DOLPHIN_HUD_ENABLE_DEBUG_LOGGING "Enable development and trace/debug logg
 
 if(DOLPHIN_HUD_ENABLE_DEBUG_LOGGING)
     add_compile_definitions(DOLPHIN_HUD_ENABLE_DEBUG_LOGGING=1)
-endif()
-
-if(DOLPHIN_HUD_ENABLE_EXPERIMENTAL)
-    add_compile_definitions(DOLPHIN_HUD_ENABLE_EXPERIMENTAL=1)
-    set(DOLPHIN_HUD_EXPERIMENTAL_SOURCES
-        src/experimental-feature/adaptive_vfr.cpp
-    )
-    set(DOLPHIN_HUD_EXPERIMENTAL_INCLUDES
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/experimental-feature
-    )
-else()
-    set(DOLPHIN_HUD_EXPERIMENTAL_SOURCES "")
-    set(DOLPHIN_HUD_EXPERIMENTAL_INCLUDES "")
 endif()
 
 if(DOLPHIN_HUD_NATIVE_ARCH)
@@ -236,15 +222,12 @@ add_library(dolphin_hud_common_obj OBJECT
     src/core/logger.cpp
     src/telemetry/telemetry.cpp
     src/telemetry/analytics/frametime_analyzer.cpp
-    src/telemetry/analytics/benchmark_recorder.cpp
     src/telemetry/providers/cpu_provider.cpp
     src/telemetry/providers/ram_provider.cpp
     src/telemetry/providers/system_provider.cpp
     src/telemetry/providers/gpu_nvidia.cpp
     src/telemetry/providers/gpu_drm.cpp
     src/telemetry/providers/gpu_levelzero.cpp
-    src/recorder/png_writer.cpp
-    src/recorder/recorder_ipc.cpp
     src/input/backends/evdev_backend.cpp
     src/input/backends/wayland_backend.cpp
     src/input/backends/x11_backend.cpp
@@ -253,7 +236,6 @@ add_library(dolphin_hud_common_obj OBJECT
     src/ui/overlay_ui.cpp
     ${IMGUI_CORE_SOURCES}
     ${DOLPHIN_HUD_GLIBC_COMPAT_SOURCES}
-    ${DOLPHIN_HUD_EXPERIMENTAL_SOURCES}
 )
 
 set_target_properties(dolphin_hud_common_obj PROPERTIES
@@ -271,9 +253,7 @@ target_include_directories(dolphin_hud_common_obj PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/input
     ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder
     ${CMAKE_CURRENT_SOURCE_DIR}/src/layer
-    ${DOLPHIN_HUD_EXPERIMENTAL_INCLUDES}
     ${imgui_SOURCE_DIR}
     ${imgui_SOURCE_DIR}/backends
     ${DOLPHIN_HUD_GL_INCLUDE_DIR}
@@ -286,8 +266,6 @@ add_library(dolphin_hud SHARED
     $<TARGET_OBJECTS:dolphin_hud_common_obj>
     src/layer/vulkan_hooks.cpp
     src/layer/vulkan_swapchain.cpp
-    src/layer/vulkan_capture.cpp
-    src/layer/vulkan_player_stream.cpp
     src/layer/vulkan_layer.cpp
     src/layer/opengl_hook.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp
@@ -303,9 +281,7 @@ target_include_directories(dolphin_hud PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/input
     ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder
     ${CMAKE_CURRENT_SOURCE_DIR}/src/layer
-    ${DOLPHIN_HUD_EXPERIMENTAL_INCLUDES}
     ${imgui_SOURCE_DIR}
     ${imgui_SOURCE_DIR}/backends
     ${Vulkan_INCLUDE_DIRS}
@@ -339,7 +315,7 @@ set_target_properties(dolphin_hud PROPERTIES
     OUTPUT_NAME "dolphin_hud"
 )
 
-# CLI Test Runner for Config, Telemetry, Layer ABI, Recorder & Input (Modular Doctest)
+# CLI Test Runner for Config, Telemetry, Layer ABI & Input (Modular Doctest)
 add_executable(dolphin_hud_test
     $<TARGET_OBJECTS:dolphin_hud_common_obj>
     tests/test_main.cpp
@@ -348,9 +324,7 @@ add_executable(dolphin_hud_test
     tests/suites/test_telemetry_hardware.cpp
     tests/suites/test_telemetry_analytics.cpp
     tests/suites/test_layer_abi.cpp
-    tests/suites/test_recorder_player.cpp
     tests/suites/test_input.cpp
-    src/recorder/recorder_player.cpp
 )
 
 target_include_directories(dolphin_hud_test PRIVATE
@@ -363,9 +337,7 @@ target_include_directories(dolphin_hud_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/input
     ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder
     ${CMAKE_CURRENT_SOURCE_DIR}/src/layer
-    ${DOLPHIN_HUD_EXPERIMENTAL_INCLUDES}
     ${imgui_SOURCE_DIR}
     ${imgui_SOURCE_DIR}/backends
     ${DOLPHIN_HUD_GL_INCLUDE_DIR}
@@ -412,125 +384,6 @@ if(DOLPHIN_HUD_CTEST_ENV)
     set_property(TEST dolphin_hud_test PROPERTY ENVIRONMENT ${DOLPHIN_HUD_CTEST_ENV})
 endif()
 
-# Screen Recorder Helper Daemon (Mandatory Minimal Hardware Static FFmpeg - Opsi A)
-set(FFMPEG_MINIMAL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build/ffmpeg_minimal" CACHE PATH "Path to minimal static FFmpeg build")
-
-find_package(PkgConfig REQUIRED)
-find_package(ZLIB REQUIRED)
-
-pkg_check_modules(PULSE REQUIRED IMPORTED_TARGET libpulse)
-pkg_check_modules(LIBVA REQUIRED IMPORTED_TARGET libva)
-pkg_check_modules(LIBVA_DRM REQUIRED IMPORTED_TARGET libva-drm)
-pkg_check_modules(LIBDRM REQUIRED IMPORTED_TARGET libdrm)
-
-set(FFMPEG_LIBS_FOUND FALSE)
-if(EXISTS "${FFMPEG_MINIMAL_DIR}/lib/libavformat.a" AND
-   EXISTS "${FFMPEG_MINIMAL_DIR}/lib/libavcodec.a" AND
-   EXISTS "${FFMPEG_MINIMAL_DIR}/lib/libswscale.a" AND
-   EXISTS "${FFMPEG_MINIMAL_DIR}/lib/libswresample.a" AND
-   EXISTS "${FFMPEG_MINIMAL_DIR}/lib/libavutil.a" AND
-   EXISTS "${FFMPEG_MINIMAL_DIR}/include/libavformat/avformat.h")
-    find_program(NM_EXE NAMES nm llvm-nm)
-    if(NM_EXE)
-        execute_process(
-            COMMAND ${NM_EXE} "${FFMPEG_MINIMAL_DIR}/lib/libavformat.a"
-            COMMAND grep -q "ff_mov_demuxer"
-            RESULT_VARIABLE NM_RES
-        )
-        if(NM_RES EQUAL 0)
-            set(FFMPEG_LIBS_FOUND TRUE)
-        endif()
-    else()
-        set(FFMPEG_LIBS_FOUND TRUE)
-    endif()
-endif()
-
-if(NOT FFMPEG_LIBS_FOUND)
-    message(STATUS "Building minimal static FFmpeg dependency via scripts/build_static_ffmpeg.sh...")
-    execute_process(
-        COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_static_ffmpeg.sh" "${FFMPEG_MINIMAL_DIR}"
-        RESULT_VARIABLE FFMPEG_BUILD_RES
-    )
-    if(NOT FFMPEG_BUILD_RES EQUAL 0)
-        message(FATAL_ERROR "Failed to build minimal static FFmpeg! Check output above.")
-    endif()
-endif()
-
-add_executable(dolphin_hud_recorder_bin
-    src/recorder/recorder_main.cpp
-    src/recorder/recorder_player.cpp
-    ${DOLPHIN_HUD_GLIBC_COMPAT_SOURCES}
-)
-
-target_compile_definitions(dolphin_hud_recorder_bin PRIVATE
-    DOLPHIN_HUD_RECORDER_DAEMON=1
-)
-
-target_include_directories(dolphin_hud_recorder_bin PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/core
-    ${FFMPEG_MINIMAL_DIR}/include
-)
-
-target_compile_options(dolphin_hud_recorder_bin PRIVATE
-    -ffunction-sections
-    -fdata-sections
-)
-
-target_link_libraries(dolphin_hud_recorder_bin PRIVATE
-    ${FFMPEG_MINIMAL_DIR}/lib/libavformat.a
-    ${FFMPEG_MINIMAL_DIR}/lib/libavcodec.a
-    ${FFMPEG_MINIMAL_DIR}/lib/libswscale.a
-    ${FFMPEG_MINIMAL_DIR}/lib/libswresample.a
-    ${FFMPEG_MINIMAL_DIR}/lib/libavutil.a
-    PkgConfig::PULSE
-    PkgConfig::LIBVA
-    PkgConfig::LIBVA_DRM
-    PkgConfig::LIBDRM
-    ZLIB::ZLIB
-    m
-    Threads::Threads
-    ${CMAKE_DL_LIBS}
-)
-
-target_link_options(dolphin_hud_recorder_bin PRIVATE
-    -Wl,--gc-sections
-    ${DOLPHIN_HUD_GLIBC_COMPAT_LINK_OPTS}
-)
-if(NOT USE_SANITIZERS)
-    target_link_options(dolphin_hud_recorder_bin PRIVATE
-        $<$<LINK_LANGUAGE:CXX>:-static-libstdc++>
-        -static-libgcc
-    )
-endif()
-
-# Universal lightweight container-aware launcher
-add_executable(dolphin_hud_recorder
-    src/recorder/recorder_launcher.cpp
-    ${DOLPHIN_HUD_GLIBC_COMPAT_SOURCES}
-)
-target_include_directories(dolphin_hud_recorder PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/core
-)
-target_link_libraries(dolphin_hud_recorder PRIVATE
-    ${CMAKE_DL_LIBS}
-    m
-)
-target_link_options(dolphin_hud_recorder PRIVATE
-    ${DOLPHIN_HUD_GLIBC_COMPAT_LINK_OPTS}
-)
-if(NOT USE_SANITIZERS)
-    target_link_options(dolphin_hud_recorder PRIVATE
-        $<$<LINK_LANGUAGE:CXX>:-static-libstdc++>
-        -static-libgcc
-    )
-endif()
-
-message(STATUS "Screen Recorder: ENABLED [Minimal Hardware Static FFmpeg < 5 MB] (dolphin_hud_recorder & dolphin_hud_recorder_bin)")
-
 # Generate Vulkan Implicit Layer JSON manifest with absolute path to libdolphin_hud.so
 set(DOLPHIN_HUD_LIB_PATH "${CMAKE_CURRENT_BINARY_DIR}/libdolphin_hud.so")
 configure_file(
@@ -556,15 +409,12 @@ if(CLANG_TIDY_EXE)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/core/logger.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/telemetry.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/analytics/frametime_analyzer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/analytics/benchmark_recorder.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/providers/cpu_provider.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/providers/ram_provider.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/providers/system_provider.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/providers/gpu_nvidia.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/providers/gpu_drm.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/providers/gpu_levelzero.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/png_writer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/recorder_ipc.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends/evdev_backend.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends/wayland_backend.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends/x11_backend.cpp
@@ -573,15 +423,9 @@ if(CLANG_TIDY_EXE)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/overlay_ui.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_hooks.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_swapchain.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_capture.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_player_stream.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_layer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/opengl_hook.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/glibc_compat.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/recorder_launcher.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/recorder_main.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/recorder_player.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/experimental-feature/adaptive_vfr.cpp
     )
     find_program(RUN_CLANG_TIDY_EXE NAMES run-clang-tidy run-clang-tidy-23 run-clang-tidy-20)
     if(RUN_CLANG_TIDY_EXE)
@@ -631,8 +475,6 @@ if(CLANG_FORMAT_EXE)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/telemetry.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/analytics/frametime_analyzer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/analytics/frametime_analyzer.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/analytics/benchmark_recorder.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/analytics/benchmark_recorder.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/providers/system_provider.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/providers/system_provider.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/telemetry/providers/cpu_provider.cpp
@@ -657,29 +499,13 @@ if(CLANG_FORMAT_EXE)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/gui_menu.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/overlay_ui.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/overlay_ui.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/png_writer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/png_writer.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/recorder_ipc.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/recorder_ipc.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/recorder_playback_protocol.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/pulse_audio_util.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/recorder_player.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/recorder_player.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/recorder_launcher.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/recorder/recorder_main.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_hooks.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_hooks.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_swapchain.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_swapchain.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_capture.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_capture.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_player_stream.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_player_stream.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/vulkan_layer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/opengl_hook.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/layer/glibc_compat.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/experimental-feature/adaptive_vfr.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/experimental-feature/adaptive_vfr.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_common.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_main.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/sensor_probe.hpp
@@ -688,7 +514,6 @@ if(CLANG_FORMAT_EXE)
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/suites/test_telemetry_hardware.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/suites/test_telemetry_analytics.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/suites/test_layer_abi.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/tests/suites/test_recorder_player.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/suites/test_input.cpp
     )
 

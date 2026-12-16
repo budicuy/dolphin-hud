@@ -98,23 +98,8 @@ if [ -f "$TMP_DIR/dolphin_hud_test" ]; then
     chmod 755 "$LIB_DIR/dolphin_hud_test"
 fi
 
-if [ -f "$TMP_DIR/dolphin_hud_recorder" ]; then
-    cp -f "$TMP_DIR/dolphin_hud_recorder" "$BIN_DIR/dolphin_hud_recorder"
-    cp -f "$TMP_DIR/dolphin_hud_recorder" "$LIB_DIR/dolphin_hud_recorder"
-    chmod 755 "$BIN_DIR/dolphin_hud_recorder" "$LIB_DIR/dolphin_hud_recorder"
-fi
-
-if [ -f "$TMP_DIR/dolphin_hud_recorder_bin" ]; then
-    cp -f "$TMP_DIR/dolphin_hud_recorder_bin" "$LIB_DIR/dolphin_hud_recorder_bin"
-    cp -f "$TMP_DIR/dolphin_hud_recorder_bin" "$BIN_DIR/dolphin_hud_recorder_bin"
-    chmod 755 "$BIN_DIR/dolphin_hud_recorder_bin" "$LIB_DIR/dolphin_hud_recorder_bin"
-    echo "[✓] Installed single universal screen recorder daemon: $LIB_DIR/dolphin_hud_recorder_bin"
-elif [ -f "./build/dolphin_hud_recorder_bin" ]; then
-    cp -f "./build/dolphin_hud_recorder_bin" "$LIB_DIR/dolphin_hud_recorder_bin"
-    cp -f "./build/dolphin_hud_recorder_bin" "$BIN_DIR/dolphin_hud_recorder_bin"
-    chmod 755 "$BIN_DIR/dolphin_hud_recorder_bin" "$LIB_DIR/dolphin_hud_recorder_bin"
-    echo "[✓] Installed local build of screen recorder daemon: $LIB_DIR/dolphin_hud_recorder_bin"
-fi
+rm -f "$BIN_DIR/dolphin_hud_recorder" "$BIN_DIR/dolphin_hud_recorder_bin" \
+      "$LIB_DIR/dolphin_hud_recorder" "$LIB_DIR/dolphin_hud_recorder_bin"
 
 if [ -f "$TMP_DIR/uninstall.sh" ]; then
     cp -f "$TMP_DIR/uninstall.sh" "$LIB_DIR/uninstall.sh"
@@ -235,9 +220,6 @@ echo "=================================================================="
 echo "  - Overlay Library       : $LIB_DIR/libdolphin_hud.so"
 echo "  - Vulkan Implicit Layer : $VULKAN_LAYER_DIR/VkLayer_DOLPHIN_HUD_overlay.json"
 echo "  - OpenGL & CLI Wrapper  : $BIN_DIR/dolphin-hud"
-if [ -f "$BIN_DIR/dolphin_hud_recorder" ]; then
-echo "  - Screen Recorder Daemon: $BIN_DIR/dolphin_hud_recorder"
-fi
 echo ""
 echo "  Quick Start:"
 echo "  - Steam Launch Options  : DOLPHIN_HUD=1 %command%"
@@ -245,7 +227,7 @@ echo "  - Lutris / Heroic       : Add Environment Variable DOLPHIN_HUD=1"
 echo "  - Terminal (Vulkan)     : DOLPHIN_HUD=1 ./your_game"
 echo "  - Terminal (OpenGL)     : ~/.local/bin/dolphin-hud ./your_game"
 echo "  - Open In-Game GUI      : Press [Insert] or [F12] in-game"
-echo "  - Capture & Recording   : [F7] Record | [F8] Replay | [F10] Screenshot"
+echo "  - Toggle HUD Visibility : Press [F11] in-game"
 echo ""
 echo "  Hardware Sensors & Permissions:"
 echo "  - Check permission state: ~/.local/bin/dolphin-hud --status"

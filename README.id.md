@@ -58,13 +58,11 @@ Overlay Linux konvensional mengharuskan pemain keluar dari game untuk menyunting
 Dolphin HUD ditulis dalam ISO C++26 menggunakan penyimpanan inline tetap (`std::inplace_vector`), pack indexing, dan analitik frametime SIMD untuk meniadakan alokasi heap selama gameplay. Dear ImGui menangani rendering overlay dan menu konfigurasi, dengan hook langsung ke Vulkan (implicit layer) dan OpenGL (`LD_PRELOAD`). Font ditanamkan langsung di dalam binary pustaka agar tipografi tetap tajam di lingkungan native maupun container seperti Proton dan Steam Linux Runtime.
 
 ### Fitur Utama
-- **Dashboard 3-Column Split View In-Game (`Insert` / `F12`)**: Menu pengaturan widescreen modular 3 kolom (Kiri: Posisi, Tata Letak, Font, Warna, Skala Render GUI `50%–200%` & Shortcut 1/2 Tombol | Tengah: 31 Sensor Hardware & Filter Preset Cepat | Kanan: Perekam Layar Hardware, Instant Replay, Lossless Screenshot & Benchmark).
-- **Perekam Layar Hardware Ringan (`F7`), Instant Replay (`F8`) & Lossless Screenshot (`F10`)**: Daemon perekaman terpisah dengan triple-buffering POSIX Shared Memory yang berjalan di luar proses game, mendukung codec HEVC (H.265) dan H.264 (`.mp4`, `.mkv`, `.webm`) dengan Adaptive CQP (`16–30`), VBV Max Bitrate Ceiling (`4–80 Mbps`), Experimental Pure `1:1` Adaptive VFR, In-RAM Instant Replay bebas aus disk (`15s–120s`), Lossless PNG Screenshot bebas dependensi (Clean Game atau With HUD, 8-bit & 10-bit HDR), dan perekaman audio (Game, Mic, atau Campuran).
-- **Pemutar Video In-Game & Galeri Klip Rekaman**: Tonton dan tinjau klip video rekaman langsung di dalam game tanpa alt-tab. Menggunakan decoding multi-thread untuk memutar rekaman 60 dan 120 FPS tanpa lag, audio 48 kHz stereo via PulseAudio / PipeWire yang mengikuti volume sistem operasi, kontrol seek, konfirmasi hapus dua langkah, mode fullscreen lewat tombol `F` atau klik ganda, serta pelepasan memori tertunda di batas frame yang menjamin 0 byte VRAM dan 0% CPU tertinggal saat ditutup.
+- **Dashboard 2-Column Balanced In-Game (`Insert` / `F12`)**: Menu pengaturan modular 2 kolom yang rapi dan responsif (Kiri: Posisi, Kotak Preview Monitor Interaktif, Tata Letak, Font, Warna, Skala Render GUI `50%–200%` yang di-apply setelah slider dilepas & Shortcut 1/2 Tombol | Kanan: 31 Sensor Hardware & Filter Preset Cepat).
 - **4 Preset Siap Pakai (1-Klik)**: Bebas berganti tampilan antara **Minimal** (hanya FPS & Frametime), **Standard** (FPS, GPU, CPU, RAM utama), **Advance** (lengkap 31 sensor), atau menyimpan racikanmu sendiri ke tombol **Custom**.
 - **Mendukung Semua Merek Perangkat Keras (NVIDIA, AMD, Intel)**: Otomatis mendeteksi dan membaca sensor pada **GPU NVIDIA** (dengan proteksi sleep Optimus `D3cold`), **GPU & APU AMD Radeon**, **GPU Intel Arc & Iris**, serta **CPU Intel Core & AMD Ryzen**—termasuk laptop gaming *dual-GPU* (otomatis memilih kartu grafis gaming diskrit) dan handheld seperti Steam Deck.
 - **Tampilan *Two-Tone* yang Mudah Dibaca & Smart Color Alerts (14 Metrik)**: Angka ditampilkan dengan warna putih terang sedangkan satuan (`MHz`, `GB`, `°C`, `W`) dibuat sedikit redup dengan pemisah titik (`·`) agar tidak membingungkan mata, ditambah warna peringatan otomatis (Kuning/Merah) pada 14 metrik (FPS, 1%/0.1% Low, Frametime, Beban & Suhu GPU/CPU, VRAM, Kipas, RAM, Swap, Memory PSI, Suhu & I/O Disk, serta Baterai).
-- **1% Low FPS Akurat & Perekam Benchmark ke CSV (`F9`)**: Menghitung rata-rata frame terendah secara akurat (otomatis mengabaikan jeda saat layar *loading*) dan bisa merekam laporan performa ke file `.csv` kapan saja dengan menekan `F9`.
+- **1% & 0.1% Low FPS Akurat + Grafik Mini Frametime**: Menghitung rata-rata frame terendah secara akurat (otomatis mengabaikan jeda saat layar *loading*) disertai opsi grafik gelombang frametime langsung di HUD.
 
 ### Alur Kerja
 1. **Instalasi**: Pasang biner portabel ke `~/.local/lib/dolphin-hud/` melalui skrip `curl` atau ekstraksi tarball manual.
@@ -80,38 +78,23 @@ Dolphin HUD ditulis dalam ISO C++26 menggunakan penyimpanan inline tetap (`std::
 2. [Instalasi & Izin Akses Sensor](#2-instalasi--izin-akses-sensor)
 3. [Cara Pakai di Steam, Lutris, Heroic & Terminal](#3-cara-pakai-di-steam-lutris-heroic--terminal)
 4. [Panduan Menu In-Game GUI & Tombol Shortcut](#4-panduan-menu-in-game-gui--tombol-shortcut)
-5. [Perekam Layar, Instant Replay & Lossless Screenshot](#5-perekam-layar-instant-replay--lossless-screenshot)
-6. [Dukungan Perangkat Keras & Daftar 31 Sensor](#6-dukungan-perangkat-keras--daftar-31-sensor)
-7. [Tech Stack & Arsitektur Sistem](#7-tech-stack--arsitektur-sistem)
-8. [Panduan Pengembang (Build dari Source, Sanitizers & Pengujian)](#8-panduan-pengembang-build-dari-source-sanitizers--pengujian)
-9. [Troubleshooting & Tanya Jawab (FAQ)](#9-troubleshooting--tanya-jawab-faq)
-10. [Kontribusi, Kredit & Lisensi](#10-kontribusi-kredit--lisensi)
+5. [Dukungan Perangkat Keras & Daftar 31 Sensor](#5-dukungan-perangkat-keras--daftar-31-sensor)
+6. [Tech Stack & Arsitektur Sistem](#6-tech-stack--arsitektur-sistem)
+7. [Panduan Pengembang (Build dari Source, Sanitizers & Pengujian)](#7-panduan-pengembang-build-dari-source-sanitizers--pengujian)
+8. [Troubleshooting & Tanya Jawab (FAQ)](#8-troubleshooting--tanya-jawab-faq)
+9. [Kontribusi, Kredit & Lisensi](#9-kontribusi-kredit--lisensi)
 
 ---
 
 ## 1. Fitur Utama
 
 - **Aktivasi Simpel (`DOLPHIN_HUD=1` / `DOLPHIN_HUD=0`)**:
-  - `DOLPHIN_HUD=1`: Menyalakan HUD Overlay, Perekam Layar, Instant Replay, Lossless Screenshot, dan menu In-Game GUI Configurator.
+  - `DOLPHIN_HUD=1`: Menyalakan HUD Overlay dan menu In-Game GUI Configurator.
   - `DOLPHIN_HUD=0` (atau dikosongkan/dihapus dari launch options): Mematikan overlay sepenuhnya tanpa beban di latar belakang.
-- **Dashboard In-Game GUI 3-Column Split View (`Dolphin HUD Configuration Tool`)**:
-  - Tekan **`Insert`** atau **`F12`** di dalam game untuk membuka antarmuka widescreen 3 kolom berbahasa Inggris (Kiri: Posisi, Kotak Preview Monitor Interaktif + Input Manual X/Y & Tombol Reset Layout, Susunan, Font, Warna, Skala GUI `50%–200%`, Shortcut 1/2 Tombol | Tengah: 31 Sensor Hardware & Tombol Filter Preset | Kanan: Perekam Layar, Instant Replay, Screenshot & Benchmark).
+- **Dashboard In-Game GUI 2-Column Balanced (`Dolphin HUD Configuration`)**:
+  - Tekan **`Insert`** atau **`F12`** di dalam game untuk membuka antarmuka 2 kolom yang rapi (Kiri: Posisi, Kotak Preview Monitor Interaktif + Input Manual X/Y & Tombol Reset Layout, Susunan, Font, Warna, Skala GUI `50%–200%` yang di-apply setelah slider dilepas, Shortcut 1/2 Tombol | Kanan: 31 Sensor Hardware & Tombol Filter Preset).
   - Otomatis menangkap kursor mouse saat menu dibuka, dan langsung mengembalikan kursor ke dalam game saat menu ditutup.
   - Setiap perubahan tersimpan ke satu file konfigurasi di `~/.config/dolphin-hud/config.ini`.
-- **Perekam Layar Hardware (`F7`), Instant Replay (`F8`) & Lossless Screenshot (`F10`)**:
-  - Companion daemon khusus (`dolphin_hud_recorder`) yang berjalan terpisah dengan zero copy lewat triple-buffered POSIX Shared Memory IPC di dalam direktori runtime privat `0700` (`$XDG_RUNTIME_DIR/dolphin-hud`).
-  - Mendukung akselerasi hardware **HEVC (H.265 / `hvc1`)** dan **H.264** via NVIDIA NVENC dan VAAPI dalam format **`.mp4 (FastStart)`**, **`.mkv (Matroska)`**, atau **`.webm (WebM)`** dengan kualitas **Adaptive CQP (CQ 16–30)** + **VBV Max Bitrate Ceiling (`4–80 Mbps`)** atau **Fixed VBR**, serta **Experimental Pure `1:1` Adaptive VFR**.
-  - **Instant Replay Bebas Aus Disk (`F8`)**: Ring buffer paket video terkompresi di dalam RAM (`15s`, `30s`, `60s`, atau `120s`, `0 MB` RAM saat dimatikan) yang menyimpan N detik terakhir ke disk secara instan saat diminta.
-  - **Lossless PNG Screenshot (`F10`)**: Encoder PNG latar belakang bebas dependensi dengan pilihan mode **Clean Game (Tanpa HUD)** atau **With HUD (Dengan HUD)**, mendukung swapchain 8-bit (`RGBA`/`BGRA`) maupun 10-bit HDR (`A2B10G10R10`/`A2R10G10B10`).
-  - Perekaman audio multi-sumber (Game Audio Saja, Mikrofon Saja, Game + Mikrofon stereo mixed, atau Mute) via PulseAudio/PipeWire yang langsung tersimpan rapi ke folder `$XDG_VIDEOS_DIR/DolphinHUD` (`~/Videos/DolphinHUD` atau `~/Video/DolphinHUD`).
-- **Pemutar Video In-Game & Galeri Klip Rekaman**:
-  - Tonton dan kelola video rekaman langsung di Kolom 3 menu konfigurasi (`Insert` / `F12`) tanpa perlu keluar dari game.
-  - **Decoding Multi-Thread 60/120 FPS**: Pemutar video memanfaatkan thread decoding multi-core dengan sinkronisasi jam dan frame dropping adaptif saat beban sistem tinggi, menjaga audio dan video tetap sinkron tanpa stutter pada rekaman 60 maupun 120 FPS.
-  - **Audio Passthrough Bawaan Sistem**: Audio didekode via FFmpeg AAC statis dan dialirkan langsung ke PulseAudio / PipeWire pada format 48 kHz stereo mengikuti volume sistem operasi.
-  - **Kontrol Pemutaran**: Play/Pause, lompat waktu -5s dan +5s, serta seek bar timeline interaktif.
-  - **Mode Layar Penuh (Fullscreen) & Navigasi ESC Bertingkat**: Tekan tombol **`F`**, klik ganda pada kanvas video, atau klik tombol **`[Fullscreen]`** untuk memperbesar tampilan video ke layar penuh dengan rasio aspek terjaga. Menekan **`ESC`** di mode fullscreen akan kembali ke mode windowed, sedangkan menekan **`ESC`** di mode windowed akan menutup pemutar video.
-  - **Zero Overhead & Pembersihan Memori GPU Bersih**: Menutup pemutar lewat tombol `[Close]`, tombol `X` di sudut jendela, tombol `ESC`, atau tombol `F12` langsung mematikan proses helper worker dan audio latar belakang. Tekstur dan buffer GPU dilepas di batas frame (`deferred release`) untuk mencegah crash driver, menjamin 0 byte VRAM dan 0% CPU tersisa saat kembali bermain game.
-  - **Konfirmasi Hapus Aman**: Tombol **`[Delete]`** memerlukan konfirmasi kedua **`[Confirm?]`** untuk menghapus file dari disk tanpa risiko salah klik.
 - **Dukungan Universal Multi-Vendor & Pengerasan Sensor (NVIDIA, AMD, Intel & APU)**:
   - **NVIDIA (`NVML` + Proteksi Optimus `D3cold` + Prioritas dGPU)**: Membaca sensor melalui `libnvidia-ml.so.1` secara dinamis, memeriksa `/sys/bus/pci/devices/*/power/runtime_status` sebelum memanggil NVML agar dGPU laptop yang sedang tidur (`suspended` / `D3cold`) tidak terbangun saat hemat baterai, dan memindai seluruh adapter NVIDIA (`nvmlDeviceGetCount_v2`) untuk memprioritaskan GPU gaming diskrit (`dGPU`) melalui pencocokan PCI Device ID aktif atau kapasitas VRAM terbesar.
   - **AMD Radeon & APU (`amdgpu` + Estimasi Bandwidth VRAM 5-Lapis)**: Membaca sensor DRM & `hwmon` Linux, fallback clock `pp_dpm_sclk` / `pp_dpm_mclk`, menggabungkan memori *Shared GTT* pada APU/Steam Deck, serta mengestimasi lebar bus dan bandwidth VRAM melalui `gpu_metrics` `vram_max_bandwidth` atau **hierarki 5 lapis kapasitas VRAM** (`>=19.5 GB` -> 384-bit, `>=14.5 GB` -> 256-bit, `>=10.5 GB` -> 192-bit, `>=5.5 GB` -> 128-bit, `<5.5 GB` -> 64-bit).
@@ -129,19 +112,18 @@ Dolphin HUD ditulis dalam ISO C++26 menggunakan penyimpanan inline tetap (`std::
   - **Laptop Gaming Hybrid Dual-GPU (Seleksi dGPU Vulkan & DRM)**: Otomatis memprioritaskan GPU gaming diskrit dibanding kartu grafis terintegrasi (iGPU) dengan mengevaluasi `VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU` pada Vulkan, ID vendor PCI (`0x10de` NVIDIA / `0x1002` AMD diskrit di atas `0x8086` Intel iGPU), dan atribut `boot_vga` daripada nomor urut `cardN` statis, disertai resolusi nama model GPU akurat lewat `/usr/share/hwdata/pci.ids`.
 - **Keterbacaan Kontras Tinggi & Smart Color Alerts (14 Metrik)**:
   - Badge warna kategori (`FPS` Emas, `GPU` Hijau, `CPU` Cyan, `RAM` Ungu, `SYS` Perak), opsi peredup label satuan (`Dim Unit & Sub-Labels`), pemisah titik tengah (`·`), dan **Smart Color Alerts (Kuning/Merah)** pada 14 metrik (termasuk Suhu GPU/CPU **Kuning saat `>= 72°C`**, **Merah saat `>= 82°C`**, Beban GPU/CPU, FPS/1% Low, Frametime, VRAM, Kipas, RAM, Swap, PSI, Suhu/IO Disk, dan Baterai).
-- **Grafik Mini Frametime & Perekam Benchmark CSV (`F9`)**:
-  - Tersedia opsi grafik gelombang frametime langsung di HUD, serta perekam benchmark CSV (`~/Documents/dolphin_hud_benchmark.csv` atau `~/Dokumen/dolphin_hud_benchmark.csv`) yang mencatat rata-rata FPS, 1% Low, 0.1% Low, serta suhu & daya maksimum GPU/CPU.
+- **Grafik Mini Frametime**:
+  - Tersedia opsi grafik gelombang frametime langsung di HUD untuk memantau kestabilan frame pacing dan micro-stutter secara visual.
 - **Optimasi Toolchain LLVM/Clang & Keamanan Memori**:
-  - Dikompilasi menggunakan modern Clang, linker LLD, ThinLTO (`-flto=thin`), dan `-O3` menghasilkan biner shared library ramping **1.3 MB** dengan keamanan memori yang diverifikasi melalui AddressSanitizer & UndefinedBehaviorSanitizer.
+  - Dikompilasi menggunakan modern Clang, linker LLD, ThinLTO (`-flto=thin`), dan `-O3` menghasilkan biner shared library super ramping tanpa dependensi media eksternal, dengan keamanan memori yang diverifikasi melalui AddressSanitizer & UndefinedBehaviorSanitizer.
 
 ### Komparasi dengan MangoHud
 
 | Aspek | **MangoHud** | **Dolphin HUD** |
 | :--- | :--- | :--- |
-| **Filosofi Utama** | Overlay standar industri Linux dengan opsi konfigurasi berbasis berkas teks yang sangat mendalam. | Pengalaman modern serba-ada di dalam game dengan konfigurasi visual langsung (*live*). |
-| **Alur Konfigurasi** | Memerlukan keluar dari game dan mengedit berkas teks konfigurasi (`~/.config/MangoHud/MangoHud.conf`) atau memanfaatkan aplikasi GUI eksternal seperti GOverlay. | **In-game 3-Column GUI (`Insert` / `F12`)**: ubah posisi, tata letak, 31 sensor, font, warna, skala GUI, dan tombol pintas 1/2 tombol langsung di layar tanpa keluar dari permainan. |
-| **Perekaman Layar & Replay** | Membutuhkan perangkat lunak capture eksternal terpisah (OBS Studio, GPU Screen Recorder, ReplaySorcery). | **Built-in companion daemon perekam (`dolphin_hud_recorder`)** dengan tombol rekam 1-klik (`F7`), Instant Replay (`F8`), Lossless Screenshot (`F10`), HEVC/H.264 CQP, dan mixing audio. |
-| **Maturitas & Ekosistem** | Sangat matang, diadopsi luas di berbagai distro Linux, menjadi overlay standar di SteamOS GameScope. | Alternatif modern dan ramping bagi gamer yang menginginkan kustomisasi visual instan dan perekam klip terintegrasi. |
+| **Filosofi Utama** | Overlay standar industri Linux dengan opsi konfigurasi berbasis berkas teks yang sangat mendalam. | Overlay performa modern yang ringan dengan konfigurasi visual langsung (*live*) di dalam game. |
+| **Alur Konfigurasi** | Memerlukan keluar dari game dan mengedit berkas teks konfigurasi (`~/.config/MangoHud/MangoHud.conf`) atau memanfaatkan aplikasi GUI eksternal seperti GOverlay. | **In-game 2-Column GUI (`Insert` / `F12`)**: ubah posisi, tata letak, 31 sensor, font, warna, skala GUI, dan tombol pintas 1/2 tombol langsung di layar tanpa keluar dari permainan. |
+| **Maturitas & Ekosistem** | Sangat matang, diadopsi luas di berbagai distro Linux, menjadi overlay standar di SteamOS GameScope. | Alternatif modern dan ramping bagi gamer yang menginginkan kustomisasi visual instan tanpa dependensi tambahan. |
 
 ---
 
@@ -167,9 +149,7 @@ sha256sum -c dolphin-hud-linux-x86_64.tar.gz.sha256
 mkdir -p ~/.local/lib/dolphin-hud ~/.local/bin ~/.local/share/vulkan/implicit_layer.d
 tar -xzf dolphin-hud-linux-x86_64.tar.gz -C ~/.local/lib/dolphin-hud/
 cp -f ~/.local/lib/dolphin-hud/dolphin-hud ~/.local/bin/dolphin-hud
-cp -f ~/.local/lib/dolphin-hud/dolphin_hud_recorder ~/.local/bin/dolphin_hud_recorder 2>/dev/null || true
-cp -f ~/.local/lib/dolphin-hud/dolphin_hud_recorder_bin ~/.local/bin/dolphin_hud_recorder_bin 2>/dev/null || true
-chmod 755 ~/.local/bin/dolphin-hud ~/.local/bin/dolphin_hud_recorder* ~/.local/lib/dolphin-hud/libdolphin_hud.so
+chmod 755 ~/.local/bin/dolphin-hud ~/.local/lib/dolphin-hud/libdolphin_hud.so
 
 # 4. Hasilkan berkas manifes Vulkan implicit layer:
 cat > ~/.local/share/vulkan/implicit_layer.d/VkLayer_DOLPHIN_HUD_overlay.json << EOF
@@ -223,7 +203,7 @@ EOF
 >    - Memuat ulang aturan udev dengan perintah `sudo udevadm control --reload-rules` dan `sudo udevadm trigger --subsystem-match=powercap`.
 >    - Jika terdeteksi instalasi Flatpak Steam (`~/.var/app/com.valvesoftware.Steam`), memastikan kepemilikan folder manifes Vulkan Implicit Layer tetap milik akun pengguna biasa Anda (`chown -R $USER`).
 > 2. **Saat menjalankan `dolphin-hud --uninstall`**:
->    - Seluruh file utama di ruang pengguna (`~/.local/lib/dolphin-hud`, `~/.local/bin/dolphin-hud ~/.local/bin/dolphin_hud_recorder*`, manifes layer Vulkan, dan `~/.config/dolphin-hud`) dihapus **terlebih dahulu tanpa `sudo`**.
+>    - Seluruh file utama di ruang pengguna (`~/.local/lib/dolphin-hud`, `~/.local/bin/dolphin-hud`, manifes layer Vulkan, dan `~/.config/dolphin-hud`) dihapus **terlebih dahulu tanpa `sudo`**.
 >    - Jika Anda tidak pernah mengaktifkan `sudo` saat instalasi, maka `dolphin-hud --uninstall` langsung selesai secara instan tanpa menanyakan `sudo` sama sekali.
 >    - Hanya jika file `/etc/udev/rules.d/99-dolphin-hud-*.rules` terdeteksi di sistem, skrip akan menanyakan konfirmasi opsional `[y/N]` apakah Anda ingin sekalian menghapus file aturan udev tersebut dengan `sudo` (Anda bebas menekan `N`/`Enter` untuk melewati `sudo`).
 
@@ -297,20 +277,13 @@ DOLPHIN_HUD=1 ./nama_game
 
 ## 4. Panduan Menu In-Game GUI & Tombol Shortcut
 
-Saat game berjalan dengan `DOLPHIN_HUD=1`, gunakan tombol shortcut berikut. Seluruh 6 pintasan mendukung **perekaman interaktif 1 tombol atau kombinasi 2 tombol (`Modifier + Tombol`, misal `Alt + F` atau `Ctrl + Shift`)** langsung di Kolom 1 GUI:
+Saat game berjalan dengan `DOLPHIN_HUD=1`, gunakan tombol shortcut berikut. Kedua pintasan mendukung **perekaman interaktif 1 tombol atau kombinasi 2 tombol (`Modifier + Tombol`, misal `Alt + F` atau `Ctrl + Shift`)** langsung di Kolom 1 GUI:
 
 | Tombol Default | Fungsi |
 | :--- | :--- |
-| **`Insert` / `F12`** | Membuka atau Menutup menu **`Dolphin HUD Configuration Tool`** |
+| **`Insert` / `F12`** | Membuka atau Menutup menu **`Dolphin HUD Configuration`** |
 | **`F11`** | Menyembunyikan atau Menampilkan HUD dengan cepat tanpa membuka menu |
-| **`F7`** | Memulai atau Menghentikan **Perekam Layar Hardware** (`~/Videos/DolphinHUD`) |
-| **`F8`** | Menyimpan klip **Instant Replay** (menyimpan 15s–120s terakhir dari buffer RAM ke disk) |
-| **`F10`** | Mengambil **Lossless PNG Screenshot** (Clean Game tanpa HUD, atau With HUD) |
-| **`F9`** | Memulai atau Menghentikan perekaman **Benchmark CSV** (`~/Documents/dolphin_hud_benchmark.csv`) |
 | **`ESC`** | Menutup menu GUI (atau membatalkan perekaman tombol pintas) dan mengembalikan kursor ke game |
-| **`F`** *(Di Pemutar Video)* | Berganti antara mode Windowed dan Fullscreen |
-| **`Klik Ganda`** *(Pada Video)* | Berganti antara mode Windowed dan Fullscreen |
-| **`ESC`** *(Di Pemutar Video)* | Keluar dari mode fullscreen ke windowed; jika ditekan di windowed, menutup pemutar video |
 
 > [!TIP]
 > **Steam Deck dan Perangkat Handheld**
@@ -338,56 +311,7 @@ Saat opsi **Smart Color Alerts (Yellow/Red)** diaktifkan di GUI, Dolphin HUD mem
 
 ---
 
-## 5. Perekam Layar, Instant Replay & Lossless Screenshot
-
-Dolphin HUD dilengkapi dengan daemon perekam layar latar belakang khusus yang sangat ringan (`dolphin_hud_recorder`) dan berjalan terpisah dari proses game utama. Frame dikirimkan melalui triple-buffered POSIX Shared Memory di dalam direktori runtime privat `0700` (`$XDG_RUNTIME_DIR/dolphin-hud`), memastikan bahwa proses encoding video hardware tidak pernah menyebabkan stutter (*frame drop*) atau *micro-freeze* pada permainan Anda.
-
-### Arsitektur Hardware Encoder & GPU Readback
-Untuk memastikan performa framerate game tetap mulus selama proses perekaman aktif:
-- **Dukungan Hardware Encoder**:
-  - **NVIDIA**: Akselerasi hardware otomatis via **NVENC** (`hevc_nvenc`, `h264_nvenc`) dengan Spatial-AQ & Temporal-AQ aktif pada mode CQP.
-  - **AMD & Intel**: Akselerasi hardware otomatis via **VAAPI** (`hevc_vaapi`, `h264_vaapi`).
-  - **Software Fallback**: Fallback otomatis ke `libx265` / `libx264` jika inisialisasi context encoder hardware tidak tersedia.
-- **Pipeline GPU Readback Asinkron**:
-  - **Vulkan**: Salinan staging buffer *double-buffered* menggunakan `vkCmdCopyImageToBuffer` ke memori *host-cached* dengan batas waktu fence terukur 2 detik. Pengiriman frame ke shared memory IPC dipipelinemen di balik fence transfer GPU, sehingga meniadakan jeda tunggu (stall) pada thread presentasi CPU.
-  - **OpenGL**: Ring buffer *dual-PBO* (`GL_PIXEL_PACK_BUFFER`) asinkron. Perekaman frame menjalankan *DMA readback* non-blocking pada `pbo[write]` sembari memetakan frame yang sudah selesai dari `pbo[read]`.
-  - **Daemon Terpisah**: Proses encoding video, muxing kontainer, dan mixing audio dijalankan sepenuhnya di dalam daemon mandiri `dolphin_hud_recorder` lewat POSIX shared memory privat (`$XDG_RUNTIME_DIR/dolphin-hud`), sehingga beban komputasi encoder tidak membebani render thread game.
-
-### Fitur Utama & Opsi Codec
-
-| Fitur | Penjelasan | Default / Rekomendasi |
-| :--- | :--- | :--- |
-| **Codec Video** | **HEVC (H.265 / `hvc1`)** atau **H.264 (AVC)** | **H.264 (AVC)** default; **HEVC (`hvc1`)** untuk ukuran file 50% lebih hemat dengan pemutaran native di MPV, VLC, Haruna, dan browser. |
-| **Format Kontainer** | **`.mp4 (FastStart)`**, **`.mkv (Matroska)`**, atau **`.webm (WebM)`** | **`.mp4 (FastStart)`** untuk pemutaran instan di web/Discord. |
-| **Kontrol Bitrate & Batas Atas** | **Adaptive CQP (CQ 16–28 di GUI / 16–30 CLI)** dengan **VBV Max Bitrate Ceiling (`4–80 Mbps`)** atau **Fixed VBR (`4–80 Mbps`)** | **Adaptive CQP (CQ 22)** dengan **Batas 20 Mbps (Cap)** agar adegan rumit tetap tajam tanpa membuat ukuran file membengkak. |
-| **Framerate & Resolusi** | **Native (Match Game)**, **1440p (`2560x1440`)**, **1080p (`1920x1080`)**, atau **720p (`1280x720`)** pada **60, 30, 120 FPS, atau Match Display** | **Native @ 60 FPS** |
-| **Experimental Adaptive VFR** | **Pure `1:1` Adaptive Variable Framerate** (menu bar `Experimental`) dengan **Safety Max FPS (`30–240 FPS`)** | Merekam stempel waktu frame game secara murni 1:1 tanpa duplikasi atau drop frame statis 60 FPS. |
-| **Instant Replay (`F8`)** | **In-RAM Encoded Packet Ring Buffer** (**OFF / `0 MB` RAM**, **15s**, **30s**, **60s**, atau **120s**) | Nol keausan tulis SSD/NVMe selama buffering; tekan **`F8`** untuk menyimpan `Replay_YYYYMMDD_HHMMSS.<ext>` ke disk. |
-| **Lossless Screenshot (`F10`)** | **Encoder PNG Latar Belakang Bebas Dependensi** (**Clean Game Tanpa HUD** atau **With HUD**, 8-bit & 10-bit HDR) | Disimpan secara asinkron ke `Screenshot_YYYYMMDD_HHMMSS_mmm.png` tanpa menghambat render game. |
-| **Perekaman Audio** | Rekam audio latensi rendah via PulseAudio / PipeWire: **Game Audio Saja**, **Mikrofon Saja**, **Game + Mikrofon (Stereo Mixed)**, atau **Mute**. | **Game Audio Saja** |
-| **Lokasi Penyimpanan** | Otomatis disimpan ke `$XDG_VIDEOS_DIR/DolphinHUD` (`~/Videos/DolphinHUD` atau `~/Video/DolphinHUD`). | `~/Videos/DolphinHUD` |
-
-### Cara Menggunakan Perekam Layar, Instant Replay & Screenshot
-
-1. **Mulai / Hentikan Perekaman Penuh (`F7`)**:
-   - Tekan **`F7`** di dalam game (atau klik tombol **`[REC] Start Record`** pada Kolom 3 di GUI).
-   - Indikator notifikasi in-game akan mengonfirmasi bahwa perekaman telah dimulai. Tekan **`F7`** kembali untuk menyelesaikan dan menyimpan file video `.mp4`/`.mkv`/`.webm` di latar belakang.
-2. **Simpan Klip Instant Replay (`F8`)**:
-   - Aktifkan **Replay Buffer** (`15s`–`120s`) di Kolom 3. Saat momen penting terjadi, tekan **`F8`** (atau klik **`[SAVE REPLAY]`**) untuk langsung menulis rekaman dari RAM ke disk.
-3. **Ambil Lossless Screenshot (`F10`)**:
-   - Pilih mode **Clean Game (Tanpa HUD)** atau **With HUD (Dengan HUD)** pada bagian Screenshot, lalu tekan **`F10`** (atau klik **`[IMG] Take Screenshot`**).
-4. **Buka Folder Penyimpanan**:
-   - Klik tombol **`[DIR] Open Save Folder`** di Kolom 3 menu GUI untuk membuka direktori rekaman langsung di file manager desktop Anda.
-5. **Tonton Video di Pemutar In-Game**:
-   - Di Kolom 3 menu GUI (`Insert` / `F12`), pilih klip video pada bagian **Recorded Clips Gallery**.
-   - Klik **`[Play]`** pada klip rekaman untuk membuka pemutar video in-game (mendukung pemutaran halus hingga 120 FPS).
-   - Tekan **`F`** atau klik ganda pada kanvas video untuk beralih ke mode layar penuh (fullscreen). Suara video langsung dialirkan melalui PulseAudio / PipeWire mengikuti volume sistem operasi.
-   - Tekan **`ESC`** untuk kembali dari mode layar penuh ke jendela modal, lalu tekan **`ESC`** lagi (atau klik **`[Close]`** / **`X`**) untuk menutup pemutar. Seluruh alokasi VRAM dan CPU langsung dibersihkan menjadi 0%.
-   - Klik **`[Delete]`** lalu klik konfirmasi **`[Confirm?]`** untuk menghapus klip video dari disk secara permanen.
-
----
-
-## 6. Dukungan Perangkat Keras & Daftar 31 Sensor
+## 5. Dukungan Perangkat Keras & Daftar 31 Sensor
 
 ### Matriks Kompatibilitas Perangkat Keras
 
@@ -440,22 +364,21 @@ Untuk memastikan performa framerate game tetap mulus selama proses perekaman akt
 
 ---
 
-## 7. Tech Stack & Arsitektur Sistem
+## 6. Tech Stack & Arsitektur Sistem
 
 | Bagian | Teknologi | Keunggulan Utama |
 | :--- | :--- | :--- |
 | **Bahasa & Build** | **C++26**, **Clang/LLVM 23 + LLD**, **ThinLTO (`-O3`)** | Arsitektur ISO C++26 zero-heap inline storage (`std::inplace_vector`), Pack Indexing, analitik frametime SIMD, ThinLTO, `-fno-plt`, stack canaries, deteksi bug ASan/UBSan & static libstdc++. |
 | **Intersepsi Grafis** | **Vulkan Layer (`1.3`)** + **GLX/EGL Hook** | Menangkap fungsi `vkQueuePresentKHR`, `glXSwapBuffers`, dan `eglSwapBuffers`. |
-| **Antarmuka UI** | **Dear ImGui (`v1.91.6`)** | Renderer teks dua warna dengan *outline/shadow* & dashboard 3-Column Split View tanpa tab. |
+| **Antarmuka UI** | **Dear ImGui (`v1.91.6`)** | Renderer teks dua warna dengan *outline/shadow* & dashboard 2-Column Balanced tanpa tab. |
 | **Penangkap Input** | **In-Process Wayland & X11 Hooks + `evdev`** | Zero-sudo in-process Wayland `wl_keyboard`/`wl_pointer` hooking & pembacaan `evdev` non-blocking dengan `EVIOCGRAB`. |
 | **Mesin Sensor** | **Thread Pekerja Asinkron (500ms)** | Nol alokasi memori per frame; pembacaan data ke layar bebas hambatan (*lock-free*). |
-| **Perekam Layar** | **POSIX SHM IPC + FFmpeg (libavcodec)** | Perekaman HEVC/H.264 terakselerasi hardware triple-buffered & audio PulseAudio/PipeWire. |
 
 ```mermaid
 flowchart TD
     Env["Launch Option: DOLPHIN_HUD=1"] --> Init["Manajer Konfigurasi (~/.config/dolphin-hud/config.ini)"]
     subgraph GameProcess["Proses Game (Vulkan / Proton / DXVK / vkd3d / OpenGL)"]
-        VK["Vulkan Loader (VkLayer_DOLPHIN_HUD_overlay)"] --> HUD["Dashboard 3-Column Split View & In-Game GUI"]
+        VK["Vulkan Loader (VkLayer_DOLPHIN_HUD_overlay)"] --> HUD["Dashboard 2-Column Balanced & In-Game GUI"]
         GL["OpenGL Wrapper (glXSwapBuffers / eglSwapBuffers)"] --> HUD
         Input["In-Process Wayland + X11 + evdev Input Manager"] --> HUD
         HUD <--> Init
@@ -465,8 +388,6 @@ flowchart TD
             CPU["CPU, RAM, Storage & Net: /proc + cpufreq + RAPL + hwmon"]
         end
         Worker -->|Snapshot Bebas Hambatan| HUD
-        HUD -->|Private 0700 $XDG_RUNTIME_DIR/dolphin-hud SHM| RecDaemon["Daemon Perekam & Instant Replay (dolphin_hud_recorder)"]
-        HUD -->|Thread Pekerja Asinkron| PNG["Penulis Lossless PNG Screenshot"]
     end
 ```
 
@@ -495,7 +416,7 @@ Untuk transparansi penuh tanpa spekulasi, beban overhead Dolphin HUD diuji secar
 
 ---
 
-## 8. Panduan Pengembang (Build dari Source, Sanitizers & Pengujian)
+## 7. Panduan Pengembang (Build dari Source, Sanitizers & Pengujian)
 
 Bagi pengembang (*developer*) yang ingin memodifikasi kode sumber atau melakukan kompilasi manual:
 
@@ -510,7 +431,6 @@ Untuk mengompilasi Dolphin HUD dari kode sumber, pastikan lingkungan Anda memenu
 | **Linker** | **LLD (`lld`)** | Fast linking dengan optimasi ThinLTO (`-flto=thin`) |
 | **API Grafis** | **Vulkan Headers & Loader (>= 1.3)** & **libglvnd (OpenGL / EGL)** | Intersepsi swapchain presentasi frame |
 | **Windowing & Input** | **libX11**, **Header klien Wayland**, **Linux evdev** (`linux-api-headers`) | Penangkapan input in-game & kontrol kursor |
-| **Perekam Layar** | **Pustaka pengembang FFmpeg** (`libavcodec`, `libavformat`, `libswscale`, `libswresample`, `libavutil`) & **libpulse** | Encoding video hardware & penangkapan audio |
 | **Database Hardware** | **hwdata** atau **pci.ids** | Identifikasi nama kartu grafis GPU diskrit/terintegrasi |
 | **Peralatan Asset** | **Python 3.8+** | Menghasilkan header C++ font tertanam dari berkas TTF |
 
@@ -563,26 +483,24 @@ dolphin-hud/
 │   └── test_vulkan_headless.sh          # Pengujian rendering Vulkan headless & swapchain Mesa Lavapipe
 ├── src/
 │   ├── core/                            # Pengelola konfigurasi, parser INI, pack_indexing native C++26
-│   ├── experimental-feature/            # Pengendali Pure 1:1 Adaptive VFR & menu GUI Experimental
 │   ├── input/                           # Hook Wayland + X11 in-process & pengunci mouse Linux evdev
 │   ├── layer/                           # Vulkan Implicit Layer, hook OpenGL GLX/EGL & glibc_compat.cpp
-│   ├── recorder/                        # Daemon FFmpeg, Instant Replay, penulis PNG & recorder_launcher.cpp
-│   ├── telemetry/                       # Telemetri GPU/CPU/Storage/Net multi-vendor & benchmark CSV
-│   └── ui/                              # Menu GUI 3-kolom Dear ImGui, HUD two-tone & font embedded
+│   ├── telemetry/                       # Telemetri GPU/CPU/Storage/Net multi-vendor & analitik frametime
+│   └── ui/                              # Menu GUI 2-kolom Dear ImGui, HUD two-tone & font embedded
 └── tests/
     ├── test_main.cpp                    # Entrypoint doctest, CLI filter & dispatcher flag probe
     ├── test_common.hpp                  # RAII ScopedTempDir, binary locator & shim doctest
-    ├── suites/                          # Suite pengujian modular (core, telemetri, layer ABI, recorder, input)
+    ├── suites/                          # Suite pengujian modular (core, telemetri, layer ABI, input)
     └── tools/                           # Tool CLI diagnostik sensor probe hardware
 ```
 
 ---
 
-## 9. Troubleshooting & Tanya Jawab (FAQ)
+## 8. Troubleshooting & Tanya Jawab (FAQ)
 
 1. **Penanganan input, isolasi kursor mouse, dan tombol shortcut:**
    - **Mencegah klik mouse tembus ke game (Steam Proton & Native)**: Pada game Steam Proton, gunakan launch options `~/.local/bin/dolphin-hud %command%`. Dolphin HUD menangkap kursor mouse secara in-process dengan `EVIOCGRAB` non-blocking sehingga klik mouse saat menavigasi menu GUI tidak akan bocor ke game, kamera tidak berputar sendiri, dan tidak ada kursor ganda (*double cursor*).
-   - **Navigasi tombol `ESC` & `F` di pemutar video**: Jika pemutar video sedang dibuka, `InputManager` memprioritaskan pemutar: menekan `ESC` pertama kali keluar dari mode fullscreen ke windowed, dan menekan `ESC` kedua kali menutup pemutar video tanpa menutup menu utama HUD. Tombol `F` dapat ditekan kapan saja di dalam pemutar untuk beralih layar penuh. Menekan `ESC` saat pemutar video sudah tertutup akan menutup menu konfigurasi GUI dan mengembalikan kendali mouse ke game.
+   - **Menutup menu GUI**: Menekan `ESC` (atau tombol pintas Toggle Menu, `Insert` / `F12`) langsung menutup menu konfigurasi GUI dan mengembalikan kendali mouse ke game.
 2. **Mekanisme `sudo` dan pembacaan daya CPU:**
    - **100% Bebas Sudo secara Default**: Dolphin HUD diinstal dan dijalankan sepenuhnya di ruang pengguna (`~/.local/`). Seluruh metrik (FPS, frametime, sensor GPU NVIDIA/AMD/Intel, RAM, Swap, PSI, Disk I/O, NVMe, Jaringan, dan shortcut input) beroperasi tanpa memerlukan hak root maupun grup khusus.
    - **Daya CPU Tanpa Sudo**: Jika counter RAPL dikunci root (`0400`), Dolphin HUD secara otomatis menggunakan Lapis 2 (estimasi dinamis Watt berbasis batas daya PL1 `constraint_0_max_power_uw` dan rasio frekuensi boost)—angka Watt tetap akurat dan tidak pernah bernilai `0 W`.
@@ -596,7 +514,7 @@ dolphin-hud/
 
 ---
 
-## 10. Kontribusi, Kredit & Lisensi
+## 9. Kontribusi, Kredit & Lisensi
 
 ### Kontribusi
 Kontribusi kode, laporan kendala (*Issues*), maupun masukan pengujian di berbagai perangkat sangat disambut! Sebelum mengirimkan *Pull Request*, pastikan seluruh rangkaian pengujian modular doctest dan pengujian ketahanan memori lulus (`PASS`) dengan menjalankan `./build/dolphin_hud_test`.

@@ -3,7 +3,6 @@
 #include "gui_menu.hpp"
 #include "input_manager.hpp"
 #include "logger.hpp"
-#include "recorder_ipc.hpp"
 
 #include "imgui.h"
 
@@ -836,21 +835,6 @@ void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_
         ImGui::SameLine(0.0f, 7.0f * ui_ratio);
         draw_styled_group_values(g, cfg, muted_col, dot_col, ui_ratio);
       }
-      if (data.benchmark_active) {
-        ImGui::SameLine(0.0f, 10.0f * ui_ratio);
-        char rec_buf[32];
-        std::snprintf(rec_buf, sizeof(rec_buf), "[REC %.1fs]", data.benchmark_elapsed_sec);
-        draw_crisp_text(rec_buf, make_col32(255u, 60u, 60u, fg_alpha), cfg);
-      }
-      if (RecorderController::instance().is_recording()) {
-        ImGui::SameLine(0.0f, 10.0f * ui_ratio);
-        float rec_sec = RecorderController::instance().get_recording_duration();
-        int mins = static_cast<int>(rec_sec) / 60;
-        int secs = static_cast<int>(rec_sec) % 60;
-        char rec_tag[64];
-        std::snprintf(rec_tag, sizeof(rec_tag), "[REC %02d:%02d]", mins, secs);
-        draw_crisp_text(rec_tag, make_col32(255u, 50u, 50u, fg_alpha), cfg);
-      }
     } else if (cfg.arrangement == ArrangementMode::Double) {
       ImGuiTableFlags tflags = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoPadOuterX;
       ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(7.0f * ui_ratio, 3.0f * ui_ratio));
@@ -879,12 +863,6 @@ void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_
         }
         ImGui::EndTable();
       }
-      if (data.benchmark_active) {
-        char rec_buf[32];
-        std::snprintf(rec_buf, sizeof(rec_buf), "[REC BENCHMARK: %.1fs]",
-                      data.benchmark_elapsed_sec);
-        draw_crisp_text(rec_buf, make_col32(255u, 60u, 60u, fg_alpha), cfg);
-      }
       ImGui::PopStyleVar();
     } else {
       size_t max_vals = 1;
@@ -912,45 +890,7 @@ void render_overlay_ui(HudConfig& cfg, const TelemetryData& data, float display_
         }
         ImGui::EndTable();
       }
-      if (data.benchmark_active) {
-        char rec_buf[32];
-        std::snprintf(rec_buf, sizeof(rec_buf), "[REC BENCHMARK: %.1fs]",
-                      data.benchmark_elapsed_sec);
-        draw_crisp_text(rec_buf, make_col32(255u, 60u, 60u, fg_alpha), cfg);
-      }
       ImGui::PopStyleVar();
-    }
-
-    // Show recent benchmark completion summary on HUD for 8 seconds
-    if (!data.benchmark_active && data.last_benchmark.has_result) {
-      auto now = std::chrono::steady_clock::now();
-      double since_finish =
-          std::chrono::duration<double>(now - data.last_benchmark.finished_time).count();
-      if (since_finish < 8.0) {
-        char bsum[128];
-        std::snprintf(bsum, sizeof(bsum),
-                      "BENCHMARK SAVED: AVG %.0f | 1%% %.0f | 0.1%% %.0f (%.1fs)",
-                      data.last_benchmark.avg_fps, data.last_benchmark.fps_1pct_low,
-                      data.last_benchmark.fps_01pct_low, data.last_benchmark.duration_sec);
-        draw_crisp_text(bsum, make_col32(80u, 255u, 120u, fg_alpha), cfg);
-      }
-    }
-
-    // Show video recording badge on HUD (stacked/double layouts only)
-    if (cfg.arrangement != ArrangementMode::Linear &&
-        RecorderController::instance().is_recording()) {
-      float rec_sec = RecorderController::instance().get_recording_duration();
-      int mins = static_cast<int>(rec_sec) / 60;
-      int secs = static_cast<int>(rec_sec) % 60;
-      char rec_tag[64];
-      std::snprintf(rec_tag, sizeof(rec_tag), "[REC %02d:%02d]", mins, secs);
-      draw_crisp_text(rec_tag, make_col32(255u, 50u, 50u, fg_alpha), cfg);
-    }
-
-    // Show recent toast notification (e.g. video saved, benchmark saved) on HUD
-    std::string toast_msg;
-    if (RecorderController::instance().get_recent_toast(toast_msg)) {
-      draw_crisp_text(toast_msg.c_str(), make_col32(60u, 245u, 120u, fg_alpha), cfg);
     }
 
     // Optional Mini Frametime Graph directly on HUD

@@ -118,45 +118,10 @@ struct HudConfig {
   // Customizable Keybindings (Legacy index + interactive 1-or-2-key bindings)
   int key_toggle_gui = 0;
   int key_toggle_hud = 0;
-  int key_benchmark = 0;
-  int key_record = 0;
 
-  // Linux evdev keycodes: KEY_F12=88, KEY_F11=87, KEY_F9=67, KEY_F7=65, KEY_F8=66, KEY_F10=68
+  // Linux evdev keycodes: KEY_F12=88, KEY_F11=87
   Keybind bind_toggle_gui{0, 88};
   Keybind bind_toggle_hud{0, 87};
-  Keybind bind_benchmark{0, 67};
-  Keybind bind_record{0, 65};
-  Keybind bind_save_replay{0, 66};
-  Keybind bind_screenshot{0, 68};
-
-  // Instant Replay & Screenshot Settings
-  bool replay_enabled = false;       // Default OFF (0 MB RAM, 0% CPU/GPU overhead)
-  int replay_duration_sec = 30;      // 15, 30, 60, 120 seconds
-  bool screenshot_with_hud = false;  // false = Clean Game (Tanpa HUD), true = With HUD (Dengan HUD)
-
-  // Screen Recorder Settings
-  // record_resolution: 0=Native (100%), 1=1440p, 2=1080p, 3=720p
-  int record_resolution = 0;
-  // record_fps: 30, 60 (default), 0=Match Display
-  int record_fps = 60;
-  // record_bitrate_kbps: 8000, 20000 (default), 32000, 50000
-  int record_bitrate_kbps = 20000;
-  // record_audio_source: 0=Game Audio Only (@DEFAULT_MONITOR@), 1=Mic Only, 2=Game+Mic, 3=Mute
-  int record_audio_source = 0;
-  // record_container: 0=.mp4 (FastStart), 1=.mkv, 2=.webm
-  int record_container = 0;
-  // record_codec: 0=H.264 (AVC - default), 1=HEVC (H.265 - 50% Hemat Disk, Rekomendasi)
-  int record_codec = 0;
-  // record_quality_mode: 0=CQP (Kualitas Adaptif - Rekomendasi), 1=Fixed VBR
-  int record_quality_mode = 0;
-  // record_cq_level: 16-30 (18=Ultra, 22=Balanced/Default, 26=Performance)
-  int record_cq_level = 22;
-  // record_directory: default ~/Videos/DolphinHUD
-  std::string record_directory;
-
-  // Experimental Features (Isolated in src/experimental-feature/)
-  bool record_adaptive_vfr = false;
-  int record_vfr_max_fps = 120;
 
   // GUI Menu & Render Scaling (0.50f .. 2.00f, default 1.0f = 100%)
   float gui_scale = 1.0f;
@@ -219,8 +184,6 @@ float safe_strtof(std::string_view str, float fallback = 0.0f) noexcept;
 const char* layout_name(LayoutPosition p);
 const char* linux_keycode_name(uint32_t code) noexcept;
 std::string format_keybind(const Keybind& kb);
-std::string get_default_record_dir();
-std::string get_effective_record_dir(const HudConfig& cfg);
 std::string sanitize_ini_value(const std::string& val);
 
 }  // namespace dolphin_hud

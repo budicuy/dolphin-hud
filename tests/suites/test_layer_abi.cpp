@@ -3,10 +3,8 @@
 
 #include "config.hpp"
 #include "input_manager.hpp"
-#include "recorder_ipc.hpp"
 #include "telemetry.hpp"
 #include "vulkan_hooks.hpp"
-#include "vulkan_player_stream.hpp"
 #include "vulkan_swapchain.hpp"
 
 #include <algorithm>
@@ -432,18 +430,9 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
 
     FrameResources fr;
     CHECK(fr.image == VK_NULL_HANDLE);
-    CHECK(fr.staging_buffer == VK_NULL_HANDLE);
-    CHECK(fr.mapped_ptr == nullptr);
-    CHECK(fr.buffer_size == 0);
-    CHECK(!fr.is_coherent);
-    CHECK(!fr.has_valid_capture);
-    CHECK(!fr.has_valid_screenshot);
+    CHECK(fr.fence == VK_NULL_HANDLE);
+    CHECK(fr.semaphore == VK_NULL_HANDLE);
     CHECK(alignof(FrameResources) >= alignof(void*));
-
-    CHECK(dolphin_hud::vk::VulkanPlayerState::kStagingRingCount == 4);
-    dolphin_hud::vk::VulkanPlayerState ps;
-    CHECK(ps.owner_sd == nullptr);
-    CHECK(!ps.staging[0].is_coherent);
 
     // 16.3 Vulkan C ABI Exception Isolation Boundaries & Thread-Safety Invariants
     fs::path repo_root = find_repo_root();
@@ -491,14 +480,6 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
                             vk_src.find("pPresentInfo->swapchainCount > 1") != std::string::npos);
       CHECK_MESSAGE(multi_swap_ok,
                     "Multi-swapchain QueuePresent must preserve original wait semaphores");
-
-      std::string gl_src = read_text_file(repo_root / "src" / "layer" / "opengl_hook.cpp");
-      bool gl_abandon_ok = (gl_src.find("abandon_context()") != std::string::npos);
-      CHECK_MESSAGE(gl_abandon_ok, "OpenGL context switch must call abandon_context() on PBO ring");
-      bool gl_unpack_unbind_ok =
-          (gl_src.find("glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0)") != std::string::npos);
-      CHECK_MESSAGE(gl_unpack_unbind_ok,
-                    "opengl_player_texture_provider must unbind GL_PIXEL_UNPACK_BUFFER to 0");
 
       bool vk_shared_swapchain_ok =
           (swap_src.find("std::shared_ptr<SwapchainData>") != std::string::npos &&
@@ -579,64 +560,11 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
       CHECK(!std::isinf(zero_snap.fps_1pct_low));
     }
 
-    // 6. IPC filename prefix path traversal neutralization
-    CHECK(dolphin_hud::sanitize_filename_prefix("../../../../tmp/malicious") == "malicious");
-    CHECK(dolphin_hud::sanitize_filename_prefix("/root/exploit_capture") == "exploit_capture");
-    CHECK(dolphin_hud::sanitize_filename_prefix("../../../..") == "DolphinHUD");
-    CHECK(dolphin_hud::sanitize_filename_prefix("Valid-Prefix_123") == "Valid-Prefix_123");
-
-    // 7. Untrusted CWD binary search elimination
-    std::string helper_path = dolphin_hud::get_helper_binary_path();
-    CHECK(helper_path.rfind("./", 0) != 0);
-    CHECK(helper_path.rfind("../", 0) != 0);
-
-    // 8. Unix domain socket 0600 mode & SO_PEERCRED UID enforcement
-    {
-      ScopedTempDir sock_dir("dolphin_hud_cred_");
-      std::string test_sock = (sock_dir / "test.sock").string();
-      bool peercred_verified = false;
-      bool socket_mode_ok = false;
-
-      int sfd = ::socket(AF_UNIX, SOCK_STREAM, 0);
-      if (sfd >= 0) {
-        struct sockaddr_un sa{};
-        sa.sun_family = AF_UNIX;
-        std::strncpy(sa.sun_path, test_sock.c_str(), sizeof(sa.sun_path) - 1);
-        if (::bind(sfd, reinterpret_cast<struct sockaddr*>(&sa), sizeof(sa)) == 0) {
-          ::chmod(test_sock.c_str(), 0600);
-          struct stat st{};
-          if (::stat(test_sock.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600) {
-            socket_mode_ok = true;
-          }
-          ::listen(sfd, 1);
-          int cfd = ::socket(AF_UNIX, SOCK_STREAM, 0);
-          if (cfd >= 0) {
-            if (::connect(cfd, reinterpret_cast<struct sockaddr*>(&sa), sizeof(sa)) == 0) {
-              int cl_fd = ::accept(sfd, nullptr, nullptr);
-              if (cl_fd >= 0) {
-                struct ucred cr{};
-                socklen_t cr_len = sizeof(cr);
-                if (::getsockopt(cl_fd, SOL_SOCKET, SO_PEERCRED, &cr, &cr_len) == 0 &&
-                    cr.uid == ::getuid()) {
-                  peercred_verified = true;
-                }
-                ::close(cl_fd);
-              }
-            }
-            ::close(cfd);
-          }
-        }
-        ::close(sfd);
-      }
-      CHECK(socket_mode_ok);
-      CHECK(peercred_verified);
-    }
-
-    // 9. Benchmark CSV symlink immunity & O_NOFOLLOW neutralization
+    // 6. Symlink immunity & O_NOFOLLOW neutralization
     {
       ScopedTempDir sym_dir("dolphin_hud_symlink_");
-      std::string target_file = (sym_dir / "target.csv").string();
-      std::string symlink_file = (sym_dir / "symlink.csv").string();
+      std::string target_file = (sym_dir / "target.ini").string();
+      std::string symlink_file = (sym_dir / "symlink.ini").string();
 
       int tfd = ::open(target_file.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
       if (tfd >= 0) ::close(tfd);
@@ -648,16 +576,6 @@ TEST_CASE("Layer: ABI, Symbols, & Portability") {
       if (nofollow_fd >= 0) ::close(nofollow_fd);
 
       CHECK(symlink_rejected);
-    }
-
-    // 10. Private 0700 Runtime Directory & Path Hardening Invariant
-    {
-      std::string sdir = dolphin_hud::get_secure_runtime_dir();
-      struct stat st{};
-      bool dir_ok = (stat(sdir.c_str(), &st) == 0 && S_ISDIR(st.st_mode) &&
-                     (st.st_mode & 0777) == 0700 && st.st_uid == ::getuid());
-      CHECK_MESSAGE(dir_ok,
-                    "Secure runtime directory must have 0700 permissions and match current UID");
     }
   }
 }

@@ -1,17 +1,14 @@
 #include "doctest.h"
 #include "test_common.hpp"
 
-#include "adaptive_vfr.hpp"
-#include "analytics/benchmark_recorder.hpp"
 #include "analytics/frametime_analyzer.hpp"
 #include "config.hpp"
+#include "imgui.h"
 #include "input_manager.hpp"
 #include "logger.hpp"
 #include "overlay_ui.hpp"
-#include "imgui.h"
 #include "pack_indexing.hpp"
 #include "parse_util.hpp"
-#include "recorder_ipc.hpp"
 #include "telemetry.hpp"
 
 #include <chrono>
@@ -72,7 +69,6 @@ TEST_CASE("Core: ISO C++26 Modernization Suite") {
   }
 
   SUBCASE("Pack indexing utility, type traits, and rvalue lifetime safety") {
-    IpcPacketHeader hdr;
     [&]<typename T = TelemetryData>() {
       static_assert(
           !requires(T td) { td.ram_speed_mts; },
@@ -80,8 +76,6 @@ TEST_CASE("Core: ISO C++26 Modernization Suite") {
       static_assert(
           !requires(T td) { td.ram_type; }, "ram_type must be removed from TelemetryData");
     }();
-    CHECK(hdr.get_field<0>() == kRecorderIpcMagic);
-    CHECK(hdr.is_valid());
 
     static_assert(
         std::is_same_v<decltype(dolphin_hud::pack_element<2>("first", 123, 45.67f, true)), float>);
@@ -112,13 +106,8 @@ TEST_CASE("Core Config") {
   ::setenv("XDG_CONFIG_HOME", tmp.c_str(), 1);
 
   dolphin_hud::HudConfig cfg{};
-  CHECK(cfg.record_codec == 0);
-  CHECK(cfg.record_bitrate_kbps == 20000);
-  CHECK(cfg.record_cq_level == 22);
   cfg.key_toggle_gui = -1;
   cfg.key_toggle_hud = -1;
-  cfg.key_benchmark = -1;
-  cfg.key_record = -1;
   cfg.bind_toggle_gui = {29, 88};  // Ctrl (29) + F12 (88)
   dolphin_hud::get_mutable_config() = cfg;
   dolphin_hud::save_config_to_disk();
@@ -128,8 +117,6 @@ TEST_CASE("Core Config") {
   const auto& loaded = dolphin_hud::get_global_config();
   CHECK(loaded.key_toggle_gui == -1);
   CHECK(loaded.key_toggle_hud == -1);
-  CHECK(loaded.key_benchmark == -1);
-  CHECK(loaded.key_record == -1);
   CHECK(loaded.bind_toggle_gui.main_key == 88);
   CHECK(loaded.bind_toggle_gui.mod_key == 29);
 
@@ -140,7 +127,7 @@ TEST_CASE("Core Config") {
   }
 }
 
-TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
+TEST_CASE("Core: GUI Presets & INI Persistence") {
   SUBCASE("GUI Presets and Metrics Configuration") {
     HudConfig test_cfg;
     apply_preset_minimal(test_cfg);
@@ -212,16 +199,23 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
     HudConfig test_cfg;
     test_cfg.gui_scale = 1.35f;
     test_cfg.dim_labels_enabled = false;
-    test_cfg.bind_record = Keybind{56, 33};  // LeftAlt + F
+    test_cfg.bind_toggle_hud = Keybind{56, 33};  // LeftAlt + F
     CHECK(save_ini_file(ini_path, test_cfg, "Test Scale"));
 
     HudConfig loaded_cfg;
     CHECK(load_ini_file(ini_path, loaded_cfg));
     CHECK(std::fabs(loaded_cfg.gui_scale - 1.35f) < 0.01f);
     CHECK(loaded_cfg.dim_labels_enabled == false);
-    CHECK(loaded_cfg.bind_record.mod_key == 56);
-    CHECK(loaded_cfg.bind_record.main_key == 33);
-    CHECK(format_keybind(loaded_cfg.bind_record) == "Alt + F");
+    CHECK(loaded_cfg.bind_toggle_hud.mod_key == 56);
+    CHECK(loaded_cfg.bind_toggle_hud.main_key == 33);
+    CHECK(format_keybind(loaded_cfg.bind_toggle_hud) == "Alt + F");
+
+    fs::path rroot = find_repo_root();
+    if (!rroot.empty()) {
+      std::string menu_src = read_text_file(rroot / "src" / "ui" / "gui_menu.cpp");
+      CHECK(menu_src.find("IsItemDeactivatedAfterEdit") != std::string::npos);
+      CHECK(menu_src.find("Col3_RecorderHub") == std::string::npos);
+    }
   }
 
   SUBCASE("Custom Preset Persistence in Single Config File") {
@@ -294,109 +288,6 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
     CHECK(std::fabs(loaded_pos_cfg.custom_pos_y - 0.02f) < 0.005f);
   }
 
-  SUBCASE("Industry-Standard HEVC + CQP Config & Resolution Scaling") {
-    ScopedTempDir tmp("dolphin_hud_rec_");
-    fs::path rec_ini = tmp / "test_recorder_cfg.ini";
-
-    HudConfig rec_cfg;
-    rec_cfg.record_codec = 1;         // HEVC
-    rec_cfg.record_quality_mode = 0;  // Adaptive CQP
-    rec_cfg.record_cq_level = 20;     // CQ 20
-    rec_cfg.record_fps = 60;
-    rec_cfg.record_container = 0;  // MP4
-    CHECK(save_ini_file(rec_ini, rec_cfg, "Test Recorder Config"));
-
-    HudConfig loaded_rec_cfg;
-    CHECK(load_ini_file(rec_ini, loaded_rec_cfg));
-    CHECK(loaded_rec_cfg.record_codec == 1);
-    CHECK(loaded_rec_cfg.record_quality_mode == 0);
-    CHECK(loaded_rec_cfg.record_cq_level == 20);
-    CHECK(loaded_rec_cfg.record_fps == 60);
-    CHECK(loaded_rec_cfg.record_container == 0);
-
-    uint32_t rw = 0, rh = 0;
-    resolve_recording_dimensions(0, 1920, 1080, rw, rh);
-    CHECK(rw == 1920);
-    CHECK(rh == 1080);
-
-    resolve_recording_dimensions(1, 1920, 1080, rw, rh);
-    CHECK(rw == 2560);
-    CHECK(rh == 1440);
-
-    resolve_recording_dimensions(2, 2560, 1440, rw, rh);
-    CHECK(rw == 1920);
-    CHECK(rh == 1080);
-
-    resolve_recording_dimensions(3, 1920, 1080, rw, rh);
-    CHECK(rw == 1280);
-    CHECK(rh == 720);
-  }
-
-  SUBCASE("Interactive Bitrate Control & VBV Rate Ceiling") {
-    ScopedTempDir tmp("dolphin_hud_br_");
-    fs::path br_ini = tmp / "test_bitrate_cfg.ini";
-
-    HudConfig br_cfg;
-    br_cfg.record_bitrate_kbps = 24000;
-    CHECK(save_ini_file(br_ini, br_cfg, "Test Bitrate Config"));
-
-    HudConfig loaded_br_cfg;
-    CHECK(load_ini_file(br_ini, loaded_br_cfg));
-    CHECK(loaded_br_cfg.record_bitrate_kbps == 24000);
-
-    fs::path rroot = find_repo_root();
-    if (!rroot.empty()) {
-      std::string menu_src = read_text_file(rroot / "src" / "ui" / "gui_menu.cpp");
-      std::string rec_src = read_text_file(rroot / "src" / "recorder" / "recorder_main.cpp");
-      CHECK(menu_src.find("Bitrate") != std::string::npos);
-      CHECK(menu_src.find("record_bitrate_kbps") != std::string::npos);
-      CHECK(menu_src.find("SliderInt") != std::string::npos);
-      CHECK((rec_src.find("rc_max_rate") != std::string::npos ||
-             rec_src.find("maxrate") != std::string::npos));
-    }
-  }
-
-  SUBCASE("Experimental Adaptive VFR Config & Controller Logic") {
-    ScopedTempDir tmp("dolphin_hud_vfr_");
-    fs::path vfr_ini = tmp / "test_dolphin_hud_exp.ini";
-
-    HudConfig save_cfg{};
-    save_cfg.record_adaptive_vfr = true;
-    save_cfg.record_vfr_max_fps = 144;
-    CHECK(save_ini_file(vfr_ini, save_cfg));
-
-    HudConfig load_cfg{};
-    CHECK(load_ini_file(vfr_ini, load_cfg));
-    CHECK(load_cfg.record_adaptive_vfr == true);
-    CHECK(load_cfg.record_vfr_max_fps == 144);
-
-    HudConfig off_cfg{};
-    off_cfg.record_adaptive_vfr = false;
-    auto t0 = std::chrono::steady_clock::time_point{};
-    auto t1 = t0 + std::chrono::milliseconds(100);
-    auto t2 = t1 + std::chrono::milliseconds(2);  // 2ms elapsed (< 90% of 8.33ms @ 120 FPS)
-    auto t3 = t1 + std::chrono::milliseconds(9);  // 9ms elapsed (>= 90% of 8.33ms @ 120 FPS)
-
-    CHECK(!dolphin_hud::experimental::AdaptiveVfrController::is_vfr_active(off_cfg));
-    CHECK(dolphin_hud::experimental::AdaptiveVfrController::is_vfr_active(save_cfg));
-    CHECK(dolphin_hud::experimental::AdaptiveVfrController::should_capture_frame(t1, t0, 120));
-    CHECK(!dolphin_hud::experimental::AdaptiveVfrController::should_capture_frame(t2, t1, 120));
-    CHECK(dolphin_hud::experimental::AdaptiveVfrController::should_capture_frame(t3, t1, 120));
-
-    [&]<typename T = BenchmarkSummary>() {
-      static_assert(
-          !requires(T bs) { bs.saved_csv_path; },
-          "saved_csv_path must be removed from BenchmarkSummary");
-    }();
-
-    fs::path rroot = find_repo_root();
-    if (!rroot.empty()) {
-      std::string vk_src = read_text_file(rroot / "src" / "layer" / "vulkan_layer.cpp");
-      CHECK(vk_src.find("has_dma_buf_support") == std::string::npos);
-      CHECK(vk_src.find("GetMemoryFdKHR") == std::string::npos);
-    }
-  }
-
   SUBCASE("INI Newline and Carriage Return Sanitization") {
     std::string tainted_val = "custom\ninjected_key=1\r\n[InjectedSection]\nmalicious=true";
     std::string sanitized_val = dolphin_hud::sanitize_ini_value(tainted_val);
@@ -405,14 +296,12 @@ TEST_CASE("Core: GUI Presets, INI Persistence & Video Encoders") {
 
     dolphin_hud::HudConfig test_inj_cfg;
     test_inj_cfg.active_preset = "custom\ninjected_key=1";
-    test_inj_cfg.record_directory = "/tmp/rec\nrogue_key=pwned";
     ScopedTempDir tmp("dolphin_hud_inj_");
     fs::path test_ini_path = tmp / "test_inj.ini";
     CHECK(dolphin_hud::save_ini_file(test_ini_path, test_inj_cfg, "Test\nInjection"));
 
     std::string ini_content = read_text_file(test_ini_path);
     CHECK(ini_content.find("\ninjected_key=1\n") == std::string::npos);
-    CHECK(ini_content.find("\nrogue_key=pwned\n") == std::string::npos);
   }
 
   SUBCASE("ImGui Multi-Context Font Lifecycle Safety") {
