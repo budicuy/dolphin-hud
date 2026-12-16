@@ -1,7 +1,5 @@
 #include "input_manager.hpp"
 #include "gui_menu.hpp"
-#include "recorder_ipc.hpp"
-#include "telemetry.hpp"
 
 #include "imgui.h"
 
@@ -51,30 +49,6 @@ bool is_hud_toggle_key(unsigned int code, int mode) {
       return code == KEY_END;
     default:
       return code == KEY_F11;
-  }
-}
-
-bool is_bench_toggle_key(unsigned int code, int mode) {
-  switch (mode) {
-    case 0:
-      return code == KEY_F9;
-    case 1:
-      return code == KEY_PAGEUP;
-    default:
-      return code == KEY_F9;
-  }
-}
-
-bool is_record_toggle_key(unsigned int code, int mode, bool alt_down) {
-  switch (mode) {
-    case 0:
-      return code == KEY_F7;
-    case 1:
-      return (code == KEY_F9 && alt_down);
-    case 2:
-      return code == KEY_SCROLLLOCK;
-    default:
-      return code == KEY_F7;
   }
 }
 
@@ -157,8 +131,9 @@ void InputManager::cancel_keybind_capture() noexcept {
   capture_mod_key_ = 0;
 }
 
-void InputManager::handle_key_event(uint32_t code, bool down, HudConfig& cfg, float display_width,
-                                    float display_height, ImGuiIO* io) noexcept {
+void InputManager::handle_key_event(uint32_t code, bool down, HudConfig& cfg,
+                                    float /*display_width*/, float /*display_height*/,
+                                    ImGuiIO* io) noexcept {
   if (code < 512) {
     if (keys_down_.test(code) == down) {
       return;
@@ -186,20 +161,6 @@ void InputManager::handle_key_event(uint32_t code, bool down, HudConfig& cfg, fl
         case KeybindTarget::ToggleHud:
           cfg.bind_toggle_hud = kb;
           cfg.key_toggle_hud = -1;
-          break;
-        case KeybindTarget::ToggleBenchmark:
-          cfg.bind_benchmark = kb;
-          cfg.key_benchmark = -1;
-          break;
-        case KeybindTarget::ToggleRecord:
-          cfg.bind_record = kb;
-          cfg.key_record = -1;
-          break;
-        case KeybindTarget::SaveReplay:
-          cfg.bind_save_replay = kb;
-          break;
-        case KeybindTarget::TakeScreenshot:
-          cfg.bind_screenshot = kb;
           break;
         case KeybindTarget::None:
           break;
@@ -230,34 +191,17 @@ void InputManager::handle_key_event(uint32_t code, bool down, HudConfig& cfg, fl
                           keys_down_.test(KEY_LEFTALT) || keys_down_.test(KEY_RIGHTALT) ||
                           keys_down_.test(KEY_LEFTMETA) || keys_down_.test(KEY_RIGHTMETA));
 
-    // Check custom multi-key combo keybinds (mod_key != 0) first to prevent masking
-    if (matches_keybind(code, cfg.bind_save_replay, keys_down_)) {
-      RecorderController::instance().trigger_save_replay();
-    } else if (matches_keybind(code, cfg.bind_screenshot, keys_down_)) {
-      RecorderController::instance().request_screenshot();
-    } else if (matches_keybind(code, cfg.bind_toggle_gui, keys_down_) ||
-               (!has_mod && cfg.bind_toggle_gui.mod_key == 0 &&
-                cfg.bind_toggle_gui.main_key == KEY_F12 && cfg.key_toggle_gui >= 0 &&
-                is_gui_toggle_key(code, cfg.key_toggle_gui))) {
+    if (matches_keybind(code, cfg.bind_toggle_gui, keys_down_) ||
+        (!has_mod && cfg.bind_toggle_gui.mod_key == 0 && cfg.bind_toggle_gui.main_key == KEY_F12 &&
+         cfg.key_toggle_gui >= 0 && is_gui_toggle_key(code, cfg.key_toggle_gui))) {
       cfg.gui_open = !cfg.gui_open;
     } else if (matches_keybind(code, cfg.bind_toggle_hud, keys_down_) ||
                (!has_mod && cfg.bind_toggle_hud.mod_key == 0 &&
                 cfg.bind_toggle_hud.main_key == KEY_F11 && cfg.key_toggle_hud >= 0 &&
                 is_hud_toggle_key(code, cfg.key_toggle_hud))) {
       cfg.hud_visible = !cfg.hud_visible;
-    } else if (matches_keybind(code, cfg.bind_benchmark, keys_down_) ||
-               (!has_mod && cfg.bind_benchmark.mod_key == 0 &&
-                cfg.bind_benchmark.main_key == KEY_F9 && cfg.key_benchmark >= 0 &&
-                is_bench_toggle_key(code, cfg.key_benchmark))) {
-      get_telemetry().toggle_benchmark();
-    } else if (matches_keybind(code, cfg.bind_record, keys_down_) ||
-               (!has_mod && cfg.bind_record.mod_key == 0 && cfg.bind_record.main_key == KEY_F7 &&
-                cfg.key_record >= 0 && is_record_toggle_key(code, cfg.key_record, alt_pressed_))) {
-      RecorderController::instance().toggle_recording(cfg, display_width, display_height);
     } else if (code == KEY_ESC && cfg.gui_open) {
-      if (!is_player_modal_active()) {
-        cfg.gui_open = false;
-      }
+      cfg.gui_open = false;
     }
   }
 
@@ -291,9 +235,6 @@ void InputManager::handle_key_event(uint32_t code, bool down, HudConfig& cfg, fl
         break;
       case KEY_ESC:
         io->AddKeyEvent(ImGuiKey_Escape, down);
-        break;
-      case KEY_F:
-        io->AddKeyEvent(ImGuiKey_F, down);
         break;
       default:
         break;

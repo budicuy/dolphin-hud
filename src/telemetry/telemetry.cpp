@@ -147,56 +147,7 @@ void TelemetryCollector::on_frame() {
 
 void TelemetryCollector::on_simulated_frame_dt(float dt_ms, bool force_display_update) {
   frametime_analyzer_.on_frame(dt_ms, force_display_update);
-
-  if (benchmark_recorder_.is_active()) {
-    uint32_t cur_idx = active_hw_buf_.load(std::memory_order_acquire);
-    benchmark_recorder_.on_frame(dt_ms, hw_buffers_[cur_idx]);
-  }
-
-  auto now = std::chrono::steady_clock::now();
-
-  // Automated Benchmark Controller (via DOLPHIN_HUD_BENCHMARK=seconds environment variable)
-  static const int s_auto_bench_secs = []() {
-    if (const char* env = std::getenv("DOLPHIN_HUD_BENCHMARK")) {
-      return std::max(1, dolphin_hud::parse::parse_int_or(env, 1));
-    }
-    return 0;
-  }();
-
-  if (s_auto_bench_secs > 0) {
-    if (first_frame_time_.time_since_epoch().count() == 0) {
-      first_frame_time_ = now;
-    }
-
-    if (!bench_started_ && !bench_finished_) {
-      double warmup = std::chrono::duration<double>(now - first_frame_time_).count();
-      if (warmup >= 1.0) {
-        start_benchmark();
-        bench_started_ = true;
-        std::fprintf(stderr,
-                     "[Dolphin HUD] Automated Benchmark started (duration: %d seconds)...\n",
-                     s_auto_bench_secs);
-      }
-    } else if (bench_started_ && !bench_finished_) {
-      float elapsed = benchmark_recorder_.get_elapsed_sec();
-      if (elapsed >= static_cast<float>(s_auto_bench_secs)) {
-        stop_benchmark();
-        bench_finished_ = true;
-        std::fprintf(stderr, "[Dolphin HUD] Automated Benchmark complete! Results saved to CSV.\n");
-        if (const char* exit_env = std::getenv("DOLPHIN_HUD_BENCHMARK_EXIT");
-            exit_env && dolphin_hud::parse::parse_int_or(exit_env, 0) != 0) {
-          std::exit(0);
-        }
-      }
-    }
-  }
 }
-
-void TelemetryCollector::start_benchmark() { benchmark_recorder_.start(); }
-
-void TelemetryCollector::stop_benchmark() { benchmark_recorder_.stop(); }
-
-void TelemetryCollector::toggle_benchmark() { benchmark_recorder_.toggle(); }
 
 namespace {
 
@@ -280,12 +231,6 @@ TelemetryData TelemetryCollector::get_snapshot() const {
   out.fps_1pct_low = frametime_analyzer_.get_1pct_low();
   out.fps_01pct_low = frametime_analyzer_.get_01pct_low();
   out.frametime_ms = frametime_analyzer_.get_frametime_ms();
-
-  out.benchmark_active = benchmark_recorder_.is_active();
-  out.benchmark_elapsed_sec = benchmark_recorder_.get_elapsed_sec();
-  if (benchmark_recorder_.is_active() || benchmark_recorder_.has_result()) {
-    out.last_benchmark = benchmark_recorder_.get_summary();
-  }
   return out;
 }
 
@@ -304,9 +249,6 @@ void TelemetryCollector::poll_once_sync() {
   poll_disk_temp();
   poll_net_speed();
   poll_local_clock();
-
-  benchmark_recorder_.update_peaks(staging_hw_data_.cpu_temp_c, staging_hw_data_.cpu_power_w,
-                                   staging_hw_data_.gpu_temp_c, staging_hw_data_.gpu_power_w);
 
   uint32_t next_idx = 1 - active_hw_buf_.load(std::memory_order_relaxed);
   hw_buffers_[next_idx] = staging_hw_data_;

@@ -16,7 +16,6 @@
 #include <thread>
 #include <vector>
 
-#include "analytics/benchmark_recorder.hpp"
 #include "analytics/frametime_analyzer.hpp"
 #include "providers/cpu_provider.hpp"
 #include "providers/gpu_drm.hpp"
@@ -90,11 +89,6 @@ struct TelemetryData {
   char gpu_vendor[16] = "Generic";
   char gpu_driver_version[32] = "N/A";
   char local_time_str[8] = "00:00";
-
-  // Benchmark status
-  bool benchmark_active = false;
-  float benchmark_elapsed_sec = 0.0f;
-  BenchmarkSummary last_benchmark{};
 };
 
 using HardwareTelemetryData = TelemetryData;
@@ -137,12 +131,6 @@ public:
   const float* get_ft_history() const noexcept { return frametime_analyzer_.get_ft_history(); }
   const float* get_fps_history() const noexcept { return frametime_analyzer_.get_fps_history(); }
   int get_graph_offset() const noexcept { return frametime_analyzer_.get_graph_offset(); }
-
-  // Benchmark Recording Controls (F9 or GUI Button)
-  void start_benchmark();
-  void stop_benchmark();
-  void toggle_benchmark();
-  bool is_benchmark_active() const noexcept { return benchmark_recorder_.is_active(); }
 
   // Force an immediate synchronous poll (useful for CLI test)
   void poll_once_sync();
@@ -205,13 +193,9 @@ private:
   SystemProvider system_provider_;
 
   FrametimeAnalyzer frametime_analyzer_;
-  BenchmarkRecorder benchmark_recorder_;
 
   // Frame timing state
   std::chrono::steady_clock::time_point last_frame_time_{};
-  std::chrono::steady_clock::time_point first_frame_time_{};
-  bool bench_started_ = false;
-  bool bench_finished_ = false;
   int map_scan_attempts_ = 0;
 
   std::atomic<const char*> active_api_{"VULKAN"};

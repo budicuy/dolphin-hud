@@ -256,31 +256,10 @@ bool save_ini_file(const std::string& path, const HudConfig& cfg, const char* he
   std::fprintf(fp, "hud_graph_enabled=%d\n", cfg.hud_graph_enabled ? 1 : 0);
   std::fprintf(fp, "key_toggle_gui=%d\n", cfg.key_toggle_gui);
   std::fprintf(fp, "key_toggle_hud=%d\n", cfg.key_toggle_hud);
-  std::fprintf(fp, "key_benchmark=%d\n", cfg.key_benchmark);
-  std::fprintf(fp, "key_record=%d\n", cfg.key_record);
   std::fprintf(fp, "bind_toggle_gui=%u,%u\n", cfg.bind_toggle_gui.mod_key,
                cfg.bind_toggle_gui.main_key);
   std::fprintf(fp, "bind_toggle_hud=%u,%u\n", cfg.bind_toggle_hud.mod_key,
                cfg.bind_toggle_hud.main_key);
-  std::fprintf(fp, "bind_benchmark=%u,%u\n", cfg.bind_benchmark.mod_key,
-               cfg.bind_benchmark.main_key);
-  std::fprintf(fp, "bind_record=%u,%u\n", cfg.bind_record.mod_key, cfg.bind_record.main_key);
-  std::fprintf(fp, "bind_save_replay=%u,%u\n", cfg.bind_save_replay.mod_key,
-               cfg.bind_save_replay.main_key);
-  std::fprintf(fp, "bind_screenshot=%u,%u\n", cfg.bind_screenshot.mod_key,
-               cfg.bind_screenshot.main_key);
-  std::fprintf(fp, "replay_enabled=%d\n", cfg.replay_enabled ? 1 : 0);
-  std::fprintf(fp, "replay_duration_sec=%d\n", cfg.replay_duration_sec);
-  std::fprintf(fp, "screenshot_with_hud=%d\n", cfg.screenshot_with_hud ? 1 : 0);
-  std::fprintf(fp, "record_resolution=%d\n", cfg.record_resolution);
-  std::fprintf(fp, "record_fps=%d\n", cfg.record_fps);
-  std::fprintf(fp, "record_bitrate_kbps=%d\n", cfg.record_bitrate_kbps);
-  std::fprintf(fp, "record_audio_source=%d\n", cfg.record_audio_source);
-  std::fprintf(fp, "record_container=%d\n", cfg.record_container);
-  std::fprintf(fp, "record_codec=%d\n", cfg.record_codec);
-  std::fprintf(fp, "record_quality_mode=%d\n", cfg.record_quality_mode);
-  std::fprintf(fp, "record_cq_level=%d\n", cfg.record_cq_level);
-  std::fprintf(fp, "record_directory=%s\n", sanitize_ini_value(cfg.record_directory).c_str());
 
   std::fprintf(fp, "metrics=");
   for (size_t i = 0; i < cfg.metrics.size(); ++i) {
@@ -288,10 +267,6 @@ bool save_ini_file(const std::string& path, const HudConfig& cfg, const char* he
     std::fputs(metric_id_key(cfg.metrics[i]), fp);
   }
   std::fputc('\n', fp);
-
-  std::fprintf(fp, "\n[Experimental]\n");
-  std::fprintf(fp, "record_adaptive_vfr=%d\n", cfg.record_adaptive_vfr ? 1 : 0);
-  std::fprintf(fp, "record_vfr_max_fps=%d\n", cfg.record_vfr_max_fps);
 
   bool write_error = (std::ferror(fp) != 0 || std::fflush(fp) != 0);
   std::fclose(fp);
@@ -432,14 +407,7 @@ bool load_ini_file(const std::string& path, HudConfig& cfg) {
     } else if (key == "key_toggle_hud") {
       cfg.key_toggle_hud = std::clamp(safe_strtoi(val, 0), -1, 2);
       parsed_any = true;
-    } else if (key == "key_benchmark") {
-      cfg.key_benchmark = std::clamp(safe_strtoi(val, 0), -1, 1);
-      parsed_any = true;
-    } else if (key == "key_record") {
-      cfg.key_record = std::clamp(safe_strtoi(val, 0), -1, 2);
-      parsed_any = true;
-    } else if (key == "bind_toggle_gui" || key == "bind_toggle_hud" || key == "bind_benchmark" ||
-               key == "bind_record" || key == "bind_save_replay" || key == "bind_screenshot") {
+    } else if (key == "bind_toggle_gui" || key == "bind_toggle_hud") {
       unsigned int mod_k = 0, main_k = 0;
       std::string_view sv = val;
       bool parsed_bind = false;
@@ -459,59 +427,7 @@ bool load_ini_file(const std::string& path, HudConfig& cfg) {
           cfg.bind_toggle_gui = kb;
         else if (key == "bind_toggle_hud")
           cfg.bind_toggle_hud = kb;
-        else if (key == "bind_benchmark")
-          cfg.bind_benchmark = kb;
-        else if (key == "bind_record")
-          cfg.bind_record = kb;
-        else if (key == "bind_save_replay")
-          cfg.bind_save_replay = kb;
-        else if (key == "bind_screenshot")
-          cfg.bind_screenshot = kb;
       }
-      parsed_any = true;
-    } else if (key == "replay_enabled") {
-      cfg.replay_enabled = (safe_strtoi(val, 0) != 0);
-      parsed_any = true;
-    } else if (key == "replay_duration_sec") {
-      int d = safe_strtoi(val, 30);
-      if (d != 15 && d != 30 && d != 60 && d != 120) d = 30;
-      cfg.replay_duration_sec = d;
-      parsed_any = true;
-    } else if (key == "screenshot_with_hud") {
-      cfg.screenshot_with_hud = (safe_strtoi(val, 0) != 0);
-      parsed_any = true;
-    } else if (key == "record_resolution") {
-      cfg.record_resolution = std::clamp(safe_strtoi(val, 0), 0, 3);
-      parsed_any = true;
-    } else if (key == "record_fps") {
-      cfg.record_fps = std::clamp(safe_strtoi(val, 60), 0, 240);
-      parsed_any = true;
-    } else if (key == "record_bitrate_kbps") {
-      cfg.record_bitrate_kbps = std::clamp(safe_strtoi(val, 20000), 1000, 100000);
-      parsed_any = true;
-    } else if (key == "record_audio_source") {
-      cfg.record_audio_source = std::clamp(safe_strtoi(val, 0), 0, 3);
-      parsed_any = true;
-    } else if (key == "record_container") {
-      cfg.record_container = std::clamp(safe_strtoi(val, 0), 0, 2);
-      parsed_any = true;
-    } else if (key == "record_codec") {
-      cfg.record_codec = std::clamp(safe_strtoi(val, 0), 0, 1);
-      parsed_any = true;
-    } else if (key == "record_quality_mode") {
-      cfg.record_quality_mode = std::clamp(safe_strtoi(val, 0), 0, 1);
-      parsed_any = true;
-    } else if (key == "record_cq_level") {
-      cfg.record_cq_level = std::clamp(safe_strtoi(val, 22), 16, 30);
-      parsed_any = true;
-    } else if (key == "record_directory") {
-      cfg.record_directory = val;
-      parsed_any = true;
-    } else if (key == "record_adaptive_vfr") {
-      cfg.record_adaptive_vfr = (safe_strtoi(val, 0) != 0);
-      parsed_any = true;
-    } else if (key == "record_vfr_max_fps") {
-      cfg.record_vfr_max_fps = std::clamp(safe_strtoi(val, 120), 30, 240);
       parsed_any = true;
     } else if (key == "metrics") {
       cfg.metrics.clear();
@@ -873,31 +789,6 @@ std::string format_keybind(const Keybind& kb) {
     return fmt_single(kb.mod_key) + " + " + fmt_single(kb.main_key);
   }
   return fmt_single(kb.main_key);
-}
-
-std::string get_default_record_dir() {
-  static const std::string cached_dir = []() -> std::string {
-    if (const char* xdg_vid = std::getenv("XDG_VIDEOS_DIR"); xdg_vid && *xdg_vid) {
-      return std::string(xdg_vid) + "/DolphinHUD";
-    }
-    if (const char* home = std::getenv("HOME"); home && *home) {
-      std::error_code ec;
-      fs::path p_id = fs::path(home) / "Video" / "DolphinHUD";
-      if (fs::exists(fs::path(home) / "Video", ec)) {
-        return p_id.string();
-      }
-      return (fs::path(home) / "Videos" / "DolphinHUD").string();
-    }
-    return "/tmp/DolphinHUD";
-  }();
-  return cached_dir;
-}
-
-std::string get_effective_record_dir(const HudConfig& cfg) {
-  if (!cfg.record_directory.empty()) {
-    return cfg.record_directory;
-  }
-  return get_default_record_dir();
 }
 
 }  // namespace dolphin_hud

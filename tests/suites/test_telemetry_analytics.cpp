@@ -1,7 +1,6 @@
 #include "doctest.h"
 #include "test_common.hpp"
 
-#include "analytics/benchmark_recorder.hpp"
 #include "analytics/frametime_analyzer.hpp"
 #include "providers/system_provider.hpp"
 #include "telemetry.hpp"
@@ -155,101 +154,6 @@ TEST_CASE("Telemetry: Analytics & System Provider") {
     CHECK(r_large.max_val == 30.0f);
   }
 
-  SUBCASE("Suite 15.3: BenchmarkRecorder Lifecycle, Peak Sensors & CSV Output") {
-    ScopedTempDir bench_dir("dolphin_hud_test_bench_");
-    fs::path csv_file = bench_dir / "test_benchmark.csv";
-
-    BenchmarkRecorder recorder(csv_file.string());
-    CHECK(!recorder.is_active());
-    CHECK(!recorder.has_result());
-    CHECK(recorder.get_elapsed_sec() == 0.0f);
-    CHECK(recorder.get_csv_path() == csv_file.string());
-
-    recorder.start();
-    CHECK(recorder.is_active());
-    CHECK(recorder.get_elapsed_sec() >= 0.0f);
-
-    TelemetryData mock_snap{};
-    mock_snap.gpu_temp_c = 68;
-    mock_snap.gpu_power_w = 210.5f;
-    mock_snap.cpu_temp_c = 72;
-    mock_snap.cpu_power_w = 65.2f;
-
-    for (int i = 0; i < 96; ++i) {
-      recorder.on_frame(6.944f, mock_snap);
-    }
-    for (int i = 0; i < 4; ++i) {
-      recorder.on_frame(20.0f, mock_snap);
-    }
-
-    recorder.stop();
-    CHECK(!recorder.is_active());
-    CHECK(recorder.has_result());
-
-    BenchmarkSummary summary = recorder.get_summary();
-    CHECK(summary.has_result);
-    bool bench_avg_ok = (summary.avg_fps >= 130.0f && summary.avg_fps <= 138.0f);
-    bool bench_1pct_ok = (summary.fps_1pct_low >= 48.0f && summary.fps_1pct_low <= 52.0f);
-    bool bench_gpu_w_ok = (summary.max_gpu_power_w >= 210.0f && summary.max_gpu_power_w <= 211.0f);
-    bool bench_cpu_w_ok = (summary.max_cpu_power_w >= 65.0f && summary.max_cpu_power_w <= 66.0f);
-
-    CHECK_MESSAGE(bench_avg_ok, "Benchmark average FPS must be in [130.0, 138.0]");
-    CHECK_MESSAGE(bench_1pct_ok, "Benchmark 1% low FPS must be in [48.0, 52.0]");
-    CHECK_MESSAGE(summary.fps_01pct_low <= summary.fps_1pct_low,
-                  "Benchmark 0.1% low must not exceed 1% low");
-    CHECK(summary.max_gpu_temp_c == 68);
-    CHECK_MESSAGE(bench_gpu_w_ok, "Peak GPU power must be tracked");
-    CHECK(summary.max_cpu_temp_c == 72);
-    CHECK_MESSAGE(bench_cpu_w_ok, "Peak CPU power must be tracked");
-    CHECK(summary.duration_sec >= 0.0);
-    CHECK(summary.min_fps > 0.0f);
-    CHECK(summary.max_fps >= summary.avg_fps);
-
-    // Verify CSV file generation & schema header
-    std::error_code ec;
-    CHECK(fs::exists(csv_file, ec));
-    CHECK(fs::file_size(csv_file, ec) > 0);
-
-    std::string csv_content = read_text_file(csv_file);
-    CHECK(csv_content.find("Timestamp") != std::string::npos);
-    CHECK(csv_content.find("Avg_FPS") != std::string::npos);
-    CHECK(csv_content.find("1Pct_Low_FPS") != std::string::npos);
-    CHECK(csv_content.find("0.1Pct_Low_FPS") != std::string::npos);
-    CHECK(csv_content.find("Max_GPU_Temp_C") != std::string::npos);
-    CHECK(csv_content.find("Max_CPU_Watt") != std::string::npos);
-
-    // Toggle API verification
-    recorder.toggle();
-    CHECK(recorder.is_active());
-    recorder.toggle();
-    CHECK(!recorder.is_active());
-
-    // Symlink / O_NOFOLLOW security verification
-    fs::path target_file = bench_dir / "protected_target.txt";
-    fs::path symlink_file = bench_dir / "symlink_exploit.csv";
-    write_mock_file(target_file, "SENSITIVE_DATA_DO_NOT_CORRUPT");
-
-    std::error_code sym_ec;
-    fs::create_symlink(target_file, symlink_file, sym_ec);
-    CHECK(!sym_ec);
-
-    // Direct POSIX check for O_NOFOLLOW rejection
-    int nofollow_fd =
-        ::open(symlink_file.c_str(), O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0600);
-    CHECK(nofollow_fd < 0);
-    CHECK(errno == ELOOP);
-
-    // BenchmarkRecorder symlink attack neutralization
-    BenchmarkRecorder rogue_recorder(symlink_file.string());
-    rogue_recorder.start();
-    rogue_recorder.on_frame(16.6f, mock_snap);
-    rogue_recorder.stop();
-
-    // Verify target file was untouched
-    std::string target_content = read_text_file(target_file);
-    CHECK(target_content.find("SENSITIVE_DATA_DO_NOT_CORRUPT") != std::string::npos);
-  }
-
   SUBCASE("Suite 15.4: SystemProvider Sysfs & Proc Polling") {
     ScopedTempDir sys_dir("dolphin_hud_test_sys_");
 
@@ -358,79 +262,5 @@ TEST_CASE("Telemetry: Analytics & System Provider") {
     sata_prov.poll(sata_data);
     CHECK(sata_data.disk_temp_available);
     CHECK(sata_data.disk_temp_c == 38);
-  }
-
-  SUBCASE("Suite 15.5: BenchmarkRecorder Concurrency & Zero-Stall Stop") {
-    // 1. Basic race & frame counting test
-    {
-      ScopedTempDir tmp_bench("dolphin_hud_bench_race");
-      dolphin_hud::BenchmarkRecorder rec;
-      rec.set_csv_path((tmp_bench / "race_bench.csv").string());
-      dolphin_hud::TelemetryData dummy{};
-      rec.start(dummy);
-      for (int i = 0; i < 1000; ++i) {
-        rec.on_frame(6.94f, dummy);
-        CHECK(rec.get_elapsed_sec() >= 0.0f);
-      }
-      rec.stop(dummy);
-      CHECK(rec.has_result());
-      CHECK(rec.get_last_summary().total_frames == 1000);
-    }
-
-    // 2. High-contention concurrent render & reader threads stress test
-    {
-      ScopedTempDir tmp_bench("dolphin_hud_bench_stress");
-      dolphin_hud::BenchmarkRecorder rec((tmp_bench / "concurrent_bench.csv").string());
-      dolphin_hud::TelemetryData dummy{};
-      dummy.cpu_temp_c = 55;
-      dummy.cpu_power_w = 45.0f;
-      dummy.gpu_temp_c = 65;
-      dummy.gpu_power_w = 120.0f;
-
-      rec.start(dummy);
-      std::atomic<bool> stop_flag{false};
-      std::atomic<int> frames_rendered{0};
-
-      // Thread 1: Render thread invoking on_frame and reading elapsed time
-      std::thread render_thread([&]() {
-        while (!stop_flag.load(std::memory_order_relaxed)) {
-          rec.on_frame(6.944f, dummy);
-          float el = rec.get_elapsed_sec();
-          CHECK(el >= 0.0f);
-          frames_rendered.fetch_add(1, std::memory_order_relaxed);
-          std::this_thread::yield();
-        }
-      });
-
-      // Thread 2: UI / Polling thread reading status & last summary
-      std::thread ui_thread([&]() {
-        while (!stop_flag.load(std::memory_order_relaxed)) {
-          (void)rec.is_active();
-          (void)rec.has_result();
-          (void)rec.get_elapsed_sec();
-          (void)rec.get_last_summary();
-          std::this_thread::yield();
-        }
-      });
-
-      // Let threads run concurrently for 50 milliseconds
-      std::this_thread::sleep_for(std::chrono::milliseconds(50));
-
-      // Stop recorder while render and UI threads are actively running
-      rec.stop(dummy);
-      stop_flag.store(true, std::memory_order_relaxed);
-
-      render_thread.join();
-      ui_thread.join();
-
-      CHECK(!rec.is_active());
-      CHECK(rec.has_result());
-      BenchmarkSummary sum = rec.get_last_summary();
-      CHECK(sum.has_result);
-      CHECK(sum.total_frames > 0);
-      CHECK(sum.total_frames <= static_cast<size_t>(frames_rendered.load()));
-      CHECK(sum.avg_fps > 0.0f);
-      CHECK(sum.duration_sec >= 0.0);
-    }
   }
 }

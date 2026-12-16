@@ -5,7 +5,6 @@
 #include "logger.hpp"
 #include "overlay_ui.hpp"
 #include "telemetry.hpp"
-#include "vulkan_player_stream.hpp"
 
 #include "backends/imgui_impl_vulkan.h"
 
@@ -125,9 +124,6 @@ void destroy_swapchain_data(const std::shared_ptr<SwapchainData>& sd) {
     std::lock_guard<std::mutex> imgui_lock(g_vulkan_imgui_mutex);
     ImGui::SetCurrentContext(sd->imgui_context);
     if (sd->imgui_initialized) {
-      if (g_player_vk_state.owner_sd == sd.get()) {
-        cleanup_player_texture(dd);
-      }
       ImGui_ImplVulkan_Shutdown();
       sd->imgui_initialized = false;
     }
@@ -136,21 +132,6 @@ void destroy_swapchain_data(const std::shared_ptr<SwapchainData>& sd) {
   }
 
   for (auto& f : sd->frames) {
-    if (f.mapped_ptr && dd->UnmapMemory) {
-      dd->UnmapMemory(dd->device, f.staging_memory);
-      f.mapped_ptr = nullptr;
-    }
-    if (f.staging_buffer && dd->DestroyBuffer) {
-      dd->DestroyBuffer(dd->device, f.staging_buffer, nullptr);
-      f.staging_buffer = VK_NULL_HANDLE;
-    }
-    if (f.staging_memory && dd->FreeMemory) {
-      dd->FreeMemory(dd->device, f.staging_memory, nullptr);
-      f.staging_memory = VK_NULL_HANDLE;
-    }
-    f.buffer_size = 0;
-    f.has_valid_capture = false;
-
     if (f.fence && dd->DestroyFence) dd->DestroyFence(dd->device, f.fence, nullptr);
     if (f.semaphore && dd->DestroySemaphore) dd->DestroySemaphore(dd->device, f.semaphore, nullptr);
     if (f.command_pool && dd->DestroyCommandPool)
@@ -349,9 +330,6 @@ bool init_swapchain_overlay(SwapchainData* sd) {
     ImGui_ImplVulkan_InitInfo init_info = make_imgui_vulkan_init_info(dd, sd, img_count);
 
     sd->imgui_initialized = ImGui_ImplVulkan_Init(&init_info);
-    if (sd->imgui_initialized) {
-      register_vulkan_player_texture_backend();
-    }
   }
   return sd->imgui_initialized;
 }
@@ -398,21 +376,12 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_CreateSwapchainKHR(VkDevice device,
     }
 
     VkSwapchainCreateInfoKHR modified_info = *pCreateInfo;
-    modified_info.imageUsage |=
-        static_cast<VkImageUsageFlags>(static_cast<uint32_t>(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) |
-                                       static_cast<uint32_t>(VK_IMAGE_USAGE_TRANSFER_SRC_BIT));
-    bool supports_transfer = true;
+    modified_info.imageUsage |= static_cast<VkImageUsageFlags>(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
 
     VkResult res = dd->CreateSwapchainKHR(device, &modified_info, pAllocator, pSwapchain);
     if (res != VK_SUCCESS) {
-      modified_info.imageUsage = pCreateInfo->imageUsage | static_cast<VkImageUsageFlags>(
-                                                               VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
-      res = dd->CreateSwapchainKHR(device, &modified_info, pAllocator, pSwapchain);
-      supports_transfer = false;
-      if (res != VK_SUCCESS) {
-        res = dd->CreateSwapchainKHR(device, pCreateInfo, pAllocator, pSwapchain);
-        if (res != VK_SUCCESS) return res;
-      }
+      res = dd->CreateSwapchainKHR(device, pCreateInfo, pAllocator, pSwapchain);
+      if (res != VK_SUCCESS) return res;
     }
 
     auto sd = std::make_shared<SwapchainData>();
@@ -420,7 +389,6 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_CreateSwapchainKHR(VkDevice device,
     sd->device_data = dd;
     sd->extent = pCreateInfo->imageExtent;
     sd->format = pCreateInfo->imageFormat;
-    sd->supports_transfer_src = supports_transfer;
 
     if (init_swapchain_overlay(sd.get())) {
       std::lock_guard<std::mutex> lock(g_map_mutex);

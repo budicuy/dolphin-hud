@@ -1,340 +1,22 @@
 #include "gui_menu.hpp"
-#if DOLPHIN_HUD_ENABLE_EXPERIMENTAL
-#include "adaptive_vfr.hpp"
-#endif
 #include "input_manager.hpp"
 #include "overlay_ui.hpp"
-#include "recorder_ipc.hpp"
 
 #include "imgui.h"
 
-#include <spawn.h>
-#include <sys/wait.h>
-#include <unistd.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 #include <string>
-#include <thread>
-#include <vector>
 
 namespace dolphin_hud {
-
-static TextureProviderFn g_texture_provider = nullptr;
-static TextureReleaseFn g_texture_releaser = nullptr;
-
-void register_player_texture_backend(TextureProviderFn provider, TextureReleaseFn releaser) {
-  g_texture_provider = provider;
-  g_texture_releaser = releaser;
-}
-
-ImTextureID get_or_update_player_texture(const uint8_t* rgba, uint32_t w, uint32_t h,
-                                         uint64_t seq) {
-  if (!rgba || w == 0 || h == 0) {
-    return 0;
-  }
-  if (g_texture_provider) {
-    return g_texture_provider(rgba, w, h, seq);
-  }
-  return 0;
-}
-
-void release_player_texture() {
-  if (g_texture_releaser) {
-    g_texture_releaser();
-  }
-}
-
-std::vector<RecordedClipInfo> scan_recorded_clips(const std::string& dir_path) {
-  std::vector<RecordedClipInfo> clips;
-  std::error_code ec;
-  if (!std::filesystem::exists(dir_path, ec) || !std::filesystem::is_directory(dir_path, ec)) {
-    return clips;
-  }
-
-  for (const auto& entry : std::filesystem::directory_iterator(dir_path, ec)) {
-    if (ec) break;
-    if (!entry.is_regular_file(ec)) continue;
-
-    std::string ext = entry.path().extension().string();
-    std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-    if (ext != ".mp4" && ext != ".mkv" && ext != ".webm") continue;
-
-    RecordedClipInfo info{};
-    info.filename = entry.path().filename().string();
-    info.filepath = entry.path().string();
-
-    uintmax_t sz = entry.file_size(ec);
-    info.file_size_bytes = (ec) ? 0 : sz;
-
-    auto ftime = entry.last_write_time(ec);
-    auto sctp = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
-        ftime - std::filesystem::file_time_type::clock::now() + std::chrono::system_clock::now());
-    std::time_t tt = std::chrono::system_clock::to_time_t(sctp);
-    info.mtime_epoch = static_cast<uint64_t>(tt);
-
-    struct tm tm_buf{};
-    localtime_r(&tt, &tm_buf);
-    char date_buf[64] = {0};
-    std::strftime(date_buf, sizeof(date_buf), "%Y-%m-%d %H:%M", &tm_buf);
-    info.date_str = date_buf;
-
-    char sz_buf[32] = {0};
-    if (info.file_size_bytes >= static_cast<uint64_t>(1024) * 1024 * 1024) {
-      std::snprintf(sz_buf, sizeof(sz_buf), "%.2f GB",
-                    static_cast<double>(info.file_size_bytes) / (1024.0 * 1024.0 * 1024.0));
-    } else if (info.file_size_bytes >= static_cast<uint64_t>(1024) * 1024) {
-      std::snprintf(sz_buf, sizeof(sz_buf), "%.1f MB",
-                    static_cast<double>(info.file_size_bytes) / (1024.0 * 1024.0));
-    } else {
-      std::snprintf(sz_buf, sizeof(sz_buf), "%.1f KB",
-                    static_cast<double>(info.file_size_bytes) / 1024.0);
-    }
-    info.size_str = sz_buf;
-
-    clips.push_back(std::move(info));
-  }
-
-  std::sort(clips.begin(), clips.end(), [](const RecordedClipInfo& a, const RecordedClipInfo& b) {
-    if (a.mtime_epoch != b.mtime_epoch) {
-      return a.mtime_epoch > b.mtime_epoch;
-    }
-    return a.filename > b.filename;
-  });
-
-  return clips;
-}
 
 namespace {
 
 constexpr ImU32 make_col32(uint32_t r, uint32_t g, uint32_t b, uint32_t a) noexcept {
   return (a << 24u) | (b << 16u) | (g << 8u) | r;
-}
-
-void open_system_folder(const std::string& path);
-void set_status_message(const std::string& msg);
-
-inline VideoPlayerController& player_controller() {
-  static VideoPlayerController controller;
-  return controller;
-}
-#define g_player_controller (player_controller())
-static std::string g_player_active_filename;
-static bool g_player_modal_open_requested = false;
-static bool g_player_modal_active = false;
-static bool g_player_fullscreen = false;
-
-static void open_modal_player(const std::string& filepath, const std::string& filename) {
-  g_player_active_filename = filename;
-  std::string helper_bin = get_helper_binary_path();
-  if (!player_controller().open(filepath, helper_bin)) {
-    set_status_message("[!] Failed to open video clip.");
-    player_controller().close();
-    return;
-  }
-  g_player_fullscreen = false;
-  g_player_modal_active = true;
-  g_player_modal_open_requested = true;
-}
-
-static void render_video_player_modal(float scale, float display_width, float display_height) {
-  if (!g_player_modal_active && !g_player_modal_open_requested) {
-    return;
-  }
-
-  if (g_player_modal_open_requested) {
-    ImGui::OpenPopup("In-Game Video Player##Modal");
-    g_player_modal_open_requested = false;
-  }
-
-  bool esc_pressed = ImGui::IsKeyPressed(ImGuiKey_Escape);
-  bool was_fullscreen = g_player_fullscreen;
-  if (was_fullscreen && esc_pressed) {
-    g_player_fullscreen = false;
-  }
-  if (ImGui::IsKeyPressed(ImGuiKey_F)) {
-    g_player_fullscreen = !g_player_fullscreen;
-  }
-
-  ImGuiWindowFlags flags = ImGuiWindowFlags_NoSavedSettings;
-  if (g_player_fullscreen) {
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-    ImGui::SetNextWindowSize(ImVec2(display_width, display_height));
-    flags = static_cast<ImGuiWindowFlags>(static_cast<uint32_t>(flags) |
-                                          static_cast<uint32_t>(ImGuiWindowFlags_NoScrollbar) |
-                                          static_cast<uint32_t>(ImGuiWindowFlags_NoCollapse) |
-                                          static_cast<uint32_t>(ImGuiWindowFlags_NoResize) |
-                                          static_cast<uint32_t>(ImGuiWindowFlags_NoMove));
-  } else {
-    ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    float max_w = std::min(display_width * 0.85f, 1024.0f);
-    float max_h = std::min(display_height * 0.85f, 700.0f);
-    ImGui::SetNextWindowSize(ImVec2(max_w, max_h), ImGuiCond_Appearing);
-    flags = static_cast<ImGuiWindowFlags>(static_cast<uint32_t>(flags) |
-                                          static_cast<uint32_t>(ImGuiWindowFlags_AlwaysAutoResize));
-  }
-
-  bool modal_open = true;
-  if (!was_fullscreen && esc_pressed) {
-    modal_open = false;
-  }
-
-  bool is_inside = ImGui::BeginPopupModal("In-Game Video Player##Modal", &modal_open, flags);
-  if (is_inside) {
-    if (!player_controller().is_active()) {
-      set_status_message("[!] Video playback failed.");
-      g_player_modal_active = false;
-      g_player_fullscreen = false;
-      player_controller().close();
-      release_player_texture();
-      ImGui::CloseCurrentPopup();
-      ImGui::EndPopup();
-      return;
-    }
-
-    const auto* hdr = player_controller().header();
-    if (!hdr) {
-      ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "[!] Initializing video decoder...");
-      if (ImGui::Button("Close Player")) {
-        g_player_modal_active = false;
-        g_player_fullscreen = false;
-        player_controller().close();
-        release_player_texture();
-        ImGui::CloseCurrentPopup();
-      }
-      ImGui::EndPopup();
-      return;
-    }
-
-    uint32_t vw = hdr->width > 0 ? hdr->width : 1280;
-    uint32_t vh = hdr->height > 0 ? hdr->height : 720;
-    float duration = hdr->duration_sec;
-    float cur_time = hdr->current_time_sec.load(std::memory_order_relaxed);
-    bool is_playing = hdr->is_playing.load(std::memory_order_relaxed);
-
-    ImGui::TextColored(ImVec4(0.38f, 0.84f, 1.0f, 1.0f), "%s", g_player_active_filename.c_str());
-    ImGui::SameLine();
-    ImGui::TextDisabled("| %ux%u | %.1fs", vw, vh, duration);
-
-    float aspect = static_cast<float>(vw) / static_cast<float>(vh > 0 ? vh : 1);
-    if (aspect <= 0.1f) aspect = 16.0f / 9.0f;
-
-    float canvas_w = 0.0f;
-    float canvas_h = 0.0f;
-
-    if (g_player_fullscreen) {
-      float avail_w = display_width - 32.0f * scale;
-      float avail_h = display_height - 120.0f * scale;
-      canvas_w = avail_w;
-      canvas_h = canvas_w / aspect;
-      if (canvas_h > avail_h) {
-        canvas_h = avail_h;
-        canvas_w = canvas_h * aspect;
-      }
-      float offset_x = (display_width - canvas_w) * 0.5f;
-      if (offset_x > 16.0f * scale) {
-        ImGui::SetCursorPosX(offset_x);
-      }
-    } else {
-      float max_w = std::min(display_width * 0.85f, 1024.0f);
-      float max_h = std::min(display_height * 0.85f, 700.0f);
-      canvas_w = std::min(max_w - 30.0f, 854.0f);
-      canvas_h = canvas_w / aspect;
-      if (canvas_h > max_h - 180.0f) {
-        canvas_h = max_h - 180.0f;
-        canvas_w = canvas_h * aspect;
-      }
-    }
-
-    const uint8_t* pixels = player_controller().frame_pixels();
-    uint64_t seq = hdr->frame_seq.load(std::memory_order_acquire);
-    ImTextureID tex = get_or_update_player_texture(pixels, vw, vh, seq);
-    if (tex != 0) {
-      ImGui::Image(tex, ImVec2(canvas_w, canvas_h));
-    } else {
-      ImGui::Dummy(ImVec2(canvas_w, canvas_h));
-    }
-
-    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-      g_player_fullscreen = !g_player_fullscreen;
-    }
-
-    if (g_player_fullscreen) {
-      float offset_x = (display_width - canvas_w) * 0.5f;
-      if (offset_x > 16.0f * scale) {
-        ImGui::SetCursorPosX(offset_x);
-      }
-    }
-
-    ImGui::PushItemWidth(canvas_w);
-    float slider_time = cur_time;
-    char time_buf[64];
-    int cur_m = static_cast<int>(cur_time) / 60;
-    int cur_s = static_cast<int>(cur_time) % 60;
-    int tot_m = static_cast<int>(duration) / 60;
-    int tot_s = static_cast<int>(duration) % 60;
-    std::snprintf(time_buf, sizeof(time_buf), "%02d:%02d / %02d:%02d", cur_m, cur_s, tot_m, tot_s);
-
-    if (ImGui::SliderFloat("##SeekSlider", &slider_time, 0.0f, duration > 0 ? duration : 1.0f,
-                           time_buf)) {
-      player_controller().seek(slider_time);
-    }
-    ImGui::PopItemWidth();
-
-    if (g_player_fullscreen) {
-      float offset_x = (display_width - canvas_w) * 0.5f;
-      if (offset_x > 16.0f * scale) {
-        ImGui::SetCursorPosX(offset_x);
-      }
-    }
-
-    if (ImGui::Button(is_playing ? "[Pause]" : "[Play]", ImVec2(80.0f * scale, 28.0f * scale))) {
-      if (is_playing) {
-        player_controller().pause();
-      } else {
-        player_controller().play();
-      }
-    }
-
-    ImGui::SameLine();
-    if (ImGui::Button("[-5s]", ImVec2(65.0f * scale, 28.0f * scale))) {
-      player_controller().seek(std::max(0.0f, cur_time - 5.0f));
-    }
-
-    ImGui::SameLine();
-    if (ImGui::Button("[+5s]", ImVec2(65.0f * scale, 28.0f * scale))) {
-      player_controller().seek(std::min(duration, cur_time + 5.0f));
-    }
-
-    ImGui::SameLine();
-    if (ImGui::Button(g_player_fullscreen ? "[Windowed]" : "[Fullscreen]",
-                      ImVec2(100.0f * scale, 28.0f * scale))) {
-      g_player_fullscreen = !g_player_fullscreen;
-    }
-
-    ImGui::SameLine();
-    if (ImGui::Button("[Close]", ImVec2(75.0f * scale, 28.0f * scale))) {
-      modal_open = false;
-    }
-
-    ImGui::EndPopup();
-  }
-
-  if (!modal_open || !is_inside) {
-    g_player_modal_active = false;
-    g_player_fullscreen = false;
-    if (player_controller().is_active()) {
-      player_controller().close();
-    }
-    release_player_texture();
-    if (is_inside) {
-      ImGui::CloseCurrentPopup();
-    }
-  }
 }
 
 std::string g_status_msg;
@@ -345,31 +27,6 @@ bool g_startup_initialized = false;
 void set_status_message(const std::string& msg) {
   g_status_msg = msg;
   g_status_time_ns = std::chrono::steady_clock::now().time_since_epoch().count();
-}
-
-void open_system_folder(const std::string& path) {
-  std::vector<std::string> env_strings;
-  for (char** env = environ; env && *env; ++env) {
-    std::string e = *env;
-    if (e.rfind("LD_PRELOAD=", 0) == 0) continue;
-    env_strings.push_back(std::move(e));
-  }
-  std::vector<char*> envp;
-  envp.reserve(env_strings.size() + 1);
-  for (auto& s : env_strings) {
-    envp.push_back(s.data());
-  }
-  envp.push_back(nullptr);
-
-  char* argv[] = {const_cast<char*>("xdg-open"), const_cast<char*>(path.c_str()), nullptr};
-  pid_t pid = 0;
-  int res = posix_spawnp(&pid, "xdg-open", nullptr, nullptr, argv, envp.data());
-  if (res == 0 && pid > 0) {
-    std::thread([pid]() {
-      int status = 0;
-      ::waitpid(pid, &status, 0);
-    }).detach();
-  }
 }
 
 void draw_section_header(const char* title,
@@ -458,8 +115,6 @@ void draw_keybind_row(const char* label, KeybindTarget target, const Keybind& kb
 
 }  // namespace
 
-bool is_player_modal_active() noexcept { return g_player_modal_active; }
-
 void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_width,
                      float display_height) {
   if (!cfg.enabled) return;
@@ -494,10 +149,8 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
       ImGui::SetWindowFontScale(16.0f / base_gui_font_px);
       static Keybind s_last_gui_kb{0xFFFFFFFF, 0xFFFFFFFF};
       static Keybind s_last_hud_kb{0xFFFFFFFF, 0xFFFFFFFF};
-      static Keybind s_last_bench_kb{0xFFFFFFFF, 0xFFFFFFFF};
       static std::string s_gui_kb;
       static std::string s_hud_kb;
-      static std::string s_bench_kb;
 
       if (!(s_last_gui_kb == cfg.bind_toggle_gui)) {
         s_last_gui_kb = cfg.bind_toggle_gui;
@@ -507,30 +160,20 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
         s_last_hud_kb = cfg.bind_toggle_hud;
         s_hud_kb = format_keybind(cfg.bind_toggle_hud);
       }
-      if (!(s_last_bench_kb == cfg.bind_benchmark)) {
-        s_last_bench_kb = cfg.bind_benchmark;
-        s_bench_kb = format_keybind(cfg.bind_benchmark);
-      }
       ImGui::TextColored(ImVec4(0.4f, 0.92f, 1.0f, 1.0f),
-                         "Dolphin HUD Active  |  GUI: %s  |  Hide HUD: %s  |  Benchmark: %s",
-                         s_gui_kb.c_str(), s_hud_kb.c_str(), s_bench_kb.c_str());
+                         "Dolphin HUD Active  |  GUI: %s  |  Hide HUD: %s", s_gui_kb.c_str(),
+                         s_hud_kb.c_str());
     }
     ImGui::End();
     if (gui_font) ImGui::PopFont();
   }
 
   if (!cfg.gui_open) {
-    if (g_player_modal_active || player_controller().is_active()) {
-      g_player_modal_active = false;
-      g_player_fullscreen = false;
-      g_player_controller.close();
-      release_player_texture();
-    }
     return;
   }
 
-  constexpr float kBaseGuiWidth = 1280.0f;
-  constexpr float kBaseGuiHeight = 720.0f;
+  constexpr float kBaseGuiWidth = 860.0f;
+  constexpr float kBaseGuiHeight = 640.0f;
 
   float max_w = std::max(display_width - 24.0f, 320.0f);
   float max_h = std::max(display_height - 24.0f, 240.0f);
@@ -618,12 +261,6 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
         ImGui::MenuItem("Dim Unit & Prefix Labels", nullptr, &cfg.dim_labels_enabled);
         ImGui::EndMenu();
       }
-#if DOLPHIN_HUD_ENABLE_EXPERIMENTAL
-      if (ImGui::BeginMenu("Experimental")) {
-        dolphin_hud::experimental::draw_experimental_menu(cfg);
-        ImGui::EndMenu();
-      }
-#endif
       ImGui::EndMenuBar();
     }
 
@@ -688,10 +325,9 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
     float footer_height = 42.0f * scale;
     float panel_height = ImGui::GetContentRegionAvail().y - footer_height;
     float total_avail_w = ImGui::GetContentRegionAvail().x;
-    float col_gap = 8.0f * scale;
-    float col1_w = std::floor((total_avail_w - (2.0f * col_gap)) * 0.32f);
-    float col2_w = std::floor((total_avail_w - (2.0f * col_gap)) * 0.36f);
-    float col3_w = total_avail_w - col1_w - col2_w - (2.0f * col_gap);
+    float col_gap = 10.0f * scale;
+    float col1_w = std::floor((total_avail_w - col_gap) * 0.47f);
+    float col2_w = total_avail_w - col1_w - col_gap;
 
     // --------------------------------------------------------------------
     // COLUMN 1: HUD Style, Appearance, Typography & All 6 Hotkeys
@@ -986,7 +622,7 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
         ImGui::EndCombo();
       }
 
-      // 2. Scale Fine-Tune Slider (50% - 200%) + 100% Reset Button
+      // 2. Scale Fine-Tune Slider (50% - 200%, commits only on release to avoid mid-drag UI jump)
       ImGui::TableNextRow();
       ImGui::TableSetColumnIndex(0);
       ImGui::AlignTextToFramePadding();
@@ -994,13 +630,26 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
       ImGui::TableSetColumnIndex(1);
       float reset_btn_w = 54.0f * scale;
       ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - reset_btn_w - (6.0f * scale));
-      int scale_pct = static_cast<int>(std::round(cfg.gui_scale * 100.0f));
-      if (ImGui::SliderInt("##MenuScaleSlider", &scale_pct, 50, 200, "%d%%")) {
-        cfg.gui_scale = std::clamp(static_cast<float>(scale_pct) / 100.0f, 0.50f, 2.00f);
+      static int s_draft_scale_pct = 100;
+      static bool s_scale_slider_editing = false;
+      if (!s_scale_slider_editing) {
+        s_draft_scale_pct = static_cast<int>(std::round(cfg.gui_scale * 100.0f));
+      }
+      ImGui::SliderInt("##MenuScaleSlider", &s_draft_scale_pct, 50, 200, "%d%%");
+      if (ImGui::IsItemActive()) {
+        s_scale_slider_editing = true;
+      }
+      if (ImGui::IsItemDeactivatedAfterEdit()) {
+        cfg.gui_scale = std::clamp(static_cast<float>(s_draft_scale_pct) / 100.0f, 0.50f, 2.00f);
+        s_scale_slider_editing = false;
+      } else if (ImGui::IsItemDeactivated()) {
+        s_scale_slider_editing = false;
       }
       ImGui::SameLine(0.0f, 6.0f * scale);
       if (ImGui::Button("100%", ImVec2(reset_btn_w, 0.0f))) {
         cfg.gui_scale = 1.0f;
+        s_draft_scale_pct = 100;
+        s_scale_slider_editing = false;
       }
 
       ImGui::TableNextRow();
@@ -1126,13 +775,6 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
       draw_keybind_row("GUI Menu Key", KeybindTarget::ToggleGui, cfg.bind_toggle_gui,
                        gui_default_hint, scale);
       draw_keybind_row("HUD Toggle Key", KeybindTarget::ToggleHud, cfg.bind_toggle_hud, nullptr,
-                       scale);
-      draw_keybind_row("Record Key", KeybindTarget::ToggleRecord, cfg.bind_record, nullptr, scale);
-      draw_keybind_row("Replay Key", KeybindTarget::SaveReplay, cfg.bind_save_replay, nullptr,
-                       scale);
-      draw_keybind_row("Screenshot Key", KeybindTarget::TakeScreenshot, cfg.bind_screenshot,
-                       nullptr, scale);
-      draw_keybind_row("Bench Key", KeybindTarget::ToggleBenchmark, cfg.bind_benchmark, nullptr,
                        scale);
 
       ImGui::EndTable();
@@ -1305,406 +947,6 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
     ImGui::EndChild();
     ImGui::EndChild();
 
-    ImGui::SameLine(0.0f, col_gap);
-
-    // --------------------------------------------------------------------
-    // COLUMN 3: Quick Actions & Capture / Recorder Settings
-    // --------------------------------------------------------------------
-    ImGui::BeginChild("##Col3_RecorderHub", ImVec2(col3_w, panel_height), true);
-
-    draw_section_header("Quick Actions & Capture Hub", ImVec4(0.38f, 0.84f, 1.0f, 1.0f));
-
-    // Action Buttons Row 1: Primary Record Trigger (Full Width)
-    float btn_row_w = ImGui::GetContentRegionAvail().x;
-    float btn_half_w = (btn_row_w - (6.0f * scale)) * 0.50f;
-
-    bool is_rec = RecorderController::instance().is_recording();
-    static Keybind s_last_rec_kb{0xFFFFFFFF, 0xFFFFFFFF};
-    static Keybind s_last_rec_bench_kb{0xFFFFFFFF, 0xFFFFFFFF};
-    static Keybind s_last_shot_kb{0xFFFFFFFF, 0xFFFFFFFF};
-    static Keybind s_last_rep_kb{0xFFFFFFFF, 0xFFFFFFFF};
-    static std::string rec_kb_str;
-    static std::string bench_kb_str;
-    static std::string shot_kb;
-    static std::string rep_kb;
-
-    if (!(s_last_rec_kb == cfg.bind_record)) {
-      s_last_rec_kb = cfg.bind_record;
-      rec_kb_str = format_keybind(cfg.bind_record);
-    }
-    if (!(s_last_rec_bench_kb == cfg.bind_benchmark)) {
-      s_last_rec_bench_kb = cfg.bind_benchmark;
-      bench_kb_str = format_keybind(cfg.bind_benchmark);
-    }
-    if (!(s_last_shot_kb == cfg.bind_screenshot)) {
-      s_last_shot_kb = cfg.bind_screenshot;
-      shot_kb = format_keybind(cfg.bind_screenshot);
-    }
-    if (!(s_last_rep_kb == cfg.bind_save_replay)) {
-      s_last_rep_kb = cfg.bind_save_replay;
-      rep_kb = format_keybind(cfg.bind_save_replay);
-    }
-
-    if (!is_rec) {
-      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.58f, 0.32f, 1.0f));
-      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.70f, 0.38f, 1.0f));
-      char btn_lbl[64];
-      std::snprintf(btn_lbl, sizeof(btn_lbl), "[REC] Start Record (%s)", rec_kb_str.c_str());
-      if (ImGui::Button(btn_lbl, ImVec2(btn_row_w, 30.0f * scale))) {
-        RecorderController::instance().start_recording(cfg, display_width, display_height);
-        set_status_message("Gameplay recording started!");
-      }
-      ImGui::PopStyleColor(2);
-    } else {
-      float dur = RecorderController::instance().get_recording_duration();
-      int m = static_cast<int>(dur) / 60;
-      int s = static_cast<int>(dur) % 60;
-      char stop_lbl[64];
-      std::snprintf(stop_lbl, sizeof(stop_lbl), "[STOP] REC %02d:%02d (%s)", m, s,
-                    rec_kb_str.c_str());
-      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.85f, 0.18f, 0.18f, 1.0f));
-      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.95f, 0.25f, 0.25f, 1.0f));
-      if (ImGui::Button(stop_lbl, ImVec2(btn_row_w, 30.0f * scale))) {
-        RecorderController::instance().stop_recording();
-        set_status_message("Saving video in background...");
-      }
-      ImGui::PopStyleColor(2);
-    }
-
-    // Action Buttons Row 2: Screenshot & Save Replay
-    char take_shot_lbl[64];
-    std::snprintf(take_shot_lbl, sizeof(take_shot_lbl), "[IMG] Take Screenshot (%s)",
-                  shot_kb.c_str());
-    if (ImGui::Button(take_shot_lbl, ImVec2(btn_half_w, 26.0f * scale))) {
-      RecorderController::instance().request_screenshot();
-      set_status_message("Screenshot scheduled for next frame!");
-    }
-
-    ImGui::SameLine(0.0f, 6.0f * scale);
-    ImGui::BeginDisabled(!cfg.replay_enabled || is_rec);
-    char save_rep_lbl[64];
-    std::snprintf(save_rep_lbl, sizeof(save_rep_lbl), "[SAVE REPLAY] (%s)", rep_kb.c_str());
-    if (ImGui::Button(save_rep_lbl, ImVec2(btn_half_w, 26.0f * scale))) {
-      RecorderController::instance().trigger_save_replay();
-      set_status_message("Saving Instant Replay clip...");
-    }
-    ImGui::EndDisabled();
-
-    // Action Buttons Row 3: Benchmark & Open Folder
-    if (!data.benchmark_active) {
-      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.45f, 0.12f, 1.0f));
-      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.68f, 0.55f, 0.16f, 1.0f));
-      char b_lbl[64];
-      std::snprintf(b_lbl, sizeof(b_lbl), "[CSV] Start Bench (%s)", bench_kb_str.c_str());
-      if (ImGui::Button(b_lbl, ImVec2(btn_half_w, 26.0f * scale))) {
-        get_telemetry().start_benchmark();
-        set_status_message("Benchmark started...");
-      }
-      ImGui::PopStyleColor(2);
-    } else {
-      char stop_label[64];
-      std::snprintf(stop_label, sizeof(stop_label), "[STOP] Bench (%.1fs)",
-                    data.benchmark_elapsed_sec);
-      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.80f, 0.18f, 0.18f, 1.0f));
-      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.92f, 0.25f, 0.25f, 1.0f));
-      if (ImGui::Button(stop_label, ImVec2(btn_half_w, 26.0f * scale))) {
-        get_telemetry().stop_benchmark();
-        set_status_message("Benchmark saved to CSV!");
-      }
-      ImGui::PopStyleColor(2);
-    }
-
-    ImGui::SameLine(0.0f, 6.0f * scale);
-    std::string cur_dir = get_effective_record_dir(cfg);
-    if (ImGui::Button("[DIR] Open Save Folder", ImVec2(btn_half_w, 26.0f * scale))) {
-      open_system_folder(cur_dir);
-    }
-
-    ImGui::Spacing();
-    ImGui::Separator();
-
-    // Scrollable settings area inside Column 3
-    ImGui::BeginChild("##Col3ScrollSettings", ImVec2(0.0f, 0.0f), false);
-
-    // Screenshot settings remain unlocked even during video recording
-    if (ImGui::BeginTable("##Col3ScreenshotTable", 2, ImGuiTableFlags_SizingStretchProp)) {
-      ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 110.0f * scale);
-      ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      draw_section_header("Screenshot");
-      ImGui::TableSetColumnIndex(1);
-      draw_section_header("");
-
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      ImGui::AlignTextToFramePadding();
-      ImGui::Text("Capture Mode");
-      ImGui::TableSetColumnIndex(1);
-      ImGui::SetNextItemWidth(-1.0f);
-      const char* shot_modes[] = {"Clean Game (No HUD)", "With HUD (Include Overlay)"};
-      int shot_mode_idx = cfg.screenshot_with_hud ? 1 : 0;
-      if (ImGui::Combo("##ScreenshotMode", &shot_mode_idx, shot_modes, IM_ARRAYSIZE(shot_modes))) {
-        cfg.screenshot_with_hud = (shot_mode_idx == 1);
-      }
-
-      ImGui::EndTable();
-    }
-
-    if (is_rec) {
-      ImGui::TextColored(ImVec4(1.0f, 0.50f, 0.30f, 1.0f),
-                         "[Video settings locked while recording is active]");
-    }
-
-    // Video Recorder & Instant Replay Settings (locked while recording is active)
-    ImGui::BeginDisabled(is_rec);
-    if (ImGui::BeginTable("##Col3RecorderTable", 2, ImGuiTableFlags_SizingStretchProp)) {
-      ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 110.0f * scale);
-      ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-
-      // Instant Replay Section
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      draw_section_header("Instant Replay");
-      ImGui::TableSetColumnIndex(1);
-      draw_section_header("");
-
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      ImGui::AlignTextToFramePadding();
-      ImGui::Text("Replay Buffer");
-      ImGui::TableSetColumnIndex(1);
-      ImGui::SetNextItemWidth(-1.0f);
-      const char* replay_items[] = {"OFF (Disabled - 0 MB RAM)", "15 Seconds", "30 Seconds",
-                                    "60 Seconds", "120 Seconds"};
-      int replay_idx = 0;
-      if (cfg.replay_enabled) {
-        if (cfg.replay_duration_sec <= 15)
-          replay_idx = 1;
-        else if (cfg.replay_duration_sec <= 30)
-          replay_idx = 2;
-        else if (cfg.replay_duration_sec <= 60)
-          replay_idx = 3;
-        else
-          replay_idx = 4;
-      }
-      if (ImGui::Combo("##ReplayModeCombo", &replay_idx, replay_items,
-                       IM_ARRAYSIZE(replay_items))) {
-        if (replay_idx == 0) {
-          cfg.replay_enabled = false;
-        } else {
-          cfg.replay_enabled = true;
-          const int durs[] = {0, 15, 30, 60, 120};
-          cfg.replay_duration_sec = durs[replay_idx];
-        }
-      }
-
-      // Screen Recorder (Video & Audio) Section
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      draw_section_header("Recorder Settings");
-      ImGui::TableSetColumnIndex(1);
-      draw_section_header("");
-
-      // Resolution
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      ImGui::AlignTextToFramePadding();
-      ImGui::Text("Resolution");
-      ImGui::TableSetColumnIndex(1);
-      ImGui::SetNextItemWidth(-1.0f);
-      const char* res_items[] = {"Native (Match Game)", "1440p (2560x1440 QHD)",
-                                 "1080p (1920x1080 FHD)", "720p (1280x720 HD)"};
-      ImGui::Combo("##RecordResolution", &cfg.record_resolution, res_items,
-                   IM_ARRAYSIZE(res_items));
-
-      // Framerate
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      ImGui::AlignTextToFramePadding();
-      ImGui::Text("Framerate");
-      ImGui::TableSetColumnIndex(1);
-      ImGui::SetNextItemWidth(-1.0f);
-      const char* fps_items[] = {"60 FPS (Recommended)", "30 FPS", "120 FPS", "Match Display"};
-      int current_fps_idx = (cfg.record_fps == 30)
-                                ? 1
-                                : ((cfg.record_fps == 120) ? 2 : ((cfg.record_fps == 0) ? 3 : 0));
-      ImGui::BeginDisabled(cfg.record_adaptive_vfr);
-      if (ImGui::Combo("##RecordFps", &current_fps_idx, fps_items, IM_ARRAYSIZE(fps_items))) {
-        cfg.record_fps = (current_fps_idx == 1)
-                             ? 30
-                             : ((current_fps_idx == 2) ? 120 : ((current_fps_idx == 3) ? 0 : 60));
-      }
-      ImGui::EndDisabled();
-      if (cfg.record_adaptive_vfr) {
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.20f, 1.0f), "[VFR Mode Active: 1:1 Adaptive]");
-      }
-
-      // Video Codec
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      ImGui::AlignTextToFramePadding();
-      ImGui::Text("Video Codec");
-      ImGui::TableSetColumnIndex(1);
-      ImGui::SetNextItemWidth(-1.0f);
-      const char* codec_items[] = {"H.264 (AVC Universal)", "HEVC (H.265 - 50% Smaller)"};
-      ImGui::Combo("##RecordCodec", &cfg.record_codec, codec_items, IM_ARRAYSIZE(codec_items));
-
-      // Container
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      ImGui::AlignTextToFramePadding();
-      ImGui::Text("Container");
-      ImGui::TableSetColumnIndex(1);
-      ImGui::SetNextItemWidth(-1.0f);
-      const char* container_items[] = {".mp4 (FastStart)", ".mkv (Matroska)", ".webm (WebM)"};
-      ImGui::Combo("##RecordContainer", &cfg.record_container, container_items,
-                   IM_ARRAYSIZE(container_items));
-
-      // Rate Control
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      ImGui::AlignTextToFramePadding();
-      ImGui::Text("Rate Control");
-      ImGui::TableSetColumnIndex(1);
-      ImGui::SetNextItemWidth(-1.0f);
-      const char* qmode_items[] = {"Adaptive CQP (AQ ON)", "Fixed Bitrate (VBR)"};
-      ImGui::Combo("##RecordQMode", &cfg.record_quality_mode, qmode_items,
-                   IM_ARRAYSIZE(qmode_items));
-
-      // Quality Level / Bitrate
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      ImGui::AlignTextToFramePadding();
-      if (cfg.record_quality_mode == 0) {
-        ImGui::Text("Target CQ");
-        ImGui::TableSetColumnIndex(1);
-        ImGui::SetNextItemWidth(-1.0f);
-        ImGui::SliderInt("##RecordCQ", &cfg.record_cq_level, 16, 28, "CQ %d (18=Ultra, 22=Bal)");
-
-        // Max Bitrate Cap for CQP mode to prevent bloated file sizes
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
-        ImGui::AlignTextToFramePadding();
-        ImGui::Text("Max Bitrate");
-        ImGui::TableSetColumnIndex(1);
-        ImGui::SetNextItemWidth(-1.0f);
-        int br_mbps = std::clamp(cfg.record_bitrate_kbps / 1000, 4, 80);
-        if (ImGui::SliderInt("##RecordBitrateCQP", &br_mbps, 4, 80, "%d Mbps (Cap)")) {
-          cfg.record_bitrate_kbps = br_mbps * 1000;
-        }
-      } else {
-        ImGui::Text("Target Bitrate");
-        ImGui::TableSetColumnIndex(1);
-        ImGui::SetNextItemWidth(-1.0f);
-        int br_mbps = std::clamp(cfg.record_bitrate_kbps / 1000, 4, 80);
-        if (ImGui::SliderInt("##RecordBitrateVBR", &br_mbps, 4, 80, "%d Mbps")) {
-          cfg.record_bitrate_kbps = br_mbps * 1000;
-        }
-      }
-
-      // Audio Source
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      ImGui::AlignTextToFramePadding();
-      ImGui::Text("Audio Source");
-      ImGui::TableSetColumnIndex(1);
-      ImGui::SetNextItemWidth(-1.0f);
-      const char* audio_items[] = {"Game Audio Only", "Microphone Only", "Game + Microphone",
-                                   "Mute (No Audio)"};
-      ImGui::Combo("##RecordAudio", &cfg.record_audio_source, audio_items,
-                   IM_ARRAYSIZE(audio_items));
-
-      // Save Folder Path Display
-      ImGui::TableNextRow();
-      ImGui::TableSetColumnIndex(0);
-      ImGui::AlignTextToFramePadding();
-      ImGui::Text("Folder Path");
-      ImGui::TableSetColumnIndex(1);
-      ImGui::AlignTextToFramePadding();
-      ImGui::TextColored(ImVec4(0.45f, 0.88f, 0.95f, 1.0f), "%s", cur_dir.c_str());
-
-      ImGui::EndTable();
-    }
-    ImGui::EndDisabled();
-
-    // Recorded Clips Gallery
-    ImGui::Spacing();
-    ImGui::Separator();
-    draw_section_header("Recorded Clips Gallery", ImVec4(0.38f, 0.84f, 1.0f, 1.0f));
-
-    static std::vector<RecordedClipInfo> s_cached_clips;
-    static std::string s_cached_clips_dir;
-    static auto s_last_clips_scan = std::chrono::steady_clock::time_point{};
-    static std::string s_pending_delete_path;
-    static auto s_pending_delete_time = std::chrono::steady_clock::time_point{};
-
-    auto now = std::chrono::steady_clock::now();
-    if (s_cached_clips_dir != cur_dir || now - s_last_clips_scan > std::chrono::seconds(2)) {
-      s_cached_clips = scan_recorded_clips(cur_dir);
-      s_cached_clips_dir = cur_dir;
-      s_last_clips_scan = now;
-    }
-
-    if (s_cached_clips.empty()) {
-      ImGui::TextDisabled("No recorded video clips found.");
-    } else {
-      ImGui::BeginChild("##ClipsList", ImVec2(0.0f, 160.0f * scale), true);
-      for (size_t i = 0; i < s_cached_clips.size(); ++i) {
-        const auto& clip = s_cached_clips[i];
-        ImGui::PushID(static_cast<int>(i));
-        ImGui::TextColored(ImVec4(0.95f, 0.95f, 0.95f, 1.0f), "%s", clip.filename.c_str());
-        ImGui::TextDisabled("%s | %s", clip.date_str.c_str(), clip.size_str.c_str());
-
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.58f, 0.32f, 1.0f));
-        if (ImGui::Button("[Play]")) {
-          open_modal_player(clip.filepath, clip.filename);
-        }
-        ImGui::PopStyleColor();
-
-        ImGui::SameLine();
-        bool is_confirming = (s_pending_delete_path == clip.filepath &&
-                              now - s_pending_delete_time < std::chrono::seconds(3));
-        if (is_confirming) {
-          ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.85f, 0.20f, 0.15f, 1.0f));
-          if (ImGui::Button("[Confirm?]")) {
-            std::error_code ec;
-            std::filesystem::remove(clip.filepath, ec);
-            set_status_message("Deleted: " + clip.filename);
-            s_pending_delete_path.clear();
-            s_last_clips_scan = {};  // Force immediate cache refresh
-          }
-          ImGui::PopStyleColor();
-        } else {
-          ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.60f, 0.20f, 0.20f, 1.0f));
-          if (ImGui::Button("[Delete]")) {
-            s_pending_delete_path = clip.filepath;
-            s_pending_delete_time = std::chrono::steady_clock::now();
-          }
-          ImGui::PopStyleColor();
-        }
-
-        if (i + 1 < s_cached_clips.size()) {
-          ImGui::Separator();
-        }
-        ImGui::PopID();
-      }
-      ImGui::EndChild();
-    }
-
-    if (data.last_benchmark.has_result) {
-      ImGui::Spacing();
-      ImGui::Separator();
-      ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.55f, 1.0f),
-                         "Last Bench: AVG %.0f | 1%% %.0f | 0.1%% %.0f (%.1fs)",
-                         data.last_benchmark.avg_fps, data.last_benchmark.fps_1pct_low,
-                         data.last_benchmark.fps_01pct_low, data.last_benchmark.duration_sec);
-    }
-
-    ImGui::EndChild();
-    ImGui::EndChild();
-
     // ====================================================================
     // 4. Bottom Action Bar (Save Configuration to config.ini)
     // ====================================================================
@@ -1728,9 +970,6 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
     }
   }
   ImGui::End();
-
-  // Render embedded Modal Video Player if active or requested
-  render_video_player_modal(scale, display_width, display_height);
 
   ImGui::PopStyleColor(8);
   ImGui::PopStyleVar(7);

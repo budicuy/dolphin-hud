@@ -1,12 +1,8 @@
 #include "config.hpp"
-#if DOLPHIN_HUD_ENABLE_EXPERIMENTAL
-#include "adaptive_vfr.hpp"
-#endif
 #include "gui_menu.hpp"
 #include "input_manager.hpp"
 #include "logger.hpp"
 #include "overlay_ui.hpp"
-#include "recorder_ipc.hpp"
 #include "telemetry.hpp"
 
 #include "imgui.h"
@@ -405,275 +401,6 @@ void ensure_core_gl_resolved() {
   g_core_gl_resolved = true;
 }
 
-class GlAsyncPboRing {
-public:
-  static constexpr size_t kSlotCount = 2;
-
-  void cleanup(const GlDispatchTable& gl) {
-    if (!m_initialized) return;
-    if (gl.glDeleteBuffers) {
-      gl.glDeleteBuffers(static_cast<GLsizei>(kSlotCount), m_pbos);
-    }
-    m_pbos[0] = 0;
-    m_pbos[1] = 0;
-    m_width = 0;
-    m_height = 0;
-    m_buffer_size = 0;
-    m_write_idx = 0;
-    m_read_idx = 0;
-    m_pending_frames = 0;
-    m_initialized = false;
-    m_owner_ctx = nullptr;
-  }
-
-  void abandon_context() noexcept {
-    m_pbos[0] = 0;
-    m_pbos[1] = 0;
-    m_width = 0;
-    m_height = 0;
-    m_buffer_size = 0;
-    m_write_idx = 0;
-    m_read_idx = 0;
-    m_pending_frames = 0;
-    m_initialized = false;
-    m_owner_ctx = nullptr;
-    m_last_capture_time = {};
-  }
-
-  void reset_pending() noexcept {
-    m_pending_frames = 0;
-    m_write_idx = 0;
-    m_read_idx = 0;
-    m_last_capture_time = {};
-  }
-
-  std::chrono::steady_clock::time_point last_capture_time() const noexcept {
-    return m_last_capture_time;
-  }
-
-  void set_last_capture_time(std::chrono::steady_clock::time_point t) noexcept {
-    m_last_capture_time = t;
-  }
-
-  bool ensure_allocated(const GlDispatchTable& gl, void* ctx, uint32_t width, uint32_t height) {
-    if (!gl.pbo_supported()) {
-      return false;
-    }
-
-    size_t needed_size = static_cast<size_t>(width) * height * 4;
-    if (needed_size == 0) return false;
-
-    if (m_initialized && m_owner_ctx == ctx && m_width == width && m_height == height &&
-        m_buffer_size >= needed_size) {
-      return true;
-    }
-
-    cleanup(gl);
-
-    m_owner_ctx = ctx;
-    m_width = width;
-    m_height = height;
-    m_buffer_size = needed_size;
-    m_write_idx = 0;
-    m_read_idx = 0;
-    m_pending_frames = 0;
-
-    gl.glGenBuffers(static_cast<GLsizei>(kSlotCount), m_pbos);
-    for (size_t i = 0; i < kSlotCount; ++i) {
-      gl.glBindBuffer(GL_PIXEL_PACK_BUFFER, m_pbos[i]);
-      gl.glBufferData(GL_PIXEL_PACK_BUFFER, static_cast<ptrdiff_t>(m_buffer_size), nullptr,
-                      GL_STREAM_READ);
-    }
-    gl.glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-
-    m_initialized = (m_pbos[0] != 0 && m_pbos[1] != 0);
-    return m_initialized;
-  }
-
-  void capture_frame(const GlDispatchTable& gl, void* ctx, uint32_t width, uint32_t height) {
-    if (width == 0 || height == 0) return;
-
-    // Save game's existing GL state (PBO, Read FBO, and Pack Alignment/RowLength)
-    GLint prev_pbo = 0;
-    GLint prev_read_fbo = 0;
-    GLint prev_pack_align = 4;
-    GLint prev_row_len = 0;
-    if (gl.glGetIntegerv) {
-      gl.glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &prev_pbo);
-      gl.glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prev_read_fbo);
-      gl.glGetIntegerv(GL_PACK_ALIGNMENT, &prev_pack_align);
-      gl.glGetIntegerv(GL_PACK_ROW_LENGTH, &prev_row_len);
-    }
-
-    // Ensure reading from default backbuffer and standard tightly packed RGBA/BGRA
-    if (gl.glBindFramebuffer && prev_read_fbo != 0) {
-      gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    }
-    if (gl.glPixelStorei) {
-      gl.glPixelStorei(GL_PACK_ALIGNMENT, 4);
-      gl.glPixelStorei(GL_PACK_ROW_LENGTH, 0);
-    }
-
-    if (ensure_allocated(gl, ctx, width, height)) {
-      // Step 1: Async DMA read into pbo[write_idx]
-      gl.glBindBuffer(GL_PIXEL_PACK_BUFFER, m_pbos[m_write_idx]);
-      gl.glReadPixels(0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height), GL_BGRA,
-                      GL_UNSIGNED_BYTE, nullptr);
-
-      // Step 2: Map & submit previous completed frame from pbo[read_idx]
-      if (m_pending_frames > 0) {
-        gl.glBindBuffer(GL_PIXEL_PACK_BUFFER, m_pbos[m_read_idx]);
-        void* mapped_ptr = nullptr;
-        if (gl.glMapBufferRange) {
-          mapped_ptr = gl.glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
-                                           static_cast<ptrdiff_t>(m_buffer_size), GL_MAP_READ_BIT);
-        } else if (gl.glMapBuffer) {
-          mapped_ptr = gl.glMapBuffer(GL_PIXEL_PACK_BUFFER, GL_READ_ONLY);
-        }
-
-        if (mapped_ptr) {
-          dolphin_hud::RecorderController::instance().submit_frame(
-              reinterpret_cast<const uint8_t*>(mapped_ptr), width, height, 0 /* BGRA */,
-              true /* flip_y */
-          );
-          gl.glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-        }
-        m_read_idx = (m_read_idx + 1) % kSlotCount;
-      } else {
-        m_pending_frames++;
-      }
-
-      m_write_idx = (m_write_idx + 1) % kSlotCount;
-    } else {
-      // Fallback: Synchronous RAM capture when PBO is unsupported
-      if (gl.glBindBuffer && prev_pbo != 0) {
-        gl.glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-      }
-      static std::vector<uint8_t> s_client_pixels;
-      size_t needed = static_cast<size_t>(width) * height * 4;
-      if (s_client_pixels.size() < needed) {
-        s_client_pixels.resize(needed);
-      }
-      if (gl.glReadPixels) {
-        gl.glReadPixels(0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height), GL_BGRA,
-                        GL_UNSIGNED_BYTE, s_client_pixels.data());
-        dolphin_hud::RecorderController::instance().submit_frame(
-            s_client_pixels.data(), width, height, 0 /* BGRA */, true /* flip_y */
-        );
-      }
-    }
-
-    // Restore game's previous GL state
-    if (gl.glBindFramebuffer && prev_read_fbo != 0) {
-      gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(prev_read_fbo));
-    }
-    if (gl.glPixelStorei) {
-      gl.glPixelStorei(GL_PACK_ALIGNMENT, prev_pack_align);
-      gl.glPixelStorei(GL_PACK_ROW_LENGTH, prev_row_len);
-    }
-    if (gl.glBindBuffer) {
-      gl.glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(prev_pbo));
-    }
-  }
-
-private:
-  GLuint m_pbos[kSlotCount] = {0, 0};
-  uint32_t m_width = 0;
-  uint32_t m_height = 0;
-  size_t m_buffer_size = 0;
-  size_t m_write_idx = 0;
-  size_t m_read_idx = 0;
-  int m_pending_frames = 0;
-  bool m_initialized = false;
-  void* m_owner_ctx = nullptr;
-  std::chrono::steady_clock::time_point m_last_capture_time{};
-};
-
-inline GlAsyncPboRing& gl_pbo_ring() {
-  static GlAsyncPboRing ring;
-  return ring;
-}
-
-static GLuint g_player_gl_tex = 0;
-static uint32_t g_player_tex_w = 0;
-static uint32_t g_player_tex_h = 0;
-static uint64_t g_player_last_seq = 0;
-
-static ImTextureID opengl_player_texture_provider(const uint8_t* rgba, uint32_t w, uint32_t h,
-                                                  uint64_t seq) {
-  if (!rgba || w == 0 || h == 0 || !g_gl.glGenTextures || !g_gl.glBindTexture) {
-    return 0;
-  }
-
-  GLint prev_tex = 0;
-  GLint prev_unpack_pbo = 0;
-  GLint prev_row_length = 0;
-  GLint prev_alignment = 4;
-  if (g_gl.glGetIntegerv) {
-    g_gl.glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex);
-    g_gl.glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &prev_unpack_pbo);
-    g_gl.glGetIntegerv(GL_UNPACK_ROW_LENGTH, &prev_row_length);
-    g_gl.glGetIntegerv(GL_UNPACK_ALIGNMENT, &prev_alignment);
-  }
-
-  if (g_gl.glBindBuffer && prev_unpack_pbo != 0) {
-    g_gl.glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-  }
-  if (g_gl.glPixelStorei) {
-    g_gl.glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    g_gl.glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-  }
-
-  if (g_player_gl_tex == 0) {
-    g_gl.glGenTextures(1, &g_player_gl_tex);
-    g_gl.glBindTexture(GL_TEXTURE_2D, g_player_gl_tex);
-    if (g_gl.glTexParameteri) {
-      g_gl.glTexParameteri(GL_TEXTURE_2D, 0x2801 /* GL_TEXTURE_MIN_FILTER */,
-                           0x2601 /* GL_LINEAR */);
-      g_gl.glTexParameteri(GL_TEXTURE_2D, 0x2800 /* GL_TEXTURE_MAG_FILTER */,
-                           0x2601 /* GL_LINEAR */);
-      g_gl.glTexParameteri(GL_TEXTURE_2D, 0x2802 /* GL_TEXTURE_WRAP_S */,
-                           0x812F /* GL_CLAMP_TO_EDGE */);
-      g_gl.glTexParameteri(GL_TEXTURE_2D, 0x2803 /* GL_TEXTURE_WRAP_T */,
-                           0x812F /* GL_CLAMP_TO_EDGE */);
-    }
-  }
-  if (g_player_tex_w != w || g_player_tex_h != h) {
-    g_player_tex_w = w;
-    g_player_tex_h = h;
-    g_gl.glBindTexture(GL_TEXTURE_2D, g_player_gl_tex);
-    if (g_gl.glTexImage2D) {
-      g_gl.glTexImage2D(GL_TEXTURE_2D, 0, 0x1908 /* GL_RGBA */, static_cast<GLsizei>(w),
-                        static_cast<GLsizei>(h), 0, 0x1908 /* GL_RGBA */, GL_UNSIGNED_BYTE, rgba);
-    }
-    g_player_last_seq = seq;
-  } else if (seq != g_player_last_seq) {
-    g_gl.glBindTexture(GL_TEXTURE_2D, g_player_gl_tex);
-    if (g_gl.glTexSubImage2D) {
-      g_gl.glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h),
-                           0x1908 /* GL_RGBA */, GL_UNSIGNED_BYTE, rgba);
-    }
-    g_player_last_seq = seq;
-  }
-
-  if (g_gl.glPixelStorei) {
-    g_gl.glPixelStorei(GL_UNPACK_ROW_LENGTH, prev_row_length);
-    g_gl.glPixelStorei(GL_UNPACK_ALIGNMENT, prev_alignment);
-  }
-  if (g_gl.glBindBuffer && prev_unpack_pbo != 0) {
-    g_gl.glBindBuffer(GL_PIXEL_UNPACK_BUFFER, static_cast<GLuint>(prev_unpack_pbo));
-  }
-  if (g_gl.glBindTexture) {
-    g_gl.glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prev_tex));
-  }
-
-  return static_cast<ImTextureID>(g_player_gl_tex);
-}
-
-static bool g_player_gl_pending_release = false;
-
-static void opengl_player_texture_releaser() { g_player_gl_pending_release = true; }
-
 void render_gl_frame(void* current_ctx, unsigned int fallback_w, unsigned int fallback_h) {
   auto& cfg = dolphin_hud::get_mutable_config();
   if (!cfg.enabled || !current_ctx) return;
@@ -694,12 +421,6 @@ void render_gl_frame(void* current_ctx, unsigned int fallback_w, unsigned int fa
       g_gl_imgui_ctx = nullptr;
       g_gl_backend_initialized = false;
     }
-    g_player_gl_tex = 0;
-    g_player_tex_w = 0;
-    g_player_tex_h = 0;
-    g_player_last_seq = 0;
-    g_player_gl_pending_release = false;
-    gl_pbo_ring().abandon_context();
     g_core_gl_resolved = false;
     g_last_gl_context = current_ctx;
   }
@@ -723,10 +444,6 @@ void render_gl_frame(void* current_ctx, unsigned int fallback_w, unsigned int fa
           (std::strstr(gl_ver, "OpenGL ES 2") != nullptr) ? "#version 100" : "#version 300 es";
     }
     g_gl_backend_initialized = ImGui_ImplOpenGL3_Init(glsl_version);
-    if (g_gl_backend_initialized) {
-      dolphin_hud::register_player_texture_backend(opengl_player_texture_provider,
-                                                   opengl_player_texture_releaser);
-    }
   }
 
   if (!g_gl_backend_initialized) return;
@@ -751,69 +468,12 @@ void render_gl_frame(void* current_ctx, unsigned int fallback_w, unsigned int fa
     std::lock_guard<std::mutex> cfg_lock(dolphin_hud::get_config_mutex());
     dolphin_hud::get_input_manager().update_for_frame(io, cfg, width, height);
 
-    if (g_player_gl_pending_release) {
-      if (g_player_gl_tex != 0 && g_gl.glDeleteTextures) {
-        g_gl.glDeleteTextures(1, &g_player_gl_tex);
-        g_player_gl_tex = 0;
-      }
-      g_player_tex_w = 0;
-      g_player_tex_h = 0;
-      g_player_last_seq = 0;
-      g_player_gl_pending_release = false;
-    }
-
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
 
     dolphin_hud::render_overlay_ui(cfg, telemetry.get_snapshot(), width, height);
 
     ImGui::Render();
-  }
-  bool take_shot = dolphin_hud::RecorderController::instance().consume_screenshot_request();
-  auto capture_gl_screenshot = [&]() {
-    if (!g_gl.glReadPixels) return;
-    GLint prev_pbo = 0;
-    GLint prev_read_fbo = 0;
-    GLint prev_pack_align = 4;
-    GLint prev_row_len = 0;
-    if (g_gl.glGetIntegerv) {
-      g_gl.glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &prev_pbo);
-      g_gl.glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prev_read_fbo);
-      g_gl.glGetIntegerv(GL_PACK_ALIGNMENT, &prev_pack_align);
-      g_gl.glGetIntegerv(GL_PACK_ROW_LENGTH, &prev_row_len);
-    }
-    if (g_gl.glBindFramebuffer && prev_read_fbo != 0) {
-      g_gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    }
-    if (g_gl.glBindBuffer && prev_pbo != 0) {
-      g_gl.glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-    }
-    if (g_gl.glPixelStorei) {
-      g_gl.glPixelStorei(GL_PACK_ALIGNMENT, 4);
-      g_gl.glPixelStorei(GL_PACK_ROW_LENGTH, 0);
-    }
-    uint32_t uw = static_cast<uint32_t>(width);
-    uint32_t uh = static_cast<uint32_t>(height);
-    std::vector<uint8_t> shot_buf(static_cast<size_t>(uw) * uh * 4);
-    g_gl.glReadPixels(0, 0, static_cast<GLsizei>(uw), static_cast<GLsizei>(uh), GL_BGRA,
-                      GL_UNSIGNED_BYTE, shot_buf.data());
-    dolphin_hud::RecorderController::instance().submit_screenshot(
-        shot_buf.data(), uw, uh, 0 /*BGRA*/, true /*flip_y*/,
-        dolphin_hud::get_effective_record_dir(cfg));
-    if (g_gl.glBindFramebuffer && prev_read_fbo != 0) {
-      g_gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(prev_read_fbo));
-    }
-    if (g_gl.glPixelStorei) {
-      g_gl.glPixelStorei(GL_PACK_ALIGNMENT, prev_pack_align);
-      g_gl.glPixelStorei(GL_PACK_ROW_LENGTH, prev_row_len);
-    }
-    if (g_gl.glBindBuffer && prev_pbo != 0) {
-      g_gl.glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(prev_pbo));
-    }
-  };
-
-  if (take_shot && !cfg.screenshot_with_hud) {
-    capture_gl_screenshot();
   }
 
   GLint prev_draw_fbo = 0;
@@ -828,42 +488,6 @@ void render_gl_frame(void* current_ctx, unsigned int fallback_w, unsigned int fa
 
   if (g_gl.glBindFramebuffer && prev_draw_fbo != 0) {
     g_gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(prev_draw_fbo));
-  }
-
-  if (take_shot && cfg.screenshot_with_hud) {
-    capture_gl_screenshot();
-  }
-
-  dolphin_hud::RecorderController::instance().sync_replay_state(cfg, width, height);
-
-  if (dolphin_hud::RecorderController::instance().is_capturing_frames() && width > 0.0f &&
-      height > 0.0f) {
-    auto now = std::chrono::steady_clock::now();
-    bool should_capture = false;
-#if DOLPHIN_HUD_ENABLE_EXPERIMENTAL
-    if (dolphin_hud::experimental::AdaptiveVfrController::is_vfr_active(cfg)) {
-      if (dolphin_hud::experimental::AdaptiveVfrController::should_capture_frame(
-              now, gl_pbo_ring().last_capture_time(), cfg.record_vfr_max_fps)) {
-        should_capture = true;
-      }
-    } else
-#endif
-    {
-      int rec_fps = (cfg.record_fps > 0) ? cfg.record_fps : 60;
-      auto target_interval = std::chrono::microseconds(1000000 / rec_fps);
-      auto min_interval = target_interval * 70 / 100;
-      if (gl_pbo_ring().last_capture_time() == std::chrono::steady_clock::time_point{} ||
-          now - gl_pbo_ring().last_capture_time() >= min_interval) {
-        should_capture = true;
-      }
-    }
-    if (should_capture) {
-      gl_pbo_ring().set_last_capture_time(now);
-      gl_pbo_ring().capture_frame(g_gl, current_ctx, static_cast<uint32_t>(width),
-                                  static_cast<uint32_t>(height));
-    }
-  } else {
-    gl_pbo_ring().reset_pending();
   }
 
   if (g_gl.glGetError) {

@@ -7,7 +7,6 @@
 #include "config.hpp"
 #include "imgui.h"
 #include "input_manager.hpp"
-#include "recorder_ipc.hpp"
 #include "telemetry.hpp"
 
 #include <chrono>
@@ -143,7 +142,7 @@ TEST_CASE("Input Manager") {
     cfg.gui_open = false;
     cfg.hud_visible = true;
     cfg.bind_toggle_gui = Keybind{0, KEY_F12};
-    cfg.bind_benchmark = Keybind{KEY_LEFTSHIFT, KEY_F9};
+    cfg.bind_toggle_hud = Keybind{KEY_LEFTSHIFT, KEY_F11};
 
     // F12 toggles GUI
     im.handle_key_event(KEY_F12, true, cfg, 1920.0f, 1080.0f);
@@ -157,16 +156,12 @@ TEST_CASE("Input Manager") {
     im.handle_key_event(KEY_ESC, false, cfg, 1920.0f, 1080.0f);
     CHECK_MESSAGE(esc_closed_gui, "Escape key press closes in-game GUI");
 
-    // Shift+F9 combo trigger
+    // Shift+F11 combo toggles HUD visibility
     im.handle_key_event(KEY_LEFTSHIFT, true, cfg, 1920.0f, 1080.0f);
-    im.handle_key_event(KEY_F9, true, cfg, 1920.0f, 1080.0f);
-    im.handle_key_event(KEY_F9, false, cfg, 1920.0f, 1080.0f);
+    im.handle_key_event(KEY_F11, true, cfg, 1920.0f, 1080.0f);
+    im.handle_key_event(KEY_F11, false, cfg, 1920.0f, 1080.0f);
     im.handle_key_event(KEY_LEFTSHIFT, false, cfg, 1920.0f, 1080.0f);
-    CHECK(dolphin_hud::get_telemetry().is_benchmark_active());
-
-    // Stop benchmark cleanly
-    dolphin_hud::get_telemetry().toggle_benchmark();
-    CHECK(!dolphin_hud::get_telemetry().is_benchmark_active());
+    CHECK(!cfg.hud_visible);
 
     // 1-key capture
     im.start_keybind_capture(KeybindTarget::ToggleHud);
@@ -178,15 +173,15 @@ TEST_CASE("Input Manager") {
     CHECK_MESSAGE(one_key_captured, "1-key capture mapped KEY_F8 to ToggleHud");
 
     // 2-key capture
-    im.start_keybind_capture(KeybindTarget::ToggleBenchmark);
-    CHECK_MESSAGE(im.is_capturing_keybind(), "Keybind capture active for ToggleBenchmark");
+    im.start_keybind_capture(KeybindTarget::ToggleGui);
+    CHECK_MESSAGE(im.is_capturing_keybind(), "Keybind capture active for ToggleGui");
     im.handle_key_event(KEY_LEFTALT, true, cfg, 1920.0f, 1080.0f);
     im.handle_key_event(KEY_B, true, cfg, 1920.0f, 1080.0f);
     im.handle_key_event(KEY_B, false, cfg, 1920.0f, 1080.0f);
     im.handle_key_event(KEY_LEFTALT, false, cfg, 1920.0f, 1080.0f);
-    bool two_key_captured = (cfg.bind_benchmark == Keybind{KEY_LEFTALT, KEY_B});
+    bool two_key_captured = (cfg.bind_toggle_gui == Keybind{KEY_LEFTALT, KEY_B});
     CHECK_MESSAGE(!im.is_capturing_keybind(), "2-key combo capture finished");
-    CHECK_MESSAGE(two_key_captured, "2-key capture mapped LeftAlt+B to ToggleBenchmark");
+    CHECK_MESSAGE(two_key_captured, "2-key capture mapped LeftAlt+B to ToggleGui");
 
     // Cancel capture via KEY_ESC
     im.start_keybind_capture(KeybindTarget::ToggleHud);
@@ -196,32 +191,21 @@ TEST_CASE("Input Manager") {
     CHECK(!im.is_capturing_keybind());
     CHECK(cfg.bind_toggle_hud == Keybind{0, KEY_F8});
 
-    // F10 hotkey triggers screenshot request
-    RecorderController::instance().consume_screenshot_request();
-    im.handle_key_event(KEY_F10, true, cfg, 1920.0f, 1080.0f);
-    im.handle_key_event(KEY_F10, false, cfg, 1920.0f, 1080.0f);
-    CHECK(RecorderController::instance().consume_screenshot_request());
-
     // Rising-edge deduplication: duplicate down=true while key is held must NOT immediately
-    // toggle Benchmark or GUI back off
-    cfg.bind_benchmark = Keybind{0, KEY_F9};
-    CHECK(!dolphin_hud::get_telemetry().is_benchmark_active());
-    im.handle_key_event(KEY_F9, true, cfg, 1920.0f, 1080.0f);
-    CHECK_MESSAGE(dolphin_hud::get_telemetry().is_benchmark_active(),
-                  "First KEY_F9 down=true starts benchmark");
-    // Simulate duplicate key-down from secondary backend / device node before key release
-    im.handle_key_event(KEY_F9, true, cfg, 1920.0f, 1080.0f);
-    CHECK_MESSAGE(dolphin_hud::get_telemetry().is_benchmark_active(),
-                  "Duplicate KEY_F9 down=true while held must not stop benchmark");
-    im.handle_key_event(KEY_F9, false, cfg, 1920.0f, 1080.0f);
-    CHECK_MESSAGE(dolphin_hud::get_telemetry().is_benchmark_active(),
-                  "KEY_F9 release keeps benchmark running until next press");
+    // toggle HUD back off
+    cfg.bind_toggle_hud = Keybind{0, KEY_F11};
+    cfg.hud_visible = true;
+    im.handle_key_event(KEY_F11, true, cfg, 1920.0f, 1080.0f);
+    CHECK_MESSAGE(!cfg.hud_visible, "First KEY_F11 down=true hides HUD");
+    im.handle_key_event(KEY_F11, true, cfg, 1920.0f, 1080.0f);
+    CHECK_MESSAGE(!cfg.hud_visible, "Duplicate KEY_F11 down=true while held must not re-show HUD");
+    im.handle_key_event(KEY_F11, false, cfg, 1920.0f, 1080.0f);
+    CHECK_MESSAGE(!cfg.hud_visible, "KEY_F11 release keeps HUD hidden until next press");
 
-    // Second distinct press stops benchmark
-    im.handle_key_event(KEY_F9, true, cfg, 1920.0f, 1080.0f);
-    im.handle_key_event(KEY_F9, false, cfg, 1920.0f, 1080.0f);
-    CHECK_MESSAGE(!dolphin_hud::get_telemetry().is_benchmark_active(),
-                  "Second distinct KEY_F9 press stops benchmark");
+    // Second distinct press re-shows HUD
+    im.handle_key_event(KEY_F11, true, cfg, 1920.0f, 1080.0f);
+    im.handle_key_event(KEY_F11, false, cfg, 1920.0f, 1080.0f);
+    CHECK_MESSAGE(cfg.hud_visible, "Second distinct KEY_F11 press restores HUD");
   }
 
   SUBCASE("InputManager Mouse Isolation & Double-Cursor Safety") {

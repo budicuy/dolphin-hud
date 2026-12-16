@@ -6,9 +6,6 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 BUILD_DIR="$PROJECT_DIR/build"
 DIST_DIR="$PROJECT_DIR/dist"
 
-echo "[*] Ensuring minimal static FFmpeg is built..."
-"$SCRIPT_DIR/build_static_ffmpeg.sh" "$BUILD_DIR/ffmpeg_minimal"
-
 echo "[*] Compiling Dolphin HUD from source with Clang 23 + LLD + ThinLTO..."
 "$SCRIPT_DIR/build_clang.sh"
 
@@ -24,34 +21,8 @@ STRIP_TARGETS=("$BUILD_DIR/libdolphin_hud.so" "$BUILD_DIR/dolphin_hud_test")
 PORTABLE_GATE_TARGETS=("$BUILD_DIR/libdolphin_hud.so" "$BUILD_DIR/dolphin_hud_test")
 TAR_FILES=("libdolphin_hud.so" "dolphin-hud" "dolphin_hud_test" "uninstall.sh")
 
-if [ -f "$BUILD_DIR/dolphin_hud_recorder" ]; then
-    STRIP_TARGETS+=("$BUILD_DIR/dolphin_hud_recorder")
-    PORTABLE_GATE_TARGETS+=("$BUILD_DIR/dolphin_hud_recorder")
-    TAR_FILES+=("dolphin_hud_recorder")
-fi
-if [ -f "$BUILD_DIR/dolphin_hud_recorder_bin" ]; then
-    STRIP_TARGETS+=("$BUILD_DIR/dolphin_hud_recorder_bin")
-    PORTABLE_GATE_TARGETS+=("$BUILD_DIR/dolphin_hud_recorder_bin")
-    TAR_FILES+=("dolphin_hud_recorder_bin")
-fi
-
 if [ -n "$STRIP_BIN" ]; then
     "$STRIP_BIN" --strip-unneeded "${STRIP_TARGETS[@]}"
-fi
-
-if [ -f "$BUILD_DIR/dolphin_hud_recorder_bin" ]; then
-    REC_SIZE="$(stat -c%s "$BUILD_DIR/dolphin_hud_recorder_bin")"
-    if [ "$REC_SIZE" -gt 5242880 ]; then
-        echo "[!] ERROR: dolphin_hud_recorder_bin exceeds 5 MB limit ($REC_SIZE bytes)! Aborting packaging." >&2
-        exit 1
-    fi
-    echo "[✓] Recorder binary size gate PASSED ($REC_SIZE bytes < 5 MB limit)."
-
-    if LC_ALL=C readelf -d "$BUILD_DIR/dolphin_hud_recorder_bin" | grep NEEDED | grep "libav"; then
-        echo "[!] ERROR: Dynamic libav dependency detected in dolphin_hud_recorder_bin! Aborting packaging." >&2
-        exit 1
-    fi
-    echo "[✓] Zero dynamic libav dependencies in dolphin_hud_recorder_bin PASSED."
 fi
 
 echo "[*] Verifying GLIBC symbol version floor on baseline portable binaries (must be <= GLIBC_2.35)..."
@@ -76,29 +47,11 @@ fi
 echo "[✓] DT_NEEDED graphics portability gate PASSED (0 direct GL/GLX/EGL dependencies)."
 
 echo "[*] Verifying zero DT_NEEDED dependencies on libstdc++ and libgcc_s..."
-STATIC_STDLIB_TARGETS=("$BUILD_DIR/libdolphin_hud.so")
-if [ -f "$BUILD_DIR/dolphin_hud_recorder" ]; then
-    STATIC_STDLIB_TARGETS+=("$BUILD_DIR/dolphin_hud_recorder")
-fi
-if [ -f "$BUILD_DIR/dolphin_hud_recorder_bin" ]; then
-    STATIC_STDLIB_TARGETS+=("$BUILD_DIR/dolphin_hud_recorder_bin")
-fi
-for bin_target in "${STATIC_STDLIB_TARGETS[@]}"; do
-    if LC_ALL=C readelf -d "$bin_target" | grep NEEDED | grep -E "libstdc\+\+|libgcc_s"; then
-        echo "[!] ERROR: Dynamic link to libstdc++ or libgcc_s detected in $(basename "$bin_target")! Aborting packaging." >&2
-        exit 1
-    fi
-done
-echo "[✓] Static libstdc++/libgcc_s gate PASSED (0 dynamic dependencies in release binaries)."
-
-CXX_GATE="${CXX:-$(command -v clang++ || true)}"
-if [ -z "$CXX_GATE" ]; then
-    echo "[!] ERROR: clang++ compiler not found for syntax verification gate! Aborting packaging." >&2
+if LC_ALL=C readelf -d "$BUILD_DIR/libdolphin_hud.so" | grep NEEDED | grep -E "libstdc\+\+|libgcc_s"; then
+    echo "[!] ERROR: Dynamic link to libstdc++ or libgcc_s detected in libdolphin_hud.so! Aborting packaging." >&2
     exit 1
 fi
-echo "[*] Verifying C++26 standalone compilation of recorder_main.cpp..."
-"$CXX_GATE" -std=c++26 -Wall -Wextra -Werror -Wno-deprecated-declarations -fsyntax-only -I"$PROJECT_DIR/src" -I"$PROJECT_DIR/src/recorder" -I"$PROJECT_DIR/src/core" -I"$BUILD_DIR/ffmpeg_minimal/include" "$PROJECT_DIR/src/recorder/recorder_main.cpp"
-echo "[✓] C++26 recorder_main.cpp syntax gate PASSED."
+echo "[✓] Static libstdc++/libgcc_s gate PASSED (0 dynamic dependencies in release binaries)."
 
 YMM_COUNT="$(objdump -d "$BUILD_DIR/libdolphin_hud.so" | grep -c '%ymm' || true)"
 if [ "$YMM_COUNT" -gt 32 ]; then

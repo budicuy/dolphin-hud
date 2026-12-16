@@ -28,19 +28,13 @@ jobs:
       - name: Install Toolchain & Build Dependencies (Arch Linux)
         run: |
           pacman -Syu --noconfirm --needed \
-            clang lld llvm compiler-rt ccache cmake ninja pkgconf git curl python tar xz zlib \
+            clang lld llvm compiler-rt ccache cmake ninja git curl python tar xz \
             vulkan-headers vulkan-icd-loader vulkan-swrast vulkan-tools xorg-server-xvfb \
-            libx11 libglvnd mesa libdrm libpulse libva wayland wayland-protocols ffmpeg
+            libx11 libglvnd mesa wayland wayland-protocols
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Checkout Repository
         uses: actions/checkout@v4
-
-      - name: Cache Minimal Static FFmpeg
-        uses: actions/cache@v4
-        with:
-          path: build/ffmpeg_minimal
-          key: ffmpeg-minimal-${{ runner.arch }}-${{ hashFiles('scripts/build_static_ffmpeg.sh') }}
 
       - name: Cache Compiler Cache (ccache)
         uses: actions/cache@v4
