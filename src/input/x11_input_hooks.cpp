@@ -475,7 +475,13 @@ __attribute__((visibility("default"))) Bool XQueryPointer(Display* display, Wind
                      win_x_return, win_y_return, mask_return);
   if (res) {
     if (dolphin_hud::is_x11_game_input_suppressed()) {
-      if (tl_has_frozen_ptr) {
+      if (!tl_has_frozen_ptr) {
+        if (root_x_return) tl_frozen_root_x = *root_x_return;
+        if (root_y_return) tl_frozen_root_y = *root_y_return;
+        if (win_x_return) tl_frozen_win_x = *win_x_return;
+        if (win_y_return) tl_frozen_win_y = *win_y_return;
+        tl_has_frozen_ptr = true;
+      } else {
         if (root_x_return) *root_x_return = tl_frozen_root_x;
         if (root_y_return) *root_y_return = tl_frozen_root_y;
         if (win_x_return) *win_x_return = tl_frozen_win_x;

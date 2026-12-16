@@ -4,11 +4,20 @@
 
 #include "imgui.h"
 
+#include <fcntl.h>
 #include <linux/input.h>
+#include <signal.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <cfloat>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 namespace dolphin_hud {
 
@@ -16,6 +25,51 @@ namespace {
 
 std::atomic<bool> g_x11_game_input_suppressed{false};
 std::atomic<int> g_x11_pending_wheel_y{0};
+
+// Cross-process suppression state shared between a Wine/Proton game process (Vulkan swapchain
+// owner) and Wine's explorer.exe /desktop process (which reads XI_RawMotion for 3D camera raw
+// input). Scoped per UID + WINEPREFIX hash so unrelated games/prefixes never interfere.
+struct alignas(64) SharedX11Suppression {
+  std::atomic<uint32_t> suppressed;
+  std::atomic<uint32_t> owner_pid;
+};
+
+uint64_t fnv1a_64(const char* s) noexcept {
+  uint64_t h = 14695981039346656037ULL;
+  while (*s) {
+    h ^= static_cast<unsigned char>(*s++);
+    h *= 1099511628211ULL;
+  }
+  return h;
+}
+
+SharedX11Suppression* get_shared_x11_suppression() noexcept {
+  static SharedX11Suppression* const s_shm = []() -> SharedX11Suppression* {
+    const char* scope = std::getenv("WINEPREFIX");
+    if (!scope || !*scope) {
+      scope = std::getenv("STEAM_COMPAT_DATA_PATH");
+    }
+    if (!scope || !*scope) {
+      return nullptr;  // Native single-process game; process-local atomic is sufficient.
+    }
+    char path[128];
+    std::snprintf(path, sizeof(path), "/dev/shm/dolphin_hud_inp_%u_%016llx",
+                  static_cast<unsigned>(getuid()),
+                  static_cast<unsigned long long>(fnv1a_64(scope)));
+    int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (fd < 0) return nullptr;
+    if (ftruncate(fd, sizeof(SharedX11Suppression)) != 0) {
+      close(fd);
+      return nullptr;
+    }
+    void* ptr =
+        mmap(nullptr, sizeof(SharedX11Suppression), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (ptr == MAP_FAILED) return nullptr;
+    return static_cast<SharedX11Suppression*>(ptr);
+  }();
+  return s_shm;
+}
 
 void release_imgui_inputs(ImGuiIO& io) {
   io.MouseDrawCursor = false;
@@ -84,10 +138,41 @@ bool is_mod_held(uint32_t mod_key, const std::bitset<512>& keys_down) noexcept {
 
 void set_x11_game_input_suppressed(bool suppressed) noexcept {
   g_x11_game_input_suppressed.store(suppressed, std::memory_order_release);
+  if (auto* shm = get_shared_x11_suppression()) {
+    const uint32_t self_pid = static_cast<uint32_t>(getpid());
+    if (suppressed) {
+      shm->owner_pid.store(self_pid, std::memory_order_relaxed);
+      shm->suppressed.store(1u, std::memory_order_release);
+    } else {
+      const uint32_t owner = shm->owner_pid.load(std::memory_order_relaxed);
+      if (owner == self_pid || owner == 0) {
+        shm->suppressed.store(0u, std::memory_order_release);
+      }
+    }
+  }
 }
 
 bool is_x11_game_input_suppressed() noexcept {
-  return g_x11_game_input_suppressed.load(std::memory_order_acquire);
+  if (g_x11_game_input_suppressed.load(std::memory_order_acquire)) {
+    return true;
+  }
+  auto* shm = get_shared_x11_suppression();
+  if (!shm) return false;
+  if (shm->suppressed.load(std::memory_order_acquire) == 0u) {
+    return false;
+  }
+  // Guard against a stale flag if the owning game process was SIGKILL'd while menu was open.
+  thread_local uint32_t tl_stale_check_ctr = 0;
+  if ((++tl_stale_check_ctr & 0xFFu) == 0u) {
+    const uint32_t owner = shm->owner_pid.load(std::memory_order_relaxed);
+    const uint32_t self_pid = static_cast<uint32_t>(getpid());
+    if (owner != 0 && owner != self_pid && kill(static_cast<pid_t>(owner), 0) != 0 &&
+        errno == ESRCH) {
+      shm->suppressed.store(0u, std::memory_order_release);
+      return false;
+    }
+  }
+  return true;
 }
 
 void add_x11_pending_wheel_y(int delta_notches) noexcept {
