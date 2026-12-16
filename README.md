@@ -12,7 +12,7 @@
 
 # Dolphin HUD
 
-Dolphin HUD is a lightweight, zero-sudo Linux gaming performance overlay and live in-game configurator written in ISO C++26. Built for Vulkan, OpenGL, and Wine/Proton games, it lets you monitor 31 hardware sensors and customize the HUD directly in-game without editing config files.
+Dolphin HUD is a Linux performance overlay and in-game configurator written in C++26. It works with Vulkan, OpenGL, and Wine/Proton games, letting you monitor 31 hardware sensors and adjust the HUD directly on screen without editing config files.
 
 | Performance Overlay | In-Game Configuration | Advance 31-Sensor Stack |
 | :---: | :---: | :---: |
@@ -24,7 +24,7 @@ Dolphin HUD is a lightweight, zero-sudo Linux gaming performance overlay and liv
 
 - 64-bit (`x86_64`) Linux with `glibc >= 2.35` (Arch, Ubuntu 22.04+, Debian 12+, Fedora, SteamOS)
 - Wayland (with XWayland) or X11 desktop session
-- Vulkan 1.3 or OpenGL (NVIDIA, AMD, Intel)
+- Vulkan 1.3 or OpenGL on NVIDIA, AMD, or Intel GPUs
 
 ### Quick Install
 
@@ -32,58 +32,60 @@ Dolphin HUD is a lightweight, zero-sudo Linux gaming performance overlay and liv
 curl -fsSL https://raw.githubusercontent.com/budicuy/dolphin-hud/main/install.sh | bash
 ```
 
-Prefer a manual install? Download `dolphin-hud-linux-x86_64.tar.gz` (~973 KB) and its `.sha256` checksum from [GitHub Releases](https://github.com/budicuy/dolphin-hud/releases).
+For a manual install, grab `dolphin-hud-linux-x86_64.tar.gz` and its `.sha256` checksum from [GitHub Releases](https://github.com/budicuy/dolphin-hud/releases).
 
 ### Diagnostics & Uninstall
 
 ```sh
-~/.local/bin/dolphin-hud --doctor     # Verify library, Vulkan layer & sensors
-~/.local/bin/dolphin-hud --setup      # Optional: enable direct RAPL CPU Wattage (udev 0440)
-~/.local/bin/dolphin-hud --uninstall  # Remove Dolphin HUD cleanly
+~/.local/bin/dolphin-hud --doctor     # Check library, Vulkan layer, and sensor readiness
+~/.local/bin/dolphin-hud --setup      # Optional: enable direct RAPL CPU power readings (udev 0440)
+~/.local/bin/dolphin-hud --uninstall  # Remove Dolphin HUD
 ```
 
 ## Usage
 
-- **Steam (Proton & Native — Recommended):** Right-click game → **Properties** → **Launch Options**:
-  ```sh
-  ~/.local/bin/dolphin-hud %command%
-  ```
-- **Terminal / Native / Wine:**
-  ```sh
-  ~/.local/bin/dolphin-hud ./your_game
-  ```
-- **Lutris / Heroic / Custom Launchers:** Set `DOLPHIN_HUD=1` (and `LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so` for full in-game mouse/keyboard isolation).
-- **Disable per game:** `DOLPHIN_HUD=0`
+In Steam, right-click a game, open Properties, and set Launch Options to:
+
+```sh
+~/.local/bin/dolphin-hud %command%
+```
+
+To launch from a terminal:
+
+```sh
+~/.local/bin/dolphin-hud ./your_game
+```
+
+In Lutris, Heroic, or other launchers, set `DOLPHIN_HUD=1` (and `LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so` to isolate mouse, camera, and keyboard input while the menu is open). Set `DOLPHIN_HUD=0` to disable the overlay for a specific game.
 
 ## Shortcuts & Features
 
 | Default Shortcut | Action |
 | :--- | :--- |
-| **`Insert`** | Open / close the in-game configuration menu |
-| **`Alt + Insert`** | Toggle HUD visibility without opening the menu |
-| **`ESC`** | Close menu (or cancel active text input / keybind capture) |
+| `Insert` | Open or close the in-game configuration menu |
+| `Alt + Insert` | Show or hide the HUD without opening the menu |
+| `ESC` | Close the menu, or cancel text editing and keybind capture |
 
-- **31 Live Hardware Sensors:** FPS, AVG, P99 `1% Low`, P99.9 `0.1% Low`, Frametime + Mini Graph, NVIDIA (NVML + Optimus `D3cold`-safe), AMD (`amdgpu`/DRM + Ryzen `Tdie`), Intel (Level Zero + DRM), All-Core CPU Load/Clock, 3-Tier Sudo-Free CPU Wattage, RAM/Game VmRSS/Swap/PSI, Disk I/O & NVMe Temp, Network Speed, Render API (`VULKAN`/`DX12`/`DX11`/`DX9`/`OPENGL`), and Battery.
-- **Live Customization:** 4 presets (`Minimal`, `Standard`, `Advance`, `Custom`), 5 embedded fonts (`Open Sans`, `JetBrains Mono`, `Fira Code`, `Poppins`, `Quicksand`), custom HUD background color, `0%–100%` capsule rounding, custom border color & thickness, and 14-metric Smart Color Alerts.
-- **Zero-Sudo Input Isolation:** In-process `LD_PRELOAD` X11/XI2 + cross-process `WINEPREFIX` SHM filter keeps mouse clicks, 3D camera movement, and keyboard typing isolated inside the GUI while showing your native OS cursor.
-- **Auto-Saved Config:** Saved automatically to `~/.config/dolphin-hud/config.ini`.
+Dolphin HUD tracks 31 sensors out of the box without root access: FPS, average FPS, P99 `1% Low`, P99.9 `0.1% Low`, frametime and mini graph, NVIDIA (NVML with Optimus `D3cold` protection), AMD (`amdgpu`/DRM and Ryzen `Tdie`), Intel (Level Zero and DRM), per-core CPU load and clock, CPU power, RAM, game VmRSS, swap, memory PSI, disk I/O, NVMe temperature, network speed, active render API (`VULKAN`, `DX12`, `DX11`, `DX9`, `OPENGL`), and battery.
+
+From the in-game menu you can switch between four presets (`Minimal`, `Standard`, `Advance`, `Custom`), pick from five embedded fonts (`Open Sans`, `JetBrains Mono`, `Fira Code`, `Poppins`, `Quicksand`), and customize background color, corner rounding (`0%–100%`), border color and thickness, and color alerts across 14 metrics. While the menu is open, mouse clicks, 3D camera motion, and keyboard input stay inside the GUI and your native OS cursor remains visible. Changes are saved automatically to `~/.config/dolphin-hud/config.ini`.
 
 ## Build from Source
 
-Requires **Clang 19+** (Clang 23 recommended), **CMake >= 3.25**, **Ninja**, **LLD**, Vulkan/OpenGL/X11/Wayland headers, and **Python 3.8+**.
+Building requires Clang 19+ (Clang 23 recommended), CMake 3.25+, Ninja, LLD, Python 3.8+, and development headers for Vulkan, OpenGL, X11, and Wayland.
 
 ```sh
 git clone https://github.com/budicuy/dolphin-hud.git
 cd dolphin-hud
 
-./scripts/build_clang.sh      # Build with Clang + LLD + ThinLTO (-O3)
-./build/dolphin_hud_test      # Run unit & ABI test suite
+./scripts/build_clang.sh      # Build with Clang, LLD, and ThinLTO (-O3)
+./build/dolphin_hud_test      # Run unit and ABI tests
 ./scripts/install.sh          # Install local build to ~/.local
 ./scripts/package_release.sh  # Build portable tarball in dist/
 ```
 
 ## Credits & License
 
-Built with [Dear ImGui](https://github.com/ocornut/imgui), Khronos Vulkan/OpenGL headers, and embedded open-source fonts (Open Sans, JetBrains Mono, Fira Code, Poppins, Quicksand).
+Built with [Dear ImGui](https://github.com/ocornut/imgui), Khronos Vulkan and OpenGL headers, and open-source fonts (Open Sans, JetBrains Mono, Fira Code, Poppins, Quicksand).
 
 Released under the [MIT License](LICENSE).

@@ -12,7 +12,7 @@
 
 # Dolphin HUD
 
-Dolphin HUD adalah overlay performa gaming Linux yang ringan dan bebas sudo, ditulis dalam ISO C++26 dengan menu konfigurasi langsung di dalam game. Mendukung Vulkan, OpenGL, dan game Wine/Proton dengan 31 sensor hardware tanpa perlu mengedit file konfigurasi secara manual.
+Dolphin HUD adalah overlay performa dan menu konfigurasi in-game untuk Linux yang ditulis dalam C++26. Berjalan di game Vulkan, OpenGL, dan Wine/Proton, aplikasi ini memungkinkan Anda memantau 31 sensor hardware dan mengatur tampilan HUD langsung di layar tanpa mengedit file konfigurasi.
 
 | Tampilan Overlay | Menu Pengaturan In-Game | Preset Advance (31 Sensor) |
 | :---: | :---: | :---: |
@@ -24,7 +24,7 @@ Dolphin HUD adalah overlay performa gaming Linux yang ringan dan bebas sudo, dit
 
 - Linux 64-bit (`x86_64`) dengan `glibc >= 2.35` (Arch, Ubuntu 22.04+, Debian 12+, Fedora, SteamOS)
 - Sesi desktop Wayland (dengan XWayland) atau X11
-- Vulkan 1.3 atau OpenGL (NVIDIA, AMD, Intel)
+- Vulkan 1.3 atau OpenGL pada GPU NVIDIA, AMD, atau Intel
 
 ### Instalasi Cepat
 
@@ -32,58 +32,60 @@ Dolphin HUD adalah overlay performa gaming Linux yang ringan dan bebas sudo, dit
 curl -fsSL https://raw.githubusercontent.com/budicuy/dolphin-hud/main/install.sh | bash
 ```
 
-Ingin instalasi manual? Unduh `dolphin-hud-linux-x86_64.tar.gz` (~973 KB) beserta checksum `.sha256` dari [GitHub Releases](https://github.com/budicuy/dolphin-hud/releases).
+Untuk instalasi manual, unduh `dolphin-hud-linux-x86_64.tar.gz` beserta checksum `.sha256` dari [GitHub Releases](https://github.com/budicuy/dolphin-hud/releases).
 
 ### Diagnostik & Uninstall
 
 ```sh
-~/.local/bin/dolphin-hud --doctor     # Cek library, Vulkan layer & kesiapan sensor
-~/.local/bin/dolphin-hud --setup      # Opsional: aktifkan pembacaan RAPL Watt CPU langsung (udev 0440)
-~/.local/bin/dolphin-hud --uninstall  # Hapus Dolphin HUD secara bersih
+~/.local/bin/dolphin-hud --doctor     # Cek library, Vulkan layer, dan kesiapan sensor
+~/.local/bin/dolphin-hud --setup      # Opsional: aktifkan pembacaan RAPL daya CPU langsung (udev 0440)
+~/.local/bin/dolphin-hud --uninstall  # Hapus Dolphin HUD
 ```
 
 ## Cara Pakai
 
-- **Steam (Proton & Native — Direkomendasikan):** Klik kanan game → **Properties** → **Launch Options**:
-  ```sh
-  ~/.local/bin/dolphin-hud %command%
-  ```
-- **Terminal / Native / Wine:**
-  ```sh
-  ~/.local/bin/dolphin-hud ./game_anda
-  ```
-- **Lutris / Heroic / Launcher Lain:** Tambahkan `DOLPHIN_HUD=1` (dan `LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so` untuk isolasi penuh kursor, kamera, dan keyboard di dalam menu).
-- **Matikan per game:** `DOLPHIN_HUD=0`
+Di Steam, klik kanan game, buka Properties, lalu isi Launch Options dengan:
+
+```sh
+~/.local/bin/dolphin-hud %command%
+```
+
+Untuk menjalankan dari terminal:
+
+```sh
+~/.local/bin/dolphin-hud ./game_anda
+```
+
+Di Lutris, Heroic, atau launcher lain, tambahkan `DOLPHIN_HUD=1` (dan `LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so` agar klik mouse, kamera 3D, dan ketikan keyboard tetap terisolasi saat menu terbuka). Setel `DOLPHIN_HUD=0` untuk mematikan overlay pada game tertentu.
 
 ## Shortcut & Fitur
 
 | Shortcut Default | Fungsi |
 | :--- | :--- |
-| **`Insert`** | Buka / tutup menu konfigurasi in-game |
-| **`Alt + Insert`** | Sembunyikan / tampilkan HUD tanpa membuka menu |
-| **`ESC`** | Tutup menu (atau batalkan edit teks / perekaman shortcut) |
+| `Insert` | Buka atau tutup menu konfigurasi in-game |
+| `Alt + Insert` | Tampilkan atau sembunyikan HUD tanpa membuka menu |
+| `ESC` | Tutup menu, atau batalkan edit teks dan perekaman shortcut |
 
-- **31 Sensor Hardware Live:** FPS, AVG, P99 `1% Low`, P99.9 `0.1% Low`, Frametime + Grafik Mini, NVIDIA (NVML + aman Optimus `D3cold`), AMD (`amdgpu`/DRM + Ryzen `Tdie`), Intel (Level Zero + DRM), Beban & Clock CPU All-Core, Daya CPU 3-Lapis Bebas Sudo, RAM/Game VmRSS/Swap/PSI, Disk I/O & Suhu NVMe, Kecepatan Jaringan, Render API (`VULKAN`/`DX12`/`DX11`/`DX9`/`OPENGL`), dan Baterai.
-- **Kustomisasi Langsung:** 4 preset (`Minimal`, `Standard`, `Advance`, `Custom`), 5 font tertanam (`Open Sans`, `JetBrains Mono`, `Fira Code`, `Poppins`, `Quicksand`), warna latar HUD kustom, sudut membulat `0%–100%` (kapsul), warna & ketebalan border kustom, serta Smart Color Alerts pada 14 metrik.
-- **Isolasi Input Bebas Sudo:** Filter `LD_PRELOAD` X11/XI2 + SHM lintas proses `WINEPREFIX` mencegah klik, kamera 3D, dan ketikan keyboard bocor ke game sekaligus menampilkan kursor bawaan OS.
-- **Simpan Otomatis:** Pengaturan otomatis tersimpan di `~/.config/dolphin-hud/config.ini`.
+Dolphin HUD membaca 31 sensor langsung tanpa akses root: FPS, rata-rata FPS, P99 `1% Low`, P99.9 `0.1% Low`, frametime dan grafik mini, NVIDIA (NVML dengan proteksi Optimus `D3cold`), AMD (`amdgpu`/DRM dan Ryzen `Tdie`), Intel (Level Zero dan DRM), beban dan clock CPU per-core, daya CPU, RAM, VmRSS game, swap, memory PSI, disk I/O, suhu NVMe, kecepatan jaringan, render API aktif (`VULKAN`, `DX12`, `DX11`, `DX9`, `OPENGL`), dan baterai.
+
+Dari menu in-game Anda bisa memilih empat preset (`Minimal`, `Standard`, `Advance`, `Custom`), lima font tertanam (`Open Sans`, `JetBrains Mono`, `Fira Code`, `Poppins`, `Quicksand`), serta mengatur warna latar, sudut membulat (`0%–100%`), warna dan ketebalan border, dan peringatan warna pada 14 metrik. Saat menu terbuka, klik mouse, gerak kamera 3D, dan ketikan keyboard tidak bocor ke game sementara kursor bawaan OS tetap terlihat. Semua perubahan tersimpan otomatis ke `~/.config/dolphin-hud/config.ini`.
 
 ## Build dari Source
 
-Membutuhkan **Clang 19+** (disarankan Clang 23), **CMake >= 3.25**, **Ninja**, **LLD**, header Vulkan/OpenGL/X11/Wayland, dan **Python 3.8+**.
+Membutuhkan Clang 19+ (disarankan Clang 23), CMake 3.25+, Ninja, LLD, Python 3.8+, serta header pengembangan Vulkan, OpenGL, X11, dan Wayland.
 
 ```sh
 git clone https://github.com/budicuy/dolphin-hud.git
 cd dolphin-hud
 
-./scripts/build_clang.sh      # Build dengan Clang + LLD + ThinLTO (-O3)
-./build/dolphin_hud_test      # Jalankan unit test & verifikasi ABI
+./scripts/build_clang.sh      # Build dengan Clang, LLD, dan ThinLTO (-O3)
+./build/dolphin_hud_test      # Jalankan unit test dan verifikasi ABI
 ./scripts/install.sh          # Instal build lokal ke ~/.local
 ./scripts/package_release.sh  # Kemas tarball portabel di dist/
 ```
 
 ## Kredit & Lisensi
 
-Dibangun menggunakan [Dear ImGui](https://github.com/ocornut/imgui), header Khronos Vulkan/OpenGL, dan font open-source tertanam (Open Sans, JetBrains Mono, Fira Code, Poppins, Quicksand).
+Dibangun dengan [Dear ImGui](https://github.com/ocornut/imgui), header Khronos Vulkan dan OpenGL, serta font open-source (Open Sans, JetBrains Mono, Fira Code, Poppins, Quicksand).
 
 Dirilis di bawah [Lisensi MIT](LICENSE).
