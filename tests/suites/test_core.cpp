@@ -143,6 +143,7 @@ TEST_CASE("Core: GUI Presets & INI Persistence") {
     CHECK(kTotalMetricCount == 31);
     CHECK(test_cfg.active_preset == "advance");
     CHECK(test_cfg.layout == LayoutPosition::TopCenter);
+    CHECK(test_cfg.arrangement == ArrangementMode::Stack);
 
     fs::path rroot = find_repo_root();
     if (!rroot.empty()) {

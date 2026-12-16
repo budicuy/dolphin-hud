@@ -253,14 +253,6 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
         }
         ImGui::EndMenu();
       }
-      if (ImGui::BeginMenu("View")) {
-        ImGui::MenuItem("Show Overlay HUD", nullptr, &cfg.hud_visible);
-        ImGui::MenuItem("Show Mini Frametime Graph on HUD", nullptr, &cfg.hud_graph_enabled);
-        ImGui::MenuItem("Category Color Coding", nullptr, &cfg.category_colors_enabled);
-        ImGui::MenuItem("Thermal & Load Warnings", nullptr, &cfg.thermal_warnings_enabled);
-        ImGui::MenuItem("Dim Unit & Prefix Labels", nullptr, &cfg.dim_labels_enabled);
-        ImGui::EndMenu();
-      }
       ImGui::EndMenuBar();
     }
 
@@ -767,12 +759,8 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
       ImGui::TableSetColumnIndex(1);
       draw_section_header("");
 
-      const char* gui_default_hint = (cfg.key_toggle_gui == 0 && cfg.bind_toggle_gui.mod_key == 0 &&
-                                      cfg.bind_toggle_gui.main_key == 88)
-                                         ? "Insert / F12"
-                                         : nullptr;
-      draw_keybind_row("GUI Menu Key", KeybindTarget::ToggleGui, cfg.bind_toggle_gui,
-                       gui_default_hint, scale);
+      draw_keybind_row("GUI Menu Key", KeybindTarget::ToggleGui, cfg.bind_toggle_gui, nullptr,
+                       scale);
       draw_keybind_row("HUD Toggle Key", KeybindTarget::ToggleHud, cfg.bind_toggle_hud, nullptr,
                        scale);
 
@@ -791,28 +779,6 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(ImVec4(0.38f, 0.84f, 1.0f, 1.0f), "Hardware Sensors (%zu/%zu Active)",
                        cfg.metrics.size(), kTotalMetricCount);
-    float filter_btns_w = 148.0f * scale;
-    float avail_hdr_x = ImGui::GetContentRegionAvail().x;
-    if (avail_hdr_x > filter_btns_w) {
-      ImGui::SameLine(ImGui::GetCursorPosX() + avail_hdr_x - filter_btns_w);
-    } else {
-      ImGui::SameLine();
-    }
-    if (ImGui::SmallButton("All")) {
-      apply_preset_advance(cfg);
-      cfg.active_preset = "custom";
-    }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Standard")) {
-      apply_preset_standard(cfg);
-      cfg.active_preset = "custom";
-    }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("FPS")) {
-      // Zero-heap assignment to std::inplace_vector
-      cfg.metrics = {MetricType::FPS, MetricType::FrameTimes};
-      cfg.active_preset = "custom";
-    }
     ImGui::Separator();
 
     char b_fps[24], b_avg[24], b_1l[24], b_01l[24], b_ft[24];

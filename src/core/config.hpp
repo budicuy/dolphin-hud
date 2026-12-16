@@ -121,9 +121,9 @@ struct HudConfig {
   int key_toggle_gui = 0;
   int key_toggle_hud = 0;
 
-  // Linux evdev keycodes: KEY_F12=88, KEY_F11=87
-  Keybind bind_toggle_gui{0, 88};
-  Keybind bind_toggle_hud{0, 87};
+  // Linux evdev keycodes: KEY_INSERT=110, KEY_LEFTALT=56
+  Keybind bind_toggle_gui{0, 110};
+  Keybind bind_toggle_hud{56, 110};
 
   // GUI Menu & Render Scaling (0.50f .. 2.00f, default 1.0f = 100%)
   float gui_scale = 1.0f;

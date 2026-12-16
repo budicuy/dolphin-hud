@@ -451,6 +451,14 @@ bool load_ini_file(const std::string& path, HudConfig& cfg) {
 
   if (!parsed_any) return false;
 
+  // Migrate legacy untouched defaults (F12 / F11) to Insert / Alt+Insert
+  if (cfg.key_toggle_gui == 0 && cfg.bind_toggle_gui == Keybind{0, 88}) {
+    cfg.bind_toggle_gui = Keybind{0, 110};
+  }
+  if (cfg.key_toggle_hud == 0 && cfg.bind_toggle_hud == Keybind{0, 87}) {
+    cfg.bind_toggle_hud = Keybind{56, 110};
+  }
+
   if (cfg.metrics.empty()) {
     cfg.metrics.try_push_back(MetricType::FPS);
   }
@@ -499,7 +507,7 @@ void apply_preset_advance(HudConfig& cfg) {
     cfg.metrics.try_push_back(m);
   }
   cfg.layout = LayoutPosition::TopCenter;
-  cfg.arrangement = ArrangementMode::Linear;
+  cfg.arrangement = ArrangementMode::Stack;
   cfg.background = BackgroundStyle::Translucent;
   cfg.bg_alpha = 0.42f;
 }

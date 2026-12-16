@@ -12,9 +12,13 @@
 namespace {
 
 // XInput2 event type constants (from <X11/extensions/XI2.h>, inlined to avoid header dependency)
+constexpr int kXiKeyPress = 2;
+constexpr int kXiKeyRelease = 3;
 constexpr int kXiButtonPress = 4;
 constexpr int kXiButtonRelease = 5;
 constexpr int kXiMotion = 6;
+constexpr int kXiRawKeyPress = 13;
+constexpr int kXiRawKeyRelease = 14;
 constexpr int kXiRawButtonPress = 15;
 constexpr int kXiRawButtonRelease = 16;
 constexpr int kXiRawMotion = 17;
@@ -162,9 +166,11 @@ void emit_wheel_dedup(int dir, Time ev_time) noexcept {
   dolphin_hud::add_x11_pending_wheel_y(dir);
 }
 
-bool is_xi2_mouse_event(int evtype) noexcept {
-  return evtype == kXiButtonPress || evtype == kXiButtonRelease || evtype == kXiMotion ||
-         evtype == kXiRawButtonPress || evtype == kXiRawButtonRelease || evtype == kXiRawMotion;
+bool is_xi2_suppressed_event(int evtype) noexcept {
+  return evtype == kXiKeyPress || evtype == kXiKeyRelease || evtype == kXiButtonPress ||
+         evtype == kXiButtonRelease || evtype == kXiMotion || evtype == kXiRawKeyPress ||
+         evtype == kXiRawKeyRelease || evtype == kXiRawButtonPress ||
+         evtype == kXiRawButtonRelease || evtype == kXiRawMotion;
 }
 
 int get_xi2_opcode(Display* dpy) noexcept {
@@ -272,10 +278,10 @@ void sync_game_cursor_and_grab_on_this_thread(Display* dpy, Window live_window) 
   }
 }
 
-void suppress_event_if_mouse(Display* dpy, XEvent* ev) noexcept {
+void suppress_event_if_input(Display* dpy, XEvent* ev) noexcept {
   if (!ev) return;
 
-  // 1. Core X11 mouse button / wheel / motion events
+  // 1. Core X11 mouse button / wheel / motion / keyboard events
   if (ev->type == ButtonPress) {
     if (ev->xbutton.button == Button4) {
       emit_wheel_dedup(1, ev->xbutton.time);
@@ -285,17 +291,18 @@ void suppress_event_if_mouse(Display* dpy, XEvent* ev) noexcept {
     ev->type = NoExpose;
     return;
   }
-  if (ev->type == ButtonRelease || ev->type == MotionNotify) {
+  if (ev->type == ButtonRelease || ev->type == MotionNotify || ev->type == KeyPress ||
+      ev->type == KeyRelease) {
     ev->type = NoExpose;
     return;
   }
 
-  // 2. XInput2 GenericEvent (XI_RawMotion, XI_Motion, XI_RawButtonPress/Release, etc.)
+  // 2. XInput2 GenericEvent (XI_RawMotion, XI_Motion, XI_RawButtonPress/Release, XI_RawKey*, etc.)
   //    Intercepted directly here because Wine's winex11.so resolves XGetEventData via dlsym()
   //    instead of PLT, which would otherwise bypass an LD_PRELOAD XGetEventData hook.
   //    Verify ev->xcookie.extension matches XInputExtension opcode so non-XI2 generic events
   //    (Present/DRI3/RandR) are never touched.
-  if (ev->type == GenericEvent && is_xi2_mouse_event(ev->xcookie.evtype)) {
+  if (ev->type == GenericEvent && is_xi2_suppressed_event(ev->xcookie.evtype)) {
     const int xi_opcode = get_xi2_opcode(dpy);
     if (xi_opcode >= 0 && ev->xcookie.extension != xi_opcode) {
       return;
@@ -333,7 +340,7 @@ __attribute__((visibility("default"))) int XNextEvent(Display* display, XEvent* 
     sync_game_cursor_and_grab_on_this_thread(display, live_w);
   }
   if (dolphin_hud::is_x11_game_input_suppressed()) {
-    suppress_event_if_mouse(display, event_return);
+    suppress_event_if_input(display, event_return);
   }
   return res;
 }
@@ -347,7 +354,7 @@ __attribute__((visibility("default"))) int XPeekEvent(Display* display, XEvent* 
     sync_game_cursor_and_grab_on_this_thread(display, live_w);
   }
   if (dolphin_hud::is_x11_game_input_suppressed()) {
-    suppress_event_if_mouse(display, event_return);
+    suppress_event_if_input(display, event_return);
   }
   return res;
 }
@@ -361,7 +368,7 @@ __attribute__((visibility("default"))) Bool XCheckMaskEvent(Display* display, lo
     Window live_w = safe_event_window(event_return);
     sync_game_cursor_and_grab_on_this_thread(display, live_w);
     if (dolphin_hud::is_x11_game_input_suppressed()) {
-      suppress_event_if_mouse(display, event_return);
+      suppress_event_if_input(display, event_return);
     }
   }
   return res;
@@ -376,7 +383,7 @@ __attribute__((visibility("default"))) Bool XCheckWindowEvent(Display* display, 
   sync_game_cursor_and_grab_on_this_thread(display, w);
   Bool res = real_fn(display, w, event_mask, event_return);
   if (res && dolphin_hud::is_x11_game_input_suppressed()) {
-    suppress_event_if_mouse(display, event_return);
+    suppress_event_if_input(display, event_return);
   }
   return res;
 }
@@ -390,7 +397,7 @@ __attribute__((visibility("default"))) Bool XCheckTypedEvent(Display* display, i
     Window live_w = safe_event_window(event_return);
     sync_game_cursor_and_grab_on_this_thread(display, live_w);
     if (dolphin_hud::is_x11_game_input_suppressed()) {
-      suppress_event_if_mouse(display, event_return);
+      suppress_event_if_input(display, event_return);
     }
   }
   return res;
@@ -405,7 +412,7 @@ __attribute__((visibility("default"))) Bool XCheckTypedWindowEvent(Display* disp
   sync_game_cursor_and_grab_on_this_thread(display, w);
   Bool res = real_fn(display, w, event_type, event_return);
   if (res && dolphin_hud::is_x11_game_input_suppressed()) {
-    suppress_event_if_mouse(display, event_return);
+    suppress_event_if_input(display, event_return);
   }
   return res;
 }
@@ -421,7 +428,7 @@ __attribute__((visibility("default"))) Bool XCheckIfEvent(Display* display, XEve
     Window live_w = safe_event_window(event_return);
     sync_game_cursor_and_grab_on_this_thread(display, live_w);
     if (dolphin_hud::is_x11_game_input_suppressed()) {
-      suppress_event_if_mouse(display, event_return);
+      suppress_event_if_input(display, event_return);
     }
   }
   return res;
@@ -434,7 +441,7 @@ __attribute__((visibility("default"))) int XWindowEvent(Display* display, Window
   sync_game_cursor_and_grab_on_this_thread(display, w);
   int res = real_fn(display, w, event_mask, event_return);
   if (dolphin_hud::is_x11_game_input_suppressed()) {
-    suppress_event_if_mouse(display, event_return);
+    suppress_event_if_input(display, event_return);
   }
   return res;
 }
@@ -445,7 +452,7 @@ __attribute__((visibility("default"))) Bool XGetEventData(Display* display,
   if (!real_fn) return False;
   Bool res = real_fn(display, cookie);
   if (res && cookie && dolphin_hud::is_x11_game_input_suppressed() &&
-      cookie->type == GenericEvent && is_xi2_mouse_event(cookie->evtype)) {
+      cookie->type == GenericEvent && is_xi2_suppressed_event(cookie->evtype)) {
     if (cookie->data && (cookie->evtype == kXiButtonPress || cookie->evtype == kXiRawButtonPress)) {
       const auto* hdr = static_cast<const XiEventHeader*>(cookie->data);
       if (hdr->detail == 4) {
