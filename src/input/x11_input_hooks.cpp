@@ -98,6 +98,8 @@ using PFN_XGrabPointer = int (*)(Display*, Window, Bool, unsigned int, int, int,
 using PFN_XUngrabPointer = int (*)(Display*, Time);
 using PFN_XDefineCursor = int (*)(Display*, Window, Cursor);
 using PFN_XUndefineCursor = int (*)(Display*, Window);
+using PFN_XCreateFontCursor = Cursor (*)(Display*, unsigned int);
+using PFN_XFlush = int (*)(Display*);
 using PFN_XQueryExtension = Bool (*)(Display*, const char*, int*, int*, int*);
 using PFN_XFixesShowCursor = void (*)(Display*, Window);
 using PFN_XFixesHideCursor = void (*)(Display*, Window);
@@ -118,6 +120,8 @@ std::atomic<void*> g_real_XGrabPointer{nullptr};
 std::atomic<void*> g_real_XUngrabPointer{nullptr};
 std::atomic<void*> g_real_XDefineCursor{nullptr};
 std::atomic<void*> g_real_XUndefineCursor{nullptr};
+std::atomic<void*> g_real_XCreateFontCursor{nullptr};
+std::atomic<void*> g_real_XFlush{nullptr};
 std::atomic<void*> g_real_XQueryExtension{nullptr};
 std::atomic<void*> g_real_XFixesShowCursor{nullptr};
 std::atomic<void*> g_real_XFixesHideCursor{nullptr};
@@ -142,9 +146,31 @@ thread_local Display* tl_cursor_display = nullptr;
 thread_local Window tl_cursor_window = 0;
 thread_local Cursor tl_saved_cursor = 0;
 thread_local bool tl_cursor_overridden = false;
+thread_local bool tl_xfixes_shown_root = false;
 thread_local Window tl_xfixes_shown_window = 0;
+thread_local Display* tl_arrow_cursor_display = nullptr;
+thread_local Cursor tl_arrow_cursor = 0;
 thread_local Display* tl_xi_opcode_display = nullptr;
 thread_local int tl_xi_opcode = -1;
+
+// XC_left_ptr = 68 from <X11/cursorfont.h> (inlined to avoid header dependency)
+constexpr unsigned int kXcLeftPtr = 68;
+
+Cursor get_native_arrow_cursor(Display* dpy) noexcept {
+  if (!dpy) return 0;
+  if (tl_arrow_cursor_display == dpy && tl_arrow_cursor != 0) {
+    return tl_arrow_cursor;
+  }
+  auto fn_create =
+      resolve_x11_fn<PFN_XCreateFontCursor>("XCreateFontCursor", g_real_XCreateFontCursor);
+  if (!fn_create) return 0;
+  Cursor c = fn_create(dpy, kXcLeftPtr);
+  if (c != 0) {
+    tl_arrow_cursor_display = dpy;
+    tl_arrow_cursor = c;
+  }
+  return c;
+}
 
 // Frozen pointer coordinates for XQueryPointer while HUD menu is open.
 thread_local bool tl_has_frozen_ptr = false;
@@ -210,6 +236,7 @@ Window safe_event_window(const XEvent* ev) noexcept {
 void sync_game_cursor_and_grab_on_this_thread(Display* dpy, Window live_window) noexcept {
   if (!dpy) return;
   const bool suppressed = dolphin_hud::is_x11_game_input_suppressed();
+  bool need_flush = false;
 
   // 1. Temporarily release the game's own XGrabPointer (Wine 3D camera lock + blank cursor)
   //    when the HUD menu opens so the native OS arrow cursor appears immediately without Alt-Tab.
@@ -218,6 +245,7 @@ void sync_game_cursor_and_grab_on_this_thread(Display* dpy, Window live_window) 
     if (fn_ungrab) {
       fn_ungrab(dpy, CurrentTime);
       tl_grab_temporarily_released = true;
+      need_flush = true;
     }
   } else if (!suppressed && tl_grab_temporarily_released) {
     tl_grab_temporarily_released = false;
@@ -227,53 +255,93 @@ void sync_game_cursor_and_grab_on_this_thread(Display* dpy, Window live_window) 
         fn_grab(dpy, tl_saved_grab.grab_window, tl_saved_grab.owner_events,
                 tl_saved_grab.event_mask, tl_saved_grab.pointer_mode, tl_saved_grab.keyboard_mode,
                 tl_saved_grab.confine_to, tl_saved_grab.cursor, CurrentTime);
+        need_flush = true;
       }
     }
   }
 
-  // 2. Unhide cursor if Wine hid it via XFixesHideCursor (libXfixes.so.3).
-  //    CRITICAL: XFixesShowCursor generates a fatal BadMatch X11 error if the cursor is NOT
-  //    currently hidden for this client on that window. Calling XFixesHideCursor immediately
-  //    followed by XFixesShowCursor is 100% idempotent and error-free on Xorg/XWayland
-  //    whether the cursor was already hidden or not.
+  // 2. Unhide cursor if Wine (either game process OR explorer.exe /desktop!) hid it via
+  //    XFixesHideCursor (libXfixes.so.3). XFixesHideCursor is per-client, so we MUST run
+  //    Hide+Show on DefaultRootWindow(dpy) even when target_win == 0 (e.g. inside explorer.exe
+  //    which only receives root XI_RawMotion events).
   Window target_win = (tl_cursor_window != 0) ? tl_cursor_window : live_window;
-  if (suppressed && target_win != 0 && tl_xfixes_shown_window == 0) {
-    auto fn_hide =
-        resolve_xfixes_fn<PFN_XFixesHideCursor>("XFixesHideCursor", g_real_XFixesHideCursor);
-    auto fn_show =
-        resolve_xfixes_fn<PFN_XFixesShowCursor>("XFixesShowCursor", g_real_XFixesShowCursor);
-    if (fn_hide && fn_show) {
-      fn_hide(dpy, target_win);
-      fn_show(dpy, target_win);
-      Window root_win = DefaultRootWindow(dpy);
-      if (root_win != 0 && root_win != target_win) {
-        fn_hide(dpy, root_win);
-        fn_show(dpy, root_win);
+  if (suppressed) {
+    if (!tl_xfixes_shown_root || (target_win != 0 && tl_xfixes_shown_window != target_win)) {
+      auto fn_hide =
+          resolve_xfixes_fn<PFN_XFixesHideCursor>("XFixesHideCursor", g_real_XFixesHideCursor);
+      auto fn_show =
+          resolve_xfixes_fn<PFN_XFixesShowCursor>("XFixesShowCursor", g_real_XFixesShowCursor);
+      if (fn_hide && fn_show) {
+        Window root_win = DefaultRootWindow(dpy);
+        if (!tl_xfixes_shown_root && root_win != 0) {
+          fn_hide(dpy, root_win);
+          fn_show(dpy, root_win);
+          tl_xfixes_shown_root = true;
+          need_flush = true;
+        }
+        if (target_win != 0 && tl_xfixes_shown_window != target_win) {
+          if (target_win != root_win) {
+            fn_hide(dpy, target_win);
+            fn_show(dpy, target_win);
+          }
+          tl_xfixes_shown_window = target_win;
+          need_flush = true;
+        }
       }
-      tl_xfixes_shown_window = target_win;
     }
-  } else if (!suppressed && tl_xfixes_shown_window != 0) {
+  } else if (tl_xfixes_shown_root || tl_xfixes_shown_window != 0) {
+    tl_xfixes_shown_root = false;
     tl_xfixes_shown_window = 0;
   }
 
-  // 3. Reveal native OS default arrow cursor via XUndefineCursor on the game's live window.
+  // 3. Explicitly set the native OS default arrow cursor (XC_left_ptr) on the game's window.
+  //    Unlike XUndefineCursor (which inherits an invisible parent cursor in multi-window Unity
+  //    games like ZZZ), XDefineCursor(..., XC_left_ptr) always shows the native OS arrow.
   if (target_win != 0) {
     if (suppressed && !tl_cursor_overridden) {
-      auto fn_undef =
-          resolve_x11_fn<PFN_XUndefineCursor>("XUndefineCursor", g_real_XUndefineCursor);
-      if (fn_undef) {
-        fn_undef(dpy, target_win);
+      auto fn_def = resolve_x11_fn<PFN_XDefineCursor>("XDefineCursor", g_real_XDefineCursor);
+      Cursor arrow = get_native_arrow_cursor(dpy);
+      if (fn_def && arrow != 0) {
+        fn_def(dpy, target_win, arrow);
         tl_cursor_display = dpy;
         tl_cursor_window = target_win;
         tl_cursor_overridden = true;
+        need_flush = true;
+      } else {
+        auto fn_undef =
+            resolve_x11_fn<PFN_XUndefineCursor>("XUndefineCursor", g_real_XUndefineCursor);
+        if (fn_undef) {
+          fn_undef(dpy, target_win);
+          tl_cursor_display = dpy;
+          tl_cursor_window = target_win;
+          tl_cursor_overridden = true;
+          need_flush = true;
+        }
       }
     } else if (!suppressed && tl_cursor_overridden && dpy == tl_cursor_display &&
                tl_cursor_window != 0) {
-      auto fn_def = resolve_x11_fn<PFN_XDefineCursor>("XDefineCursor", g_real_XDefineCursor);
-      if (fn_def && tl_saved_cursor != 0) {
-        fn_def(dpy, tl_cursor_window, tl_saved_cursor);
+      if (tl_saved_cursor != 0) {
+        auto fn_def = resolve_x11_fn<PFN_XDefineCursor>("XDefineCursor", g_real_XDefineCursor);
+        if (fn_def) {
+          fn_def(dpy, tl_cursor_window, tl_saved_cursor);
+          need_flush = true;
+        }
+      } else {
+        auto fn_undef =
+            resolve_x11_fn<PFN_XUndefineCursor>("XUndefineCursor", g_real_XUndefineCursor);
+        if (fn_undef) {
+          fn_undef(dpy, tl_cursor_window);
+          need_flush = true;
+        }
       }
       tl_cursor_overridden = false;
+    }
+  }
+
+  if (need_flush) {
+    auto fn_flush = resolve_x11_fn<PFN_XFlush>("XFlush", g_real_XFlush);
+    if (fn_flush) {
+      fn_flush(dpy);
     }
   }
 }
@@ -430,6 +498,8 @@ __attribute__((visibility("default"))) Bool XCheckIfEvent(Display* display, XEve
     if (dolphin_hud::is_x11_game_input_suppressed()) {
       suppress_event_if_input(display, event_return);
     }
+  } else {
+    sync_game_cursor_and_grab_on_this_thread(display, 0);
   }
   return res;
 }
@@ -559,11 +629,21 @@ __attribute__((visibility("default"))) int XDefineCursor(Display* display, Windo
   tl_saved_cursor = cursor;
 
   if (dolphin_hud::is_x11_game_input_suppressed()) {
-    auto fn_undef = resolve_x11_fn<PFN_XUndefineCursor>("XUndefineCursor", g_real_XUndefineCursor);
-    if (fn_undef) {
-      fn_undef(display, w);
+    auto real_fn = resolve_x11_fn<PFN_XDefineCursor>("XDefineCursor", g_real_XDefineCursor);
+    Cursor arrow = get_native_arrow_cursor(display);
+    if (real_fn && arrow != 0) {
+      real_fn(display, w, arrow);
       tl_cursor_overridden = true;
+    } else {
+      auto fn_undef =
+          resolve_x11_fn<PFN_XUndefineCursor>("XUndefineCursor", g_real_XUndefineCursor);
+      if (fn_undef) {
+        fn_undef(display, w);
+        tl_cursor_overridden = true;
+      }
     }
+    auto fn_flush = resolve_x11_fn<PFN_XFlush>("XFlush", g_real_XFlush);
+    if (fn_flush) fn_flush(display);
     return 1;
   }
   tl_cursor_overridden = false;
