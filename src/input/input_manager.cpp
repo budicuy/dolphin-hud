@@ -440,7 +440,7 @@ void InputManager::update_for_frame(ImGuiIO& io, HudConfig& cfg, float display_w
     }
     if (!evdev_backend_->devices().empty()) {
       evdev_backend_->poll(*this);
-      polled_evdev = true;
+      polled_evdev = evdev_backend_->has_keyboard();
     }
   }
 
