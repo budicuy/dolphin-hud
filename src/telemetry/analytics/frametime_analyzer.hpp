@@ -31,7 +31,7 @@ class FrametimeAnalyzer {
 public:
   static constexpr size_t kFrameWindowSize = 512;
   static constexpr size_t kGraphHistorySize = 120;
-  static constexpr float kRollingWindowMaxMs = 3500.0f;
+  static constexpr float kRollingWindowMaxMs = 10000.0f;
 
   FrametimeAnalyzer() = default;
 

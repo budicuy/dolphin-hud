@@ -198,11 +198,9 @@ const char* detect_effective_render_api(const char* base_api, const char* maps_p
     }
     if (std::strcmp(classified, "DX9") == 0) {
       has_dx9 = true;
-      break;
     }
     if (std::strcmp(classified, "DX11") == 0) {
       has_dx11 = true;
-      break;
     }
   }
   std::fclose(fp);

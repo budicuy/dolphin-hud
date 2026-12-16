@@ -1,16 +1,75 @@
 #include "input_manager.hpp"
 #include "gui_menu.hpp"
+#include "x11_input_hooks.hpp"
 
 #include "imgui.h"
 
+#include <fcntl.h>
 #include <linux/input.h>
+#include <signal.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cerrno>
 #include <cfloat>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 namespace dolphin_hud {
 
 namespace {
+
+std::atomic<bool> g_x11_game_input_suppressed{false};
+std::atomic<int> g_x11_pending_wheel_y{0};
+
+// Cross-process suppression state shared between a Wine/Proton game process (Vulkan swapchain
+// owner) and Wine's explorer.exe /desktop process (which reads XI_RawMotion for 3D camera raw
+// input). Scoped per UID + WINEPREFIX hash so unrelated games/prefixes never interfere.
+struct alignas(64) SharedX11Suppression {
+  std::atomic<uint32_t> suppressed;
+  std::atomic<uint32_t> owner_pid;
+};
+
+uint64_t fnv1a_64(const char* s) noexcept {
+  uint64_t h = 14695981039346656037ULL;
+  while (*s) {
+    h ^= static_cast<unsigned char>(*s++);
+    h *= 1099511628211ULL;
+  }
+  return h;
+}
+
+SharedX11Suppression* get_shared_x11_suppression() noexcept {
+  static SharedX11Suppression* const s_shm = []() -> SharedX11Suppression* {
+    const char* scope = std::getenv("WINEPREFIX");
+    if (!scope || !*scope) {
+      scope = std::getenv("STEAM_COMPAT_DATA_PATH");
+    }
+    if (!scope || !*scope) {
+      return nullptr;  // Native single-process game; process-local atomic is sufficient.
+    }
+    char path[128];
+    std::snprintf(path, sizeof(path), "/dev/shm/dolphin_hud_inp_%u_%016llx",
+                  static_cast<unsigned>(getuid()),
+                  static_cast<unsigned long long>(fnv1a_64(scope)));
+    int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (fd < 0) return nullptr;
+    if (ftruncate(fd, sizeof(SharedX11Suppression)) != 0) {
+      close(fd);
+      return nullptr;
+    }
+    void* ptr =
+        mmap(nullptr, sizeof(SharedX11Suppression), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (ptr == MAP_FAILED) return nullptr;
+    return static_cast<SharedX11Suppression*>(ptr);
+  }();
+  return s_shm;
+}
 
 void release_imgui_inputs(ImGuiIO& io) {
   io.MouseDrawCursor = false;
@@ -24,31 +83,281 @@ void release_imgui_inputs(ImGuiIO& io) {
                                     ~static_cast<uint32_t>(ImGuiConfigFlags_NavEnableKeyboard));
 }
 
-bool is_gui_toggle_key(unsigned int code, int mode) {
-  switch (mode) {
-    case 0:
-      return code == KEY_INSERT || code == KEY_F12;
-    case 1:
-      return code == KEY_INSERT;
-    case 2:
-      return code == KEY_F10;
-    case 3:
-      return code == KEY_HOME;
-    case 4:
-      return code == KEY_F12;
+ImGuiKey evdev_to_imgui_key(uint32_t code) noexcept {
+  switch (code) {
+    case KEY_TAB:
+      return ImGuiKey_Tab;
+    case KEY_LEFT:
+      return ImGuiKey_LeftArrow;
+    case KEY_RIGHT:
+      return ImGuiKey_RightArrow;
+    case KEY_UP:
+      return ImGuiKey_UpArrow;
+    case KEY_DOWN:
+      return ImGuiKey_DownArrow;
+    case KEY_PAGEUP:
+      return ImGuiKey_PageUp;
+    case KEY_PAGEDOWN:
+      return ImGuiKey_PageDown;
+    case KEY_HOME:
+      return ImGuiKey_Home;
+    case KEY_END:
+      return ImGuiKey_End;
+    case KEY_INSERT:
+      return ImGuiKey_Insert;
+    case KEY_DELETE:
+      return ImGuiKey_Delete;
+    case KEY_BACKSPACE:
+      return ImGuiKey_Backspace;
+    case KEY_SPACE:
+      return ImGuiKey_Space;
+    case KEY_ENTER:
+      return ImGuiKey_Enter;
+    case KEY_KPENTER:
+      return ImGuiKey_KeypadEnter;
+    case KEY_ESC:
+      return ImGuiKey_Escape;
+    case KEY_LEFTCTRL:
+      return ImGuiKey_LeftCtrl;
+    case KEY_RIGHTCTRL:
+      return ImGuiKey_RightCtrl;
+    case KEY_LEFTSHIFT:
+      return ImGuiKey_LeftShift;
+    case KEY_RIGHTSHIFT:
+      return ImGuiKey_RightShift;
+    case KEY_LEFTALT:
+      return ImGuiKey_LeftAlt;
+    case KEY_RIGHTALT:
+      return ImGuiKey_RightAlt;
+    case KEY_LEFTMETA:
+      return ImGuiKey_LeftSuper;
+    case KEY_RIGHTMETA:
+      return ImGuiKey_RightSuper;
+    case KEY_0:
+      return ImGuiKey_0;
+    case KEY_1:
+      return ImGuiKey_1;
+    case KEY_2:
+      return ImGuiKey_2;
+    case KEY_3:
+      return ImGuiKey_3;
+    case KEY_4:
+      return ImGuiKey_4;
+    case KEY_5:
+      return ImGuiKey_5;
+    case KEY_6:
+      return ImGuiKey_6;
+    case KEY_7:
+      return ImGuiKey_7;
+    case KEY_8:
+      return ImGuiKey_8;
+    case KEY_9:
+      return ImGuiKey_9;
+    case KEY_KP0:
+      return ImGuiKey_Keypad0;
+    case KEY_KP1:
+      return ImGuiKey_Keypad1;
+    case KEY_KP2:
+      return ImGuiKey_Keypad2;
+    case KEY_KP3:
+      return ImGuiKey_Keypad3;
+    case KEY_KP4:
+      return ImGuiKey_Keypad4;
+    case KEY_KP5:
+      return ImGuiKey_Keypad5;
+    case KEY_KP6:
+      return ImGuiKey_Keypad6;
+    case KEY_KP7:
+      return ImGuiKey_Keypad7;
+    case KEY_KP8:
+      return ImGuiKey_Keypad8;
+    case KEY_KP9:
+      return ImGuiKey_Keypad9;
+    case KEY_A:
+      return ImGuiKey_A;
+    case KEY_B:
+      return ImGuiKey_B;
+    case KEY_C:
+      return ImGuiKey_C;
+    case KEY_D:
+      return ImGuiKey_D;
+    case KEY_E:
+      return ImGuiKey_E;
+    case KEY_F:
+      return ImGuiKey_F;
+    case KEY_G:
+      return ImGuiKey_G;
+    case KEY_H:
+      return ImGuiKey_H;
+    case KEY_I:
+      return ImGuiKey_I;
+    case KEY_J:
+      return ImGuiKey_J;
+    case KEY_K:
+      return ImGuiKey_K;
+    case KEY_L:
+      return ImGuiKey_L;
+    case KEY_M:
+      return ImGuiKey_M;
+    case KEY_N:
+      return ImGuiKey_N;
+    case KEY_O:
+      return ImGuiKey_O;
+    case KEY_P:
+      return ImGuiKey_P;
+    case KEY_Q:
+      return ImGuiKey_Q;
+    case KEY_R:
+      return ImGuiKey_R;
+    case KEY_S:
+      return ImGuiKey_S;
+    case KEY_T:
+      return ImGuiKey_T;
+    case KEY_U:
+      return ImGuiKey_U;
+    case KEY_V:
+      return ImGuiKey_V;
+    case KEY_W:
+      return ImGuiKey_W;
+    case KEY_X:
+      return ImGuiKey_X;
+    case KEY_Y:
+      return ImGuiKey_Y;
+    case KEY_Z:
+      return ImGuiKey_Z;
+    case KEY_MINUS:
+      return ImGuiKey_Minus;
+    case KEY_EQUAL:
+      return ImGuiKey_Equal;
+    case KEY_COMMA:
+      return ImGuiKey_Comma;
+    case KEY_DOT:
+      return ImGuiKey_Period;
+    case KEY_SLASH:
+      return ImGuiKey_Slash;
+    case KEY_SEMICOLON:
+      return ImGuiKey_Semicolon;
     default:
-      return code == KEY_INSERT || code == KEY_F12;
+      return ImGuiKey_None;
   }
 }
 
-bool is_hud_toggle_key(unsigned int code, int mode) {
-  switch (mode) {
-    case 0:
-      return code == KEY_F11;
-    case 1:
-      return code == KEY_END;
+char evdev_to_ascii(uint32_t code, bool shift) noexcept {
+  switch (code) {
+    case KEY_1:
+      return shift ? '!' : '1';
+    case KEY_2:
+      return shift ? '@' : '2';
+    case KEY_3:
+      return shift ? '#' : '3';
+    case KEY_4:
+      return shift ? '$' : '4';
+    case KEY_5:
+      return shift ? '%' : '5';
+    case KEY_6:
+      return shift ? '^' : '6';
+    case KEY_7:
+      return shift ? '&' : '7';
+    case KEY_8:
+      return shift ? '*' : '8';
+    case KEY_9:
+      return shift ? '(' : '9';
+    case KEY_0:
+      return shift ? ')' : '0';
+    case KEY_MINUS:
+      return shift ? '_' : '-';
+    case KEY_EQUAL:
+      return shift ? '+' : '=';
+    case KEY_Q:
+      return shift ? 'Q' : 'q';
+    case KEY_W:
+      return shift ? 'W' : 'w';
+    case KEY_E:
+      return shift ? 'E' : 'e';
+    case KEY_R:
+      return shift ? 'R' : 'r';
+    case KEY_T:
+      return shift ? 'T' : 't';
+    case KEY_Y:
+      return shift ? 'Y' : 'y';
+    case KEY_U:
+      return shift ? 'U' : 'u';
+    case KEY_I:
+      return shift ? 'I' : 'i';
+    case KEY_O:
+      return shift ? 'O' : 'o';
+    case KEY_P:
+      return shift ? 'P' : 'p';
+    case KEY_A:
+      return shift ? 'A' : 'a';
+    case KEY_S:
+      return shift ? 'S' : 's';
+    case KEY_D:
+      return shift ? 'D' : 'd';
+    case KEY_F:
+      return shift ? 'F' : 'f';
+    case KEY_G:
+      return shift ? 'G' : 'g';
+    case KEY_H:
+      return shift ? 'H' : 'h';
+    case KEY_J:
+      return shift ? 'J' : 'j';
+    case KEY_K:
+      return shift ? 'K' : 'k';
+    case KEY_L:
+      return shift ? 'L' : 'l';
+    case KEY_SEMICOLON:
+      return shift ? ':' : ';';
+    case KEY_Z:
+      return shift ? 'Z' : 'z';
+    case KEY_X:
+      return shift ? 'X' : 'x';
+    case KEY_C:
+      return shift ? 'C' : 'c';
+    case KEY_V:
+      return shift ? 'V' : 'v';
+    case KEY_B:
+      return shift ? 'B' : 'b';
+    case KEY_N:
+      return shift ? 'N' : 'n';
+    case KEY_M:
+      return shift ? 'M' : 'm';
+    case KEY_COMMA:
+      return shift ? '<' : ',';
+    case KEY_DOT:
+      return shift ? '>' : '.';
+    case KEY_SLASH:
+      return shift ? '?' : '/';
+    case KEY_SPACE:
+      return ' ';
+    case KEY_KP0:
+      return '0';
+    case KEY_KP1:
+      return '1';
+    case KEY_KP2:
+      return '2';
+    case KEY_KP3:
+      return '3';
+    case KEY_KP4:
+      return '4';
+    case KEY_KP5:
+      return '5';
+    case KEY_KP6:
+      return '6';
+    case KEY_KP7:
+      return '7';
+    case KEY_KP8:
+      return '8';
+    case KEY_KP9:
+      return '9';
+    case KEY_KPDOT:
+      return '.';
+    case KEY_KPMINUS:
+      return '-';
+    case KEY_KPPLUS:
+      return '+';
     default:
-      return code == KEY_F11;
+      return '\0';
   }
 }
 
@@ -77,6 +386,53 @@ bool is_mod_held(uint32_t mod_key, const std::bitset<512>& keys_down) noexcept {
 
 }  // namespace
 
+void set_x11_game_input_suppressed(bool suppressed) noexcept {
+  g_x11_game_input_suppressed.store(suppressed, std::memory_order_release);
+  if (auto* shm = get_shared_x11_suppression()) {
+    const uint32_t self_pid = static_cast<uint32_t>(getpid());
+    if (suppressed) {
+      shm->owner_pid.store(self_pid, std::memory_order_relaxed);
+      shm->suppressed.store(1u, std::memory_order_release);
+    } else {
+      const uint32_t owner = shm->owner_pid.load(std::memory_order_relaxed);
+      if (owner == self_pid || owner == 0) {
+        shm->suppressed.store(0u, std::memory_order_release);
+      }
+    }
+  }
+}
+
+bool is_x11_game_input_suppressed() noexcept {
+  if (g_x11_game_input_suppressed.load(std::memory_order_acquire)) {
+    return true;
+  }
+  auto* shm = get_shared_x11_suppression();
+  if (!shm) return false;
+  if (shm->suppressed.load(std::memory_order_acquire) == 0u) {
+    return false;
+  }
+  // Guard against a stale flag if the owning game process was SIGKILL'd while menu was open.
+  thread_local uint32_t tl_stale_check_ctr = 0;
+  if ((++tl_stale_check_ctr & 0xFFu) == 0u) {
+    const uint32_t owner = shm->owner_pid.load(std::memory_order_relaxed);
+    const uint32_t self_pid = static_cast<uint32_t>(getpid());
+    if (owner != 0 && owner != self_pid && kill(static_cast<pid_t>(owner), 0) != 0 &&
+        errno == ESRCH) {
+      shm->suppressed.store(0u, std::memory_order_release);
+      return false;
+    }
+  }
+  return true;
+}
+
+void add_x11_pending_wheel_y(int delta_notches) noexcept {
+  g_x11_pending_wheel_y.fetch_add(delta_notches, std::memory_order_relaxed);
+}
+
+float consume_x11_pending_wheel_y() noexcept {
+  return static_cast<float>(g_x11_pending_wheel_y.exchange(0, std::memory_order_acq_rel));
+}
+
 bool matches_keybind(uint32_t code, const Keybind& kb, const std::bitset<512>& keys_down) noexcept {
   if (kb.main_key == 0 || code != kb.main_key) return false;
   if (kb.mod_key != 0) {
@@ -98,6 +454,7 @@ InputManager::InputManager()
 }
 
 InputManager::~InputManager() {
+  set_x11_game_input_suppressed(false);
   set_mouse_grab(false);
   set_x11_grab(false);
   if (evdev_backend_) evdev_backend_->shutdown();
@@ -186,58 +543,37 @@ void InputManager::handle_key_event(uint32_t code, bool down, HudConfig& cfg,
 
   // Hotkey toggle shortcuts trigger on key press (down == true)
   if (down) {
-    const bool has_mod = (keys_down_.test(KEY_LEFTSHIFT) || keys_down_.test(KEY_RIGHTSHIFT) ||
-                          keys_down_.test(KEY_LEFTCTRL) || keys_down_.test(KEY_RIGHTCTRL) ||
-                          keys_down_.test(KEY_LEFTALT) || keys_down_.test(KEY_RIGHTALT) ||
-                          keys_down_.test(KEY_LEFTMETA) || keys_down_.test(KEY_RIGHTMETA));
-
-    if (matches_keybind(code, cfg.bind_toggle_gui, keys_down_) ||
-        (!has_mod && cfg.bind_toggle_gui.mod_key == 0 && cfg.bind_toggle_gui.main_key == KEY_F12 &&
-         cfg.key_toggle_gui >= 0 && is_gui_toggle_key(code, cfg.key_toggle_gui))) {
+    if (matches_keybind(code, cfg.bind_toggle_gui, keys_down_)) {
       cfg.gui_open = !cfg.gui_open;
-    } else if (matches_keybind(code, cfg.bind_toggle_hud, keys_down_) ||
-               (!has_mod && cfg.bind_toggle_hud.mod_key == 0 &&
-                cfg.bind_toggle_hud.main_key == KEY_F11 && cfg.key_toggle_hud >= 0 &&
-                is_hud_toggle_key(code, cfg.key_toggle_hud))) {
+    } else if (matches_keybind(code, cfg.bind_toggle_hud, keys_down_)) {
       cfg.hud_visible = !cfg.hud_visible;
     } else if (code == KEY_ESC && cfg.gui_open) {
-      cfg.gui_open = false;
+      if (!(io && io->WantTextInput)) {
+        cfg.gui_open = false;
+      }
     }
   }
 
-  // Keyboard navigation when GUI menu is active
+  // Keyboard navigation & text input when GUI menu is active
   if (io && cfg.gui_open) {
-    switch (code) {
-      case KEY_UP:
-        io->AddKeyEvent(ImGuiKey_UpArrow, down);
-        break;
-      case KEY_DOWN:
-        io->AddKeyEvent(ImGuiKey_DownArrow, down);
-        break;
-      case KEY_LEFT:
-        io->AddKeyEvent(ImGuiKey_LeftArrow, down);
-        break;
-      case KEY_RIGHT:
-        io->AddKeyEvent(ImGuiKey_RightArrow, down);
-        break;
-      case KEY_TAB:
-        io->AddKeyEvent(ImGuiKey_Tab, down);
-        break;
-      case KEY_ENTER:
-      case KEY_KPENTER:
-        io->AddKeyEvent(ImGuiKey_Enter, down);
-        break;
-      case KEY_SPACE:
-        io->AddKeyEvent(ImGuiKey_Space, down);
-        break;
-      case KEY_BACKSPACE:
-        io->AddKeyEvent(ImGuiKey_Backspace, down);
-        break;
-      case KEY_ESC:
-        io->AddKeyEvent(ImGuiKey_Escape, down);
-        break;
-      default:
-        break;
+    const bool shift = keys_down_.test(KEY_LEFTSHIFT) || keys_down_.test(KEY_RIGHTSHIFT);
+    const bool ctrl = keys_down_.test(KEY_LEFTCTRL) || keys_down_.test(KEY_RIGHTCTRL);
+    const bool alt = keys_down_.test(KEY_LEFTALT) || keys_down_.test(KEY_RIGHTALT);
+    const bool super_key = keys_down_.test(KEY_LEFTMETA) || keys_down_.test(KEY_RIGHTMETA);
+    io->AddKeyEvent(ImGuiMod_Shift, shift);
+    io->AddKeyEvent(ImGuiMod_Ctrl, ctrl);
+    io->AddKeyEvent(ImGuiMod_Alt, alt);
+    io->AddKeyEvent(ImGuiMod_Super, super_key);
+
+    ImGuiKey ik = evdev_to_imgui_key(code);
+    if (ik != ImGuiKey_None) {
+      io->AddKeyEvent(ik, down);
+    }
+    if (down && !ctrl && !alt && !super_key) {
+      char ch = evdev_to_ascii(code, shift);
+      if (ch != '\0') {
+        io->AddInputCharacter(static_cast<unsigned int>(static_cast<unsigned char>(ch)));
+      }
     }
   }
 }
@@ -356,6 +692,7 @@ void InputManager::sync_grab_state(ImGuiIO& io, const HudConfig& cfg) {
   };
 
   if (cfg.gui_open && !prev_gui_open_) {
+    set_x11_game_input_suppressed(true);
     // GUI just opened: center ImGui cursor and grab mouse device so clicks don't leak into game
     if (cursor_x_ < 0.0f || cursor_y_ < 0.0f) {
       cursor_x_ = io.DisplaySize.x * 0.5f;
@@ -376,6 +713,7 @@ void InputManager::sync_grab_state(ImGuiIO& io, const HudConfig& cfg) {
   } else if (!cfg.gui_open && prev_gui_open_) {
     // GUI just closed: auto-save current config, release ImGui cursor/inputs, and ungrab mouse back
     // to game
+    set_x11_game_input_suppressed(false);
     save_config_to_disk(cfg);
     release_imgui_inputs(io);
     io.MouseDrawCursor = false;
@@ -402,6 +740,7 @@ void InputManager::sync_grab_state(ImGuiIO& io, const HudConfig& cfg) {
 void InputManager::update_for_frame(ImGuiIO& io, HudConfig& cfg, float display_width,
                                     float display_height) {
   if (!cfg.enabled) {
+    set_x11_game_input_suppressed(false);
     if (prev_gui_open_) {
       release_imgui_inputs(io);
       set_mouse_grab(false);
@@ -445,6 +784,11 @@ void InputManager::update_for_frame(ImGuiIO& io, HudConfig& cfg, float display_w
     } else if (wayland_has_display) {
       wayland_backend_->poll(*this);
     }
+  }
+
+  const float x11_wheel_y = consume_x11_pending_wheel_y();
+  if (cfg.gui_open && x11_wheel_y != 0.0f) {
+    io.AddMouseWheelEvent(0.0f, x11_wheel_y);
   }
 
   sync_grab_state(io, cfg);

@@ -8,6 +8,20 @@
         glXGetProcAddressARB;
         eglSwapBuffers;
         eglGetProcAddress;
+        XNextEvent;
+        XPeekEvent;
+        XCheckMaskEvent;
+        XCheckWindowEvent;
+        XCheckTypedEvent;
+        XCheckTypedWindowEvent;
+        XCheckIfEvent;
+        XWindowEvent;
+        XGetEventData;
+        XQueryPointer;
+        XWarpPointer;
+        XGrabPointer;
+        XUngrabPointer;
+        XDefineCursor;
     local:
         *;
 };

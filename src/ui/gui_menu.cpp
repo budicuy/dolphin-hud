@@ -30,7 +30,7 @@ void set_status_message(const std::string& msg) {
 }
 
 void draw_section_header(const char* title,
-                         const ImVec4& color = ImVec4(0.38f, 0.84f, 1.0f, 1.0f)) {
+                         const ImVec4& color = ImVec4(0.91f, 0.47f, 0.98f, 1.0f)) {
   ImGui::Spacing();
   ImGui::TextColored(color, "%s", title);
   ImGui::Separator();
@@ -160,7 +160,7 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
         s_last_hud_kb = cfg.bind_toggle_hud;
         s_hud_kb = format_keybind(cfg.bind_toggle_hud);
       }
-      ImGui::TextColored(ImVec4(0.4f, 0.92f, 1.0f, 1.0f),
+      ImGui::TextColored(ImVec4(0.91f, 0.47f, 0.98f, 1.0f),
                          "Dolphin HUD Active  |  GUI: %s  |  Hide HUD: %s", s_gui_kb.c_str(),
                          s_hud_kb.c_str());
     }
@@ -193,22 +193,35 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
     ImGui::SetNextWindowSize(ImVec2(win_w, win_h), ImGuiCond_FirstUseEver);
   }
 
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f * scale);
-  ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f * scale);
-  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f * scale);
-  ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 4.0f * scale);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f * scale);
+  ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f * scale);
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f * scale);
+  ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 6.0f * scale);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f * scale, 10.0f * scale));
   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7.0f * scale, 4.0f * scale));
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * scale, 5.0f * scale));
 
-  ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.07f, 0.08f, 0.10f, 0.97f));
-  ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.09f, 0.11f, 0.14f, 0.90f));
-  ImGui::PushStyleColor(ImGuiCol_TitleBg, ImVec4(0.10f, 0.14f, 0.20f, 1.00f));
-  ImGui::PushStyleColor(ImGuiCol_TitleBgActive, ImVec4(0.14f, 0.22f, 0.34f, 1.00f));
-  ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.14f, 0.17f, 0.23f, 0.92f));
-  ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.19f, 0.25f, 0.35f, 1.00f));
-  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.26f, 0.40f, 0.95f));
-  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.22f, 0.36f, 0.55f, 1.00f));
+  // Dolphin Dark Obsidian-Violet + Magenta-Orchid Theme (matching Dolphin Launcher)
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.055f, 0.051f, 0.082f, 0.97f));
+  ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.082f, 0.078f, 0.125f, 0.94f));
+  ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.095f, 0.088f, 0.145f, 0.98f));
+  ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.22f, 0.19f, 0.33f, 0.85f));
+  ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(0.24f, 0.20f, 0.36f, 0.75f));
+  ImGui::PushStyleColor(ImGuiCol_TitleBg, ImVec4(0.09f, 0.075f, 0.145f, 1.00f));
+  ImGui::PushStyleColor(ImGuiCol_TitleBgActive, ImVec4(0.145f, 0.095f, 0.225f, 1.00f));
+  ImGui::PushStyleColor(ImGuiCol_MenuBarBg, ImVec4(0.075f, 0.068f, 0.115f, 1.00f));
+  ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.125f, 0.118f, 0.188f, 0.95f));
+  ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.185f, 0.165f, 0.275f, 1.00f));
+  ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0.245f, 0.185f, 0.345f, 1.00f));
+  ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(0.91f, 0.35f, 0.95f, 1.00f));
+  ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(0.84f, 0.22f, 0.82f, 1.00f));
+  ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(0.95f, 0.38f, 0.96f, 1.00f));
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.165f, 0.145f, 0.245f, 0.96f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.255f, 0.205f, 0.375f, 1.00f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.80f, 0.20f, 0.78f, 1.00f));
+  ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.24f, 0.16f, 0.34f, 0.90f));
+  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.36f, 0.20f, 0.46f, 1.00f));
+  ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.80f, 0.20f, 0.78f, 1.00f));
 
   if (gui_font) ImGui::PushFont(gui_font);
 
@@ -237,6 +250,11 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
           cfg.gui_scale = 1.0f;
           cfg.text_color = {255, 255, 255, 255};
           cfg.text_opacity = 1.0f;
+          cfg.bg_alpha = 0.38f;
+          cfg.bg_rounding_pct = 0.0f;
+          cfg.bg_color = {13, 13, 15, 255};
+          cfg.border_thickness = 0.0f;
+          cfg.border_color = {217, 38, 200, 255};
           cfg.font_size_px = 20.0f;
           cfg.font_scale = 20.0f / kAtlasBaseFontSizePx;
           cfg.outline_enabled = true;
@@ -251,14 +269,6 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
         if (ImGui::MenuItem("Close GUI (ESC)")) {
           cfg.gui_open = false;
         }
-        ImGui::EndMenu();
-      }
-      if (ImGui::BeginMenu("View")) {
-        ImGui::MenuItem("Show Overlay HUD", nullptr, &cfg.hud_visible);
-        ImGui::MenuItem("Show Mini Frametime Graph on HUD", nullptr, &cfg.hud_graph_enabled);
-        ImGui::MenuItem("Category Color Coding", nullptr, &cfg.category_colors_enabled);
-        ImGui::MenuItem("Thermal & Load Warnings", nullptr, &cfg.thermal_warnings_enabled);
-        ImGui::MenuItem("Dim Unit & Prefix Labels", nullptr, &cfg.dim_labels_enabled);
         ImGui::EndMenu();
       }
       ImGui::EndMenuBar();
@@ -281,8 +291,8 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
       auto draw_preset_btn = [&](const char* label, const char* preset_id, auto apply_fn) {
         bool is_active = (cfg.active_preset == preset_id);
         if (is_active) {
-          ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.54f, 0.34f, 1.0f));
-          ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.22f, 0.64f, 0.40f, 1.0f));
+          ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.76f, 0.18f, 0.74f, 1.0f));
+          ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.88f, 0.26f, 0.86f, 1.0f));
         }
         if (ImGui::Button(label, ImVec2(74.0f * scale, 28.0f * scale))) {
           apply_fn(cfg);
@@ -307,7 +317,7 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
       std::snprintf(graph_overlay, sizeof(graph_overlay),
                     "%.0f FPS  |  AVG %.0f  |  1%% %.0f  |  0.1%% %.0f (%.1fms)", data.fps,
                     data.fps_avg, data.fps_1pct_low, data.fps_01pct_low, data.frametime_ms);
-      ImGui::PushStyleColor(ImGuiCol_PlotLines, ImVec4(0.25f, 0.88f, 1.0f, 1.0f));
+      ImGui::PushStyleColor(ImGuiCol_PlotLines, ImVec4(0.91f, 0.47f, 0.98f, 1.0f));
       ImGui::PlotLines("##HeaderFPSWave", telemetry.get_fps_history(),
                        TelemetryCollector::kGraphHistorySize, telemetry.get_graph_offset(),
                        graph_overlay, 0.0f, 240.0f, ImVec2(-1.0f, 28.0f * scale));
@@ -657,9 +667,9 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
       ImGui::Text("Font Family");
       ImGui::TableSetColumnIndex(1);
       ImGui::SetNextItemWidth(-1.0f);
-      const char* font_items[] = {"Sans Bold (NVIDIA Style)", "DejaVu Sans Mono Bold",
-                                  "Vera Sans Mono Bold", "Adwaita Mono Bold"};
-      int current_font = static_cast<int>(cfg.font_family);
+      const char* font_items[] = {"Open Sans Bold", "JetBrains Mono Bold", "Fira Code Bold",
+                                  "Poppins Bold", "Quicksand Bold"};
+      int current_font = std::clamp(static_cast<int>(cfg.font_family), 0, 4);
       if (ImGui::Combo("##FontStyle", &current_font, font_items, IM_ARRAYSIZE(font_items))) {
         cfg.font_family = static_cast<FontFamily>(current_font);
       }
@@ -748,6 +758,58 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
       ImGui::TableNextRow();
       ImGui::TableSetColumnIndex(0);
       ImGui::AlignTextToFramePadding();
+      ImGui::Text("Background Color");
+      ImGui::TableSetColumnIndex(1);
+      float bg_col3[3] = {static_cast<float>(cfg.bg_color.r) / 255.0f,
+                          static_cast<float>(cfg.bg_color.g) / 255.0f,
+                          static_cast<float>(cfg.bg_color.b) / 255.0f};
+      ImGui::SetNextItemWidth(-1.0f);
+      if (ImGui::ColorEdit3("##HudBgColor", bg_col3, ImGuiColorEditFlags_Uint8)) {
+        cfg.bg_color.r = static_cast<uint8_t>(std::clamp(bg_col3[0] * 255.0f, 0.0f, 255.0f));
+        cfg.bg_color.g = static_cast<uint8_t>(std::clamp(bg_col3[1] * 255.0f, 0.0f, 255.0f));
+        cfg.bg_color.b = static_cast<uint8_t>(std::clamp(bg_col3[2] * 255.0f, 0.0f, 255.0f));
+      }
+
+      ImGui::TableNextRow();
+      ImGui::TableSetColumnIndex(0);
+      ImGui::AlignTextToFramePadding();
+      ImGui::Text("BG Rounding");
+      ImGui::TableSetColumnIndex(1);
+      ImGui::SetNextItemWidth(-1.0f);
+      ImGui::SliderFloat("##HudBgRounding", &cfg.bg_rounding_pct, 0.0f, 100.0f, "%.0f%%");
+
+      ImGui::TableNextRow();
+      ImGui::TableSetColumnIndex(0);
+      ImGui::AlignTextToFramePadding();
+      ImGui::Text("Border Thickness");
+      ImGui::TableSetColumnIndex(1);
+      ImGui::SetNextItemWidth(-1.0f);
+      ImGui::SliderFloat("##HudBorderThickness", &cfg.border_thickness, 0.0f, 6.0f,
+                         cfg.border_thickness <= 0.05f ? "Off (0.0 px)" : "%.1f px");
+
+      ImGui::TableNextRow();
+      ImGui::TableSetColumnIndex(0);
+      ImGui::AlignTextToFramePadding();
+      ImGui::Text("Border Color");
+      ImGui::TableSetColumnIndex(1);
+      float border_col3[3] = {static_cast<float>(cfg.border_color.r) / 255.0f,
+                              static_cast<float>(cfg.border_color.g) / 255.0f,
+                              static_cast<float>(cfg.border_color.b) / 255.0f};
+      ImGui::SetNextItemWidth(-1.0f);
+      ImGui::BeginDisabled(cfg.border_thickness <= 0.05f);
+      if (ImGui::ColorEdit3("##HudBorderColor", border_col3, ImGuiColorEditFlags_Uint8)) {
+        cfg.border_color.r =
+            static_cast<uint8_t>(std::clamp(border_col3[0] * 255.0f, 0.0f, 255.0f));
+        cfg.border_color.g =
+            static_cast<uint8_t>(std::clamp(border_col3[1] * 255.0f, 0.0f, 255.0f));
+        cfg.border_color.b =
+            static_cast<uint8_t>(std::clamp(border_col3[2] * 255.0f, 0.0f, 255.0f));
+      }
+      ImGui::EndDisabled();
+
+      ImGui::TableNextRow();
+      ImGui::TableSetColumnIndex(0);
+      ImGui::AlignTextToFramePadding();
       ImGui::Text("Color Coding");
       ImGui::TableSetColumnIndex(1);
       ImGui::Checkbox("Category Colors", &cfg.category_colors_enabled);
@@ -767,12 +829,8 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
       ImGui::TableSetColumnIndex(1);
       draw_section_header("");
 
-      const char* gui_default_hint = (cfg.key_toggle_gui == 0 && cfg.bind_toggle_gui.mod_key == 0 &&
-                                      cfg.bind_toggle_gui.main_key == 88)
-                                         ? "Insert / F12"
-                                         : nullptr;
-      draw_keybind_row("GUI Menu Key", KeybindTarget::ToggleGui, cfg.bind_toggle_gui,
-                       gui_default_hint, scale);
+      draw_keybind_row("GUI Menu Key", KeybindTarget::ToggleGui, cfg.bind_toggle_gui, nullptr,
+                       scale);
       draw_keybind_row("HUD Toggle Key", KeybindTarget::ToggleHud, cfg.bind_toggle_hud, nullptr,
                        scale);
 
@@ -789,30 +847,8 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
     ImGui::BeginChild("##Col2_HardwareSensors", ImVec2(col2_w, panel_height), true);
 
     ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(ImVec4(0.38f, 0.84f, 1.0f, 1.0f), "Hardware Sensors (%zu/%zu Active)",
+    ImGui::TextColored(ImVec4(0.91f, 0.47f, 0.98f, 1.0f), "Hardware Sensors (%zu/%zu Active)",
                        cfg.metrics.size(), kTotalMetricCount);
-    float filter_btns_w = 148.0f * scale;
-    float avail_hdr_x = ImGui::GetContentRegionAvail().x;
-    if (avail_hdr_x > filter_btns_w) {
-      ImGui::SameLine(ImGui::GetCursorPosX() + avail_hdr_x - filter_btns_w);
-    } else {
-      ImGui::SameLine();
-    }
-    if (ImGui::SmallButton("All")) {
-      apply_preset_advance(cfg);
-      cfg.active_preset = "custom";
-    }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Standard")) {
-      apply_preset_standard(cfg);
-      cfg.active_preset = "custom";
-    }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("FPS")) {
-      // Zero-heap assignment to std::inplace_vector
-      cfg.metrics = {MetricType::FPS, MetricType::FrameTimes};
-      cfg.active_preset = "custom";
-    }
     ImGui::Separator();
 
     char b_fps[24], b_avg[24], b_1l[24], b_01l[24], b_ft[24];
@@ -961,11 +997,14 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
     // 4. Bottom Action Bar (Save Configuration to config.ini)
     // ====================================================================
     ImGui::Separator();
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.76f, 0.18f, 0.74f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.88f, 0.26f, 0.86f, 1.0f));
     if (ImGui::Button("Save Configuration", ImVec2(195.0f * scale, 28.0f * scale))) {
       if (save_config_to_disk(cfg)) {
         set_status_message("Saved to config.ini");
       }
     }
+    ImGui::PopStyleColor(2);
     ImGui::SameLine();
     if (ImGui::Button("Close & Return to Game", ImVec2(210.0f * scale, 28.0f * scale))) {
       cfg.gui_open = false;
@@ -981,7 +1020,7 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
   }
   ImGui::End();
 
-  ImGui::PopStyleColor(8);
+  ImGui::PopStyleColor(20);
   ImGui::PopStyleVar(7);
   if (gui_font) {
     ImGui::PopFont();

@@ -209,43 +209,21 @@ void FrametimeAnalyzer::on_frame(float dt_ms, bool force_update) {
 
       std::sort(recent_ft.begin(), recent_ft.begin() + recent_count, std::greater<float>());
 
-      auto calc_time_weighted_low_fps = [&](double tail_ratio) -> float {
-        double target_tail_ms = total_window_ms * tail_ratio;
-        double accum_ms = 0.0;
-        double weighted_ft_sum = 0.0;
-
-        for (size_t i = 0; i < recent_count; ++i) {
-          double ft = static_cast<double>(recent_ft[i]);
-          if (accum_ms + ft >= target_tail_ms) {
-            double rem = target_tail_ms - accum_ms;
-            weighted_ft_sum += rem * ft;
-            accum_ms = target_tail_ms;
-            break;
-          }
-          weighted_ft_sum += ft * ft;
-          accum_ms += ft;
-        }
-
-        if (accum_ms <= 0.0001)
-          return (recent_count > 0 && recent_ft[0] > 0.0001f) ? (1000.0f / recent_ft[0]) : 0.0f;
-        double effective_tail_ft_ms = weighted_ft_sum / accum_ms;
-        return (effective_tail_ft_ms > 0.0001) ? static_cast<float>(1000.0 / effective_tail_ft_ms)
-                                               : 0.0f;
+      // Industry-standard linear-interpolated frametime percentiles (MangoHud / PresentMon /
+      // CapFrameX): P99 (tail_fraction=0.01) for 1% Low, P99.9 (tail_fraction=0.001) for 0.1% Low.
+      auto calc_percentile_low_fps = [&](double tail_fraction) -> float {
+        if (recent_count == 0) return 0.0f;
+        double pos = static_cast<double>(recent_count - 1) * tail_fraction;
+        size_t lo = static_cast<size_t>(pos);
+        size_t hi = std::min(lo + 1, recent_count - 1);
+        double frac = pos - static_cast<double>(lo);
+        double ft_ms = static_cast<double>(recent_ft[lo]) * (1.0 - frac) +
+                       static_cast<double>(recent_ft[hi]) * frac;
+        return (ft_ms > 0.0001) ? static_cast<float>(1000.0 / ft_ms) : 0.0f;
       };
 
-      float fps_1low = calc_time_weighted_low_fps(0.01);
-
-      float fps_01low = fps_1low;
-      if (recent_count >= 4) {
-        float worst_0 = recent_ft[0];
-        float worst_1 = recent_ft[1];
-        float blended_01_ms = worst_0 * 0.65f + worst_1 * 0.35f;
-        float tw_01 = calc_time_weighted_low_fps(0.002);
-        float blended_fps = (blended_01_ms > 0.0001f) ? (1000.0f / blended_01_ms) : 0.0f;
-        fps_01low = std::min(fps_1low, blended_fps * 0.5f + tw_01 * 0.5f);
-      } else {
-        fps_01low = calc_time_weighted_low_fps(0.001);
-      }
+      float fps_1low = calc_percentile_low_fps(0.01);
+      float fps_01low = std::min(fps_1low, calc_percentile_low_fps(0.001));
 
       displayed_fps_1low_.store(fps_1low, std::memory_order_relaxed);
       displayed_fps_01low_.store(fps_01low, std::memory_order_relaxed);

@@ -75,10 +75,12 @@ enum class BackgroundStyle {
 };
 
 enum class FontFamily {
-  SansBold = 0,    // OpenSans-Bold (Embedded TTF, NVIDIA clean style)
-  MonoBold = 1,    // DejaVuSansMono-Bold / VeraMono-Bold
-  VeraMono = 2,    // Bitstream Vera Sans Mono Bold (Embedded TTF)
-  AdwaitaMono = 3  // AdwaitaMono-Bold
+  OpenSansBold = 0,       // OpenSans-Bold (Embedded TTF, clean default)
+  SansBold = 0,           // Alias for backwards compatibility
+  JetBrainsMonoBold = 1,  // JetBrainsMono-Bold (Embedded TTF)
+  FiraCodeBold = 2,       // FiraCode-Bold (Embedded TTF)
+  PoppinsBold = 3,        // Poppins-Bold (Embedded TTF)
+  QuicksandBold = 4       // Quicksand-Bold (Embedded TTF)
 };
 
 constexpr float kAtlasBaseFontSizePx = 20.0f;
@@ -119,9 +121,9 @@ struct HudConfig {
   int key_toggle_gui = 0;
   int key_toggle_hud = 0;
 
-  // Linux evdev keycodes: KEY_F12=88, KEY_F11=87
-  Keybind bind_toggle_gui{0, 88};
-  Keybind bind_toggle_hud{0, 87};
+  // Linux evdev keycodes: KEY_INSERT=110, KEY_LEFTALT=56
+  Keybind bind_toggle_gui{0, 110};
+  Keybind bind_toggle_hud{56, 110};
 
   // GUI Menu & Render Scaling (0.50f .. 2.00f, default 1.0f = 100%)
   float gui_scale = 1.0f;
@@ -130,9 +132,13 @@ struct HudConfig {
   float font_size_px = 20.0f;
   float font_scale = 20.0f / kAtlasBaseFontSizePx;
 
-  // Opacity controls (0.0f .. 1.0f)
+  // Opacity & HUD Box Styling controls
   float text_opacity = 1.0f;
   float bg_alpha = 0.38f;
+  float bg_rounding_pct = 0.0f;  // 0% (sharp) .. 100% (full pill/capsule)
+  ColorRGBA bg_color = {13, 13, 15, 255};
+  float border_thickness = 0.0f;  // 0.0px (off) .. 6.0px
+  ColorRGBA border_color = {217, 38, 200, 255};
 
   // Outline controls
   bool outline_enabled = true;
