@@ -306,37 +306,44 @@ void sync_game_cursor_and_grab_on_this_thread(Display* dpy, Window live_window) 
     find_or_add_tracked_window(dpy, tl_saved_grab.grab_window);
   }
 
-  // 3. Unhide cursor if Wine (either game process OR explorer.exe /desktop!) hid it via
-  //    XFixesHideCursor (libXfixes.so.3). Re-assert every 33ms while the HUD menu is open.
-  bool periodic_reassert = false;
+  // 3. Unhide cursor ONCE per window when the HUD menu opens if Wine (game process OR
+  //    explorer.exe /desktop) hid it via XFixesHideCursor. Do NOT repeat Hide+Show periodically,
+  //    because XWayland forwards Hide->Show to kwin_wayland as wl_pointer_set_cursor(NULL->arrow)
+  //    which causes visible cursor flicker.
+  Window live_focus_win = 0;
   if (suppressed) {
     const int64_t now_ns = monotonic_now_ns();
-    if (now_ns - tl_last_cursor_reassert_ns >= 33'000'000LL) {
+    const bool check_focus =
+        !tl_xfixes_shown_root || (now_ns - tl_last_cursor_reassert_ns >= 100'000'000LL);
+    if (check_focus) {
       tl_last_cursor_reassert_ns = now_ns;
-      periodic_reassert = true;
-    }
-    if (!tl_xfixes_shown_root || periodic_reassert) {
       auto fn_focus = resolve_x11_fn<PFN_XGetInputFocus>("XGetInputFocus", g_real_XGetInputFocus);
       if (fn_focus) {
-        Window focus_win = 0;
         int revert_to = 0;
-        fn_focus(dpy, &focus_win, &revert_to);
-        if (focus_win > 1 && focus_win != root_win) {
-          find_or_add_tracked_window(dpy, focus_win);
+        fn_focus(dpy, &live_focus_win, &revert_to);
+        if (live_focus_win > 1 && live_focus_win != root_win) {
+          find_or_add_tracked_window(dpy, live_focus_win);
+        } else {
+          live_focus_win = 0;
         }
       }
+    }
+    const bool need_xfixes_root = !tl_xfixes_shown_root;
+    const bool need_xfixes_live =
+        (live_window > 1 && live_window != root_win && tl_xfixes_shown_window != live_window);
+    if (need_xfixes_root || need_xfixes_live) {
       auto fn_hide =
           resolve_xfixes_fn<PFN_XFixesHideCursor>("XFixesHideCursor", g_real_XFixesHideCursor);
       auto fn_show =
           resolve_xfixes_fn<PFN_XFixesShowCursor>("XFixesShowCursor", g_real_XFixesShowCursor);
       if (fn_hide && fn_show) {
-        if (root_win != 0) {
+        if (need_xfixes_root && root_win != 0) {
           fn_hide(dpy, root_win);
           fn_show(dpy, root_win);
           tl_xfixes_shown_root = true;
           need_flush = true;
         }
-        if (live_window > 1 && live_window != root_win) {
+        if (need_xfixes_live) {
           fn_hide(dpy, live_window);
           fn_show(dpy, live_window);
           tl_xfixes_shown_window = live_window;
@@ -352,24 +359,16 @@ void sync_game_cursor_and_grab_on_this_thread(Display* dpy, Window live_window) 
 
   // 4. Explicitly set the native OS default arrow cursor (XC_left_ptr) on currently live game
   //    windows (live event window + focused window), and restore each on menu close.
+  //    Setting XC_left_ptr once per newly-entered window is 100% flicker-free.
   auto fn_def = resolve_x11_fn<PFN_XDefineCursor>("XDefineCursor", g_real_XDefineCursor);
   auto fn_undef = resolve_x11_fn<PFN_XUndefineCursor>("XUndefineCursor", g_real_XUndefineCursor);
   Cursor arrow = suppressed ? get_native_arrow_cursor(dpy) : 0;
-  Window live_focus_win = 0;
-  if (suppressed && periodic_reassert) {
-    auto fn_focus = resolve_x11_fn<PFN_XGetInputFocus>("XGetInputFocus", g_real_XGetInputFocus);
-    if (fn_focus) {
-      int revert_to = 0;
-      fn_focus(dpy, &live_focus_win, &revert_to);
-      if (live_focus_win <= 1 || live_focus_win == root_win) live_focus_win = 0;
-    }
-  }
   for (int i = 0; i < kMaxTrackedWindows; ++i) {
     auto& entry = tl_tracked_cursors[i];
     if (entry.display != dpy || entry.window <= 1) continue;
     const bool is_live_now = (entry.window == live_window || entry.window == live_focus_win ||
                               (tl_saved_grab.active && entry.window == tl_saved_grab.grab_window));
-    if (suppressed && is_live_now && (!entry.overridden || periodic_reassert)) {
+    if (suppressed && is_live_now && !entry.overridden) {
       if (fn_def && arrow != 0) {
         fn_def(dpy, entry.window, arrow);
         entry.overridden = true;
