@@ -162,11 +162,36 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
     submit_info.pSignalSemaphores = &frame.semaphore;
 
     VkQueue target_queue = dd->graphics_queue ? dd->graphics_queue : queue;
-    VkResult sub_res = VK_ERROR_DEVICE_LOST;
+    VkResult pres_res = VK_SUCCESS;
     {
+      // Per Vulkan spec, vkQueueSubmit and vkQueuePresentKHR on the same VkQueue require
+      // external synchronization; hold dd->queue_mutex across both to prevent driver races.
       std::lock_guard<std::mutex> qlock(dd->queue_mutex);
-      sub_res = dd->QueueSubmit(target_queue, 1, &submit_info, frame.fence);
-      if (sub_res != VK_SUCCESS) {
+      VkResult sub_res = dd->QueueSubmit(target_queue, 1, &submit_info, frame.fence);
+      if (sub_res == VK_SUCCESS) {
+        VkPresentInfoKHR modified_present = *pPresentInfo;
+        if (pPresentInfo->swapchainCount > 1) {
+          uint32_t orig_count = pPresentInfo->waitSemaphoreCount;
+          VkSemaphore stack_semaphores[16];
+          std::vector<VkSemaphore> dyn_semaphores;
+          VkSemaphore* sem_ptr = stack_semaphores;
+          if (orig_count + 1 > 16) {
+            dyn_semaphores.resize(orig_count + 1);
+            sem_ptr = dyn_semaphores.data();
+          }
+          sem_ptr[0] = frame.semaphore;
+          for (uint32_t i = 0; i < orig_count; ++i) {
+            sem_ptr[1 + i] = pPresentInfo->pWaitSemaphores[i];
+          }
+          modified_present.waitSemaphoreCount = orig_count + 1;
+          modified_present.pWaitSemaphores = sem_ptr;
+          pres_res = dd->QueuePresentKHR(queue, &modified_present);
+        } else {
+          modified_present.waitSemaphoreCount = 1;
+          modified_present.pWaitSemaphores = &frame.semaphore;
+          pres_res = dd->QueuePresentKHR(queue, &modified_present);
+        }
+      } else {
         // QueueSubmit failed: frame.fence was reset and remains unsignaled.
         // Submit an empty batch or recreate in signaled state so future frames do not deadlock.
         VkSubmitInfo empty_sub{};
@@ -178,37 +203,8 @@ VKAPI_ATTR VkResult VKAPI_CALL Hook_QueuePresentKHR(VkQueue queue,
           fence_info.flags = VK_FENCE_CREATE_SIGNALED_BIT;
           dd->CreateFence(dd->device, &fence_info, nullptr, &frame.fence);
         }
+        pres_res = dd->QueuePresentKHR(queue, pPresentInfo);
       }
-    }
-
-    // Call QueuePresentKHR OUTSIDE dd->queue_mutex so a compositor-throttled or occluded
-    // Wayland/XWayland present (e.g. when alt-tabbed) never stalls DXVK's submit thread.
-    VkResult pres_res = VK_SUCCESS;
-    if (sub_res == VK_SUCCESS) {
-      VkPresentInfoKHR modified_present = *pPresentInfo;
-      if (pPresentInfo->swapchainCount > 1) {
-        uint32_t orig_count = pPresentInfo->waitSemaphoreCount;
-        VkSemaphore stack_semaphores[16];
-        std::vector<VkSemaphore> dyn_semaphores;
-        VkSemaphore* sem_ptr = stack_semaphores;
-        if (orig_count + 1 > 16) {
-          dyn_semaphores.resize(orig_count + 1);
-          sem_ptr = dyn_semaphores.data();
-        }
-        sem_ptr[0] = frame.semaphore;
-        for (uint32_t i = 0; i < orig_count; ++i) {
-          sem_ptr[1 + i] = pPresentInfo->pWaitSemaphores[i];
-        }
-        modified_present.waitSemaphoreCount = orig_count + 1;
-        modified_present.pWaitSemaphores = sem_ptr;
-        pres_res = dd->QueuePresentKHR(queue, &modified_present);
-      } else {
-        modified_present.waitSemaphoreCount = 1;
-        modified_present.pWaitSemaphores = &frame.semaphore;
-        pres_res = dd->QueuePresentKHR(queue, &modified_present);
-      }
-    } else {
-      pres_res = dd->QueuePresentKHR(queue, pPresentInfo);
     }
 
     return pres_res;
