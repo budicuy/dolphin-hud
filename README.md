@@ -58,17 +58,13 @@ To launch from a terminal:
 
 In Lutris, Heroic, or other launchers, set `DOLPHIN_HUD=1` (and `LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so` to isolate mouse, camera, and keyboard input while the menu is open). Set `DOLPHIN_HUD=0` to disable the overlay for a specific game.
 
-## Shortcuts & Features
+## Shortcuts
 
 | Default Shortcut | Action |
 | :--- | :--- |
 | `Insert` | Open or close the in-game configuration menu |
 | `Alt + Insert` | Show or hide the HUD without opening the menu |
 | `ESC` | Close the menu, or cancel text editing and keybind capture |
-
-Dolphin HUD tracks 31 sensors out of the box without root access: FPS, average FPS, P99 `1% Low`, P99.9 `0.1% Low`, frametime and mini graph, NVIDIA (NVML with Optimus `D3cold` protection), AMD (`amdgpu`/DRM and Ryzen `Tdie`), Intel (Level Zero and DRM), per-core CPU load and clock, CPU power, RAM, game VmRSS, swap, memory PSI, disk I/O, NVMe temperature, network speed, active render API (`VULKAN`, `DX12`, `DX11`, `DX9`, `OPENGL`), and battery.
-
-From the in-game menu you can switch between four presets (`Minimal`, `Standard`, `Advance`, `Custom`), pick from five embedded fonts (`Open Sans`, `JetBrains Mono`, `Fira Code`, `Poppins`, `Quicksand`), and customize background color, corner rounding (`0%–100%`), border color and thickness, and color alerts across 14 metrics. While the menu is open, mouse clicks, 3D camera motion, and keyboard input stay inside the GUI and your native OS cursor remains visible. Changes are saved automatically to `~/.config/dolphin-hud/config.ini`.
 
 ## Build from Source
 

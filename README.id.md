@@ -58,17 +58,13 @@ Untuk menjalankan dari terminal:
 
 Di Lutris, Heroic, atau launcher lain, tambahkan `DOLPHIN_HUD=1` (dan `LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so` agar klik mouse, kamera 3D, dan ketikan keyboard tetap terisolasi saat menu terbuka). Setel `DOLPHIN_HUD=0` untuk mematikan overlay pada game tertentu.
 
-## Shortcut & Fitur
+## Shortcut
 
 | Shortcut Default | Fungsi |
 | :--- | :--- |
 | `Insert` | Buka atau tutup menu konfigurasi in-game |
 | `Alt + Insert` | Tampilkan atau sembunyikan HUD tanpa membuka menu |
 | `ESC` | Tutup menu, atau batalkan edit teks dan perekaman shortcut |
-
-Dolphin HUD membaca 31 sensor langsung tanpa akses root: FPS, rata-rata FPS, P99 `1% Low`, P99.9 `0.1% Low`, frametime dan grafik mini, NVIDIA (NVML dengan proteksi Optimus `D3cold`), AMD (`amdgpu`/DRM dan Ryzen `Tdie`), Intel (Level Zero dan DRM), beban dan clock CPU per-core, daya CPU, RAM, VmRSS game, swap, memory PSI, disk I/O, suhu NVMe, kecepatan jaringan, render API aktif (`VULKAN`, `DX12`, `DX11`, `DX9`, `OPENGL`), dan baterai.
-
-Dari menu in-game Anda bisa memilih empat preset (`Minimal`, `Standard`, `Advance`, `Custom`), lima font tertanam (`Open Sans`, `JetBrains Mono`, `Fira Code`, `Poppins`, `Quicksand`), serta mengatur warna latar, sudut membulat (`0%–100%`), warna dan ketebalan border, dan peringatan warna pada 14 metrik. Saat menu terbuka, klik mouse, gerak kamera 3D, dan ketikan keyboard tidak bocor ke game sementara kursor bawaan OS tetap terlihat. Semua perubahan tersimpan otomatis ke `~/.config/dolphin-hud/config.ini`.
 
 ## Build dari Source
 
