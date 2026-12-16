@@ -5,6 +5,7 @@
 #undef None
 #endif
 #include <dlfcn.h>
+#include <time.h>
 
 #include <atomic>
 #include <cstdint>
@@ -148,10 +149,17 @@ thread_local Cursor tl_saved_cursor = 0;
 thread_local bool tl_cursor_overridden = false;
 thread_local bool tl_xfixes_shown_root = false;
 thread_local Window tl_xfixes_shown_window = 0;
+thread_local int64_t tl_last_cursor_reassert_ns = 0;
 thread_local Display* tl_arrow_cursor_display = nullptr;
 thread_local Cursor tl_arrow_cursor = 0;
 thread_local Display* tl_xi_opcode_display = nullptr;
 thread_local int tl_xi_opcode = -1;
+
+int64_t monotonic_now_ns() noexcept {
+  struct timespec ts{};
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return static_cast<int64_t>(ts.tv_sec) * 1000000000LL + static_cast<int64_t>(ts.tv_nsec);
+}
 
 // XC_left_ptr = 68 from <X11/cursorfont.h> (inlined to avoid header dependency)
 constexpr unsigned int kXcLeftPtr = 68;
@@ -261,25 +269,34 @@ void sync_game_cursor_and_grab_on_this_thread(Display* dpy, Window live_window) 
   }
 
   // 2. Unhide cursor if Wine (either game process OR explorer.exe /desktop!) hid it via
-  //    XFixesHideCursor (libXfixes.so.3). XFixesHideCursor is per-client, so we MUST run
-  //    Hide+Show on DefaultRootWindow(dpy) even when target_win == 0 (e.g. inside explorer.exe
-  //    which only receives root XI_RawMotion events).
+  //    XFixesHideCursor (libXfixes.so.3). XFixesHideCursor is per-client and resolved via dlsym()
+  //    by winex11.so, so Unity games (e.g. ZZZ) that call ShowCursor(FALSE)/SetCursor(NULL) on
+  //    mouse motion or every frame can re-hide the cursor after we unhid it once.
+  //    Re-assert every 33ms while the HUD menu is open (Hide+Show sent back-to-back before XFlush
+  //    is atomic on XWayland with zero flicker).
   Window target_win = (tl_cursor_window != 0) ? tl_cursor_window : live_window;
+  bool periodic_reassert = false;
   if (suppressed) {
-    if (!tl_xfixes_shown_root || (target_win != 0 && tl_xfixes_shown_window != target_win)) {
+    const int64_t now_ns = monotonic_now_ns();
+    if (now_ns - tl_last_cursor_reassert_ns >= 33'000'000LL) {
+      tl_last_cursor_reassert_ns = now_ns;
+      periodic_reassert = true;
+    }
+    if (!tl_xfixes_shown_root || (target_win != 0 && tl_xfixes_shown_window != target_win) ||
+        periodic_reassert) {
       auto fn_hide =
           resolve_xfixes_fn<PFN_XFixesHideCursor>("XFixesHideCursor", g_real_XFixesHideCursor);
       auto fn_show =
           resolve_xfixes_fn<PFN_XFixesShowCursor>("XFixesShowCursor", g_real_XFixesShowCursor);
       if (fn_hide && fn_show) {
         Window root_win = DefaultRootWindow(dpy);
-        if (!tl_xfixes_shown_root && root_win != 0) {
+        if (root_win != 0) {
           fn_hide(dpy, root_win);
           fn_show(dpy, root_win);
           tl_xfixes_shown_root = true;
           need_flush = true;
         }
-        if (target_win != 0 && tl_xfixes_shown_window != target_win) {
+        if (target_win != 0) {
           if (target_win != root_win) {
             fn_hide(dpy, target_win);
             fn_show(dpy, target_win);
@@ -292,13 +309,14 @@ void sync_game_cursor_and_grab_on_this_thread(Display* dpy, Window live_window) 
   } else if (tl_xfixes_shown_root || tl_xfixes_shown_window != 0) {
     tl_xfixes_shown_root = false;
     tl_xfixes_shown_window = 0;
+    tl_last_cursor_reassert_ns = 0;
   }
 
   // 3. Explicitly set the native OS default arrow cursor (XC_left_ptr) on the game's window.
   //    Unlike XUndefineCursor (which inherits an invisible parent cursor in multi-window Unity
   //    games like ZZZ), XDefineCursor(..., XC_left_ptr) always shows the native OS arrow.
   if (target_win != 0) {
-    if (suppressed && !tl_cursor_overridden) {
+    if (suppressed && (!tl_cursor_overridden || periodic_reassert)) {
       auto fn_def = resolve_x11_fn<PFN_XDefineCursor>("XDefineCursor", g_real_XDefineCursor);
       Cursor arrow = get_native_arrow_cursor(dpy);
       if (fn_def && arrow != 0) {
