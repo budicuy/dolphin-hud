@@ -172,8 +172,8 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
     return;
   }
 
-  constexpr float kBaseGuiWidth = 860.0f;
-  constexpr float kBaseGuiHeight = 640.0f;
+  constexpr float kBaseGuiWidth = 1120.0f;
+  constexpr float kBaseGuiHeight = 660.0f;
 
   float max_w = std::max(display_width - 24.0f, 320.0f);
   float max_h = std::max(display_height - 24.0f, 240.0f);
@@ -317,16 +317,15 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
     }
 
     // ====================================================================
-    // 3. Three-Column Scrollable Dashboard
-    //    Col 1 (Left ~32%):   HUD Style, Typography, Colors & All 6 Hotkeys
-    //    Col 2 (Center ~36%): Sticky Header + Full-Width Scrollable 31 Sensors
-    //    Col 3 (Right ~32%):  Sticky Quick Actions + Scrollable Capture Settings
+    // 3. Two-Column Balanced Dashboard
+    //    Col 1 (Left ~36%):  HUD Style, Typography, Colors & Hotkeys
+    //    Col 2 (Right ~64%): Sticky Header + 2-Column Grid of 31 Sensors
     // ====================================================================
     float footer_height = 42.0f * scale;
     float panel_height = ImGui::GetContentRegionAvail().y - footer_height;
     float total_avail_w = ImGui::GetContentRegionAvail().x;
     float col_gap = 10.0f * scale;
-    float col1_w = std::floor((total_avail_w - col_gap) * 0.47f);
+    float col1_w = std::floor((total_avail_w - col_gap) * 0.36f);
     float col2_w = total_avail_w - col1_w - col_gap;
 
     // --------------------------------------------------------------------
@@ -890,59 +889,70 @@ void render_gui_menu(HudConfig& cfg, const TelemetryData& data, float display_wi
       std::snprintf(b_net, sizeof(b_net), "%.1fD / %.1fU MB/s", data.net_rx_mbs, data.net_tx_mbs);
     }
 
-    // Full-width 1-column scrollable sensor list (prevents text/value collision)
+    // 2-column balanced sensor grid (fits all 31 sensors with minimal scrolling)
     ImGui::BeginChild("##SensorsScrollList", ImVec2(0.0f, 0.0f), false);
 
-    ImGui::TextColored(ImVec4(1.0f, 0.84f, 0.0f, 1.0f), "FPS & Frame Timing");
-    draw_metric_checkbox_row(cfg, MetricType::FPS, "FPS Counter", b_fps);
-    draw_metric_checkbox_row(cfg, MetricType::FpsAvg, "FPS Average", b_avg);
-    draw_metric_checkbox_row(cfg, MetricType::Fps1Low, "FPS 1% Low", b_1l);
-    draw_metric_checkbox_row(cfg, MetricType::Fps01Low, "FPS 0.1% Low", b_01l);
-    draw_metric_checkbox_row(cfg, MetricType::FrameTimes, "Frame Time", b_ft);
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(10.0f * scale, 2.0f * scale));
+    if (ImGui::BeginTable("##SensorsTwoColGrid", 2,
+                          ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchSame)) {
+      ImGui::TableNextRow();
 
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::TextColored(ImVec4(0.46f, 0.88f, 0.0f, 1.0f), "GPU (%s)", data.gpu_name);
-    draw_metric_checkbox_row(cfg, MetricType::GpuLoad, "GPU Load", b_gload);
-    draw_metric_checkbox_row(cfg, MetricType::GpuClock, "GPU Clock", b_gclk);
-    draw_metric_checkbox_row(cfg, MetricType::GpuVramClock, "GPU VRAM Clock", b_gvclk);
-    draw_metric_checkbox_row(cfg, MetricType::GpuVram, "GPU VRAM", b_gvram);
-    draw_metric_checkbox_row(cfg, MetricType::GpuBandwidth, "GPU Bandwidth", b_gbw);
-    draw_metric_checkbox_row(cfg, MetricType::GpuTemp, "GPU Temp", b_gtmp);
-    draw_metric_checkbox_row(cfg, MetricType::GpuFan, "GPU Fan", b_gfan);
-    draw_metric_checkbox_row(cfg, MetricType::GpuWatt, "GPU Power", b_gpwr);
+      // Sensor Sub-Column 1: FPS & Frame Timing + GPU + Memory (RAM)
+      ImGui::TableSetColumnIndex(0);
+      ImGui::TextColored(ImVec4(1.0f, 0.84f, 0.0f, 1.0f), "FPS & Frame Timing");
+      draw_metric_checkbox_row(cfg, MetricType::FPS, "FPS Counter", b_fps);
+      draw_metric_checkbox_row(cfg, MetricType::FpsAvg, "FPS Average", b_avg);
+      draw_metric_checkbox_row(cfg, MetricType::Fps1Low, "FPS 1% Low", b_1l);
+      draw_metric_checkbox_row(cfg, MetricType::Fps01Low, "FPS 0.1% Low", b_01l);
+      draw_metric_checkbox_row(cfg, MetricType::FrameTimes, "Frame Time", b_ft);
 
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::TextColored(ImVec4(0.0f, 0.90f, 1.0f, 1.0f), "CPU (%s)", data.cpu_name);
-    draw_metric_checkbox_row(cfg, MetricType::CpuLoad, "CPU Load", b_cload);
-    draw_metric_checkbox_row(cfg, MetricType::CpuAllCoreLoad, "All Core Load", b_all_cload);
-    draw_metric_checkbox_row(cfg, MetricType::CpuClock, "CPU Clock", b_cclk);
-    draw_metric_checkbox_row(cfg, MetricType::CpuAllCoreClock, "All Core Clock", b_all_cclk);
-    draw_metric_checkbox_row(cfg, MetricType::CpuTemp, "CPU Temp", b_ctmp);
-    draw_metric_checkbox_row(cfg, MetricType::CpuWatt, "CPU Power", b_cpwr);
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::TextColored(ImVec4(0.46f, 0.88f, 0.0f, 1.0f), "GPU (%s)", data.gpu_name);
+      draw_metric_checkbox_row(cfg, MetricType::GpuLoad, "GPU Load", b_gload);
+      draw_metric_checkbox_row(cfg, MetricType::GpuClock, "GPU Clock", b_gclk);
+      draw_metric_checkbox_row(cfg, MetricType::GpuVramClock, "GPU VRAM Clock", b_gvclk);
+      draw_metric_checkbox_row(cfg, MetricType::GpuVram, "GPU VRAM", b_gvram);
+      draw_metric_checkbox_row(cfg, MetricType::GpuBandwidth, "GPU Bandwidth", b_gbw);
+      draw_metric_checkbox_row(cfg, MetricType::GpuTemp, "GPU Temp", b_gtmp);
+      draw_metric_checkbox_row(cfg, MetricType::GpuFan, "GPU Fan", b_gfan);
+      draw_metric_checkbox_row(cfg, MetricType::GpuWatt, "GPU Power", b_gpwr);
 
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::TextColored(ImVec4(0.86f, 0.53f, 1.0f, 1.0f), "Memory (RAM)");
-    draw_metric_checkbox_row(cfg, MetricType::Ram, "System RAM", b_ram);
-    draw_metric_checkbox_row(cfg, MetricType::GameRam, "Game RAM", b_gram);
-    draw_metric_checkbox_row(cfg, MetricType::SwapRam, "Swap / ZRAM", b_swap);
-    draw_metric_checkbox_row(cfg, MetricType::MemPressure, "Mem Pressure", b_psi);
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::TextColored(ImVec4(0.86f, 0.53f, 1.0f, 1.0f), "Memory (RAM)");
+      draw_metric_checkbox_row(cfg, MetricType::Ram, "System RAM", b_ram);
+      draw_metric_checkbox_row(cfg, MetricType::GameRam, "Game RAM", b_gram);
+      draw_metric_checkbox_row(cfg, MetricType::SwapRam, "Swap / ZRAM", b_swap);
+      draw_metric_checkbox_row(cfg, MetricType::MemPressure, "Mem Pressure", b_psi);
 
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::TextColored(ImVec4(0.75f, 0.82f, 0.90f, 1.0f), "System, Storage & Network");
-    draw_metric_checkbox_row(cfg, MetricType::EngineApi, "Render API", b_api);
-    draw_metric_checkbox_row(cfg, MetricType::GpuModel, "GPU Model", data.gpu_name);
-    draw_metric_checkbox_row(cfg, MetricType::CpuModel, "CPU Model", data.cpu_name);
-    draw_metric_checkbox_row(cfg, MetricType::SystemClock, "Local Clock", data.local_time_str);
-    draw_metric_checkbox_row(cfg, MetricType::DiskIo, "Disk Read/Write", b_dsk_io);
-    draw_metric_checkbox_row(cfg, MetricType::DiskTemp, "Disk Temp (NVMe)", b_dsk_tmp);
-    draw_metric_checkbox_row(cfg, MetricType::NetSpeed, "Network Speed", b_net);
-    draw_metric_checkbox_row(cfg, MetricType::Battery, "Battery & Power", b_bat,
-                             data.battery_available,
-                             "(Disabled - No Battery Detected / Desktop PC)");
+      // Sensor Sub-Column 2: CPU + System, Storage & Network
+      ImGui::TableSetColumnIndex(1);
+      ImGui::TextColored(ImVec4(0.0f, 0.90f, 1.0f, 1.0f), "CPU (%s)", data.cpu_name);
+      draw_metric_checkbox_row(cfg, MetricType::CpuLoad, "CPU Load", b_cload);
+      draw_metric_checkbox_row(cfg, MetricType::CpuAllCoreLoad, "All Core Load", b_all_cload);
+      draw_metric_checkbox_row(cfg, MetricType::CpuClock, "CPU Clock", b_cclk);
+      draw_metric_checkbox_row(cfg, MetricType::CpuAllCoreClock, "All Core Clock", b_all_cclk);
+      draw_metric_checkbox_row(cfg, MetricType::CpuTemp, "CPU Temp", b_ctmp);
+      draw_metric_checkbox_row(cfg, MetricType::CpuWatt, "CPU Power", b_cpwr);
+
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::TextColored(ImVec4(0.75f, 0.82f, 0.90f, 1.0f), "System, Storage & Network");
+      draw_metric_checkbox_row(cfg, MetricType::EngineApi, "Render API", b_api);
+      draw_metric_checkbox_row(cfg, MetricType::GpuModel, "GPU Model", data.gpu_name);
+      draw_metric_checkbox_row(cfg, MetricType::CpuModel, "CPU Model", data.cpu_name);
+      draw_metric_checkbox_row(cfg, MetricType::SystemClock, "Local Clock", data.local_time_str);
+      draw_metric_checkbox_row(cfg, MetricType::DiskIo, "Disk Read/Write", b_dsk_io);
+      draw_metric_checkbox_row(cfg, MetricType::DiskTemp, "Disk Temp (NVMe)", b_dsk_tmp);
+      draw_metric_checkbox_row(cfg, MetricType::NetSpeed, "Network Speed", b_net);
+      draw_metric_checkbox_row(cfg, MetricType::Battery, "Battery & Power", b_bat,
+                               data.battery_available,
+                               "(Disabled - No Battery Detected / Desktop PC)");
+
+      ImGui::EndTable();
+    }
+    ImGui::PopStyleVar();
 
     ImGui::EndChild();
     ImGui::EndChild();
