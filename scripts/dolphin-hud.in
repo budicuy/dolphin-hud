@@ -106,9 +106,9 @@ check_status() {
     echo -e "  [+] RAM Usage, Swap & PSI (/proc)      : \033[32mAVAILABLE (Sudo-Free)\033[0m"
     echo -n "  [+] Input Isolation & Cursor Filter    : "
     if [ "$input_ok" -eq 1 ]; then
-        echo -e "\033[32mAVAILABLE (Evdev + LD_PRELOAD X11/XI2)\033[0m"
+        echo -e "\033[32mAVAILABLE (Evdev + LD_PRELOAD X11/XI2 + Wayland)\033[0m"
     else
-        echo -e "\033[32mACTIVE (Sudo-Free LD_PRELOAD X11/XI2 + SHM)\033[0m"
+        echo -e "\033[32mACTIVE (Sudo-Free LD_PRELOAD X11/XI2 + Wayland + SHM)\033[0m"
     fi
 
     echo "--------------------------------------------------------------------"

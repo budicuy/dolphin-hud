@@ -265,6 +265,7 @@ target_include_directories(dolphin_hud_common_obj PRIVATE
 
 add_library(dolphin_hud SHARED
     $<TARGET_OBJECTS:dolphin_hud_common_obj>
+    src/input/wayland_input_hooks.cpp
     src/input/x11_input_hooks.cpp
     src/layer/vulkan_hooks.cpp
     src/layer/vulkan_swapchain.cpp
@@ -422,6 +423,7 @@ if(CLANG_TIDY_EXE)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends/x11_backend.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/game_input_state.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/input_manager.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/input/wayland_input_hooks.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/x11_input_hooks.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/gui_menu.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/overlay_ui.cpp
@@ -502,6 +504,7 @@ if(CLANG_FORMAT_EXE)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/input_manager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/input_manager.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/wayland_hook_logic.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/input/wayland_input_hooks.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/x11_input_hooks.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/x11_input_hooks.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/gui_menu.cpp

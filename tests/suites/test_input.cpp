@@ -221,10 +221,18 @@ TEST_CASE("Input Manager") {
         bool sym_peep = (dlsym(handle, "SDL_PeepEvents") != nullptr);
         bool sym_x11 = (dlsym(handle, "XNextEvent") != nullptr);
         bool sym_qptr = (dlsym(handle, "XQueryPointer") != nullptr);
+        bool sym_wl_add = (dlsym(handle, "wl_proxy_add_listener") != nullptr);
+        bool sym_wl_mf = (dlsym(handle, "wl_proxy_marshal_flags") != nullptr);
+        bool sym_dlsym = (dlsym(handle, "dlsym") != nullptr);
         CHECK_MESSAGE(!sym_poll, "SDL_PollEvent not exported by libdolphin_hud.so");
         CHECK_MESSAGE(!sym_peep, "SDL_PeepEvents not exported by libdolphin_hud.so");
         CHECK_MESSAGE(sym_x11, "XNextEvent exported for LD_PRELOAD in-process input isolation");
         CHECK_MESSAGE(sym_qptr, "XQueryPointer exported for LD_PRELOAD in-process input isolation");
+        CHECK_MESSAGE(sym_wl_add,
+                      "wl_proxy_add_listener exported for LD_PRELOAD Wayland input isolation");
+        CHECK_MESSAGE(sym_wl_mf,
+                      "wl_proxy_marshal_flags exported for LD_PRELOAD Wayland input isolation");
+        CHECK_MESSAGE(sym_dlsym, "dlsym exported for selective Wayland dlopen/dlsym hook");
         dlclose(handle);
       }
     }
