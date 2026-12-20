@@ -5,9 +5,11 @@
 #include "backends/wayland_backend.hpp"
 #include "backends/x11_backend.hpp"
 #include "config.hpp"
+#include "game_input_state.hpp"
 #include "imgui.h"
 #include "input_manager.hpp"
 #include "telemetry.hpp"
+#include "x11_input_hooks.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -355,5 +357,61 @@ TEST_CASE("Input Manager") {
     }
     CHECK_MESSAGE(launch_guidance_present,
                   "11.3 Universal dolphin-hud wrapper and Steam Proton input isolation documented");
+  }
+
+  SUBCASE("Shared Game Input State, real_dlsym, & WaylandHookEventQueue") {
+    clear_wayland_hook_events();
+    WaylandHookEvent e1{WaylandHookEventType::Key, 10, 1, 0.0f, 0.0f};
+    WaylandHookEvent e2{WaylandHookEventType::PointerMotion, 0, 0, 123.5f, 456.25f};
+    WaylandHookEvent e3{WaylandHookEventType::RelativeMotion, 0, 0, -4.0f, 7.5f};
+    CHECK(push_wayland_hook_event(e1));
+    CHECK(push_wayland_hook_event(e2));
+    CHECK(push_wayland_hook_event(e3));
+
+    WaylandHookEvent out[4]{};
+    const size_t n = drain_wayland_hook_events(out, 4);
+    REQUIRE(n == 3);
+    CHECK(out[0].type == WaylandHookEventType::Key);
+    CHECK(out[0].code == 10);
+    CHECK(out[0].state == 1);
+    CHECK(out[1].type == WaylandHookEventType::PointerMotion);
+    CHECK(out[1].x == doctest::Approx(123.5f));
+    CHECK(out[1].y == doctest::Approx(456.25f));
+    CHECK(out[2].type == WaylandHookEventType::RelativeMotion);
+    CHECK(out[2].x == doctest::Approx(-4.0f));
+    CHECK(out[2].y == doctest::Approx(7.5f));
+    CHECK(drain_wayland_hook_events(out, 4) == 0);
+
+    // Bounded drop-oldest ring buffer: 300 events pushed -> retains newest <= 256 ending at 299
+    for (uint32_t i = 0; i < 300; ++i) {
+      CHECK(push_wayland_hook_event({WaylandHookEventType::Key, i, 1, 0.0f, 0.0f}));
+    }
+    WaylandHookEvent overflow_buf[300]{};
+    const size_t drained = drain_wayland_hook_events(overflow_buf, 300);
+    CHECK(drained == 256);
+    CHECK(overflow_buf[0].code == 44);
+    CHECK(overflow_buf[drained - 1].code == 299);
+
+    set_wayland_hook_active(true);
+    set_wayland_pointer_constrained(true);
+    set_wayland_cursor_hidden_by_hook(true);
+    CHECK(is_wayland_hook_active());
+    CHECK(is_wayland_pointer_constrained());
+    CHECK(is_wayland_cursor_hidden_by_hook());
+    set_wayland_hook_active(false);
+    set_wayland_pointer_constrained(false);
+    set_wayland_cursor_hidden_by_hook(false);
+    CHECK(!is_wayland_hook_active());
+    CHECK(!is_wayland_pointer_constrained());
+    CHECK(!is_wayland_cursor_hidden_by_hook());
+
+    init_real_dlsym();
+    CHECK(real_dlsym_cached_ptr() != nullptr);
+    CHECK(real_dlsym(RTLD_DEFAULT, "printf") != nullptr);
+
+    set_x11_game_input_suppressed(true);
+    CHECK(is_game_input_suppressed());
+    set_game_input_suppressed(false);
+    CHECK(!is_x11_game_input_suppressed());
   }
 }

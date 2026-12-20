@@ -231,6 +231,7 @@ add_library(dolphin_hud_common_obj OBJECT
     src/input/backends/evdev_backend.cpp
     src/input/backends/wayland_backend.cpp
     src/input/backends/x11_backend.cpp
+    src/input/game_input_state.cpp
     src/input/input_manager.cpp
     src/ui/gui_menu.cpp
     src/ui/overlay_ui.cpp
@@ -419,6 +420,7 @@ if(CLANG_TIDY_EXE)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends/evdev_backend.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends/wayland_backend.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends/x11_backend.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/input/game_input_state.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/input_manager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/x11_input_hooks.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/gui_menu.cpp
@@ -495,6 +497,8 @@ if(CLANG_FORMAT_EXE)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends/wayland_backend.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends/x11_backend.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/backends/x11_backend.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/input/game_input_state.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/input/game_input_state.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/input_manager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/input_manager.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/x11_input_hooks.cpp
