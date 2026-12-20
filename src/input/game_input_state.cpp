@@ -24,8 +24,10 @@ std::atomic<bool> g_game_input_suppressed{false};
 std::atomic<bool> g_wayland_hook_active{false};
 std::atomic<bool> g_wayland_pointer_constrained{false};
 std::atomic<bool> g_wayland_cursor_hidden_by_hook{false};
-std::atomic<void*> g_real_dlsym{nullptr};
 thread_local bool tl_in_dlsym = false;
+
+// Single shared raw pointer used by both real_dlsym() and the x86-64 naked dlsym fast-path stub.
+extern "C" __attribute__((visibility("hidden"), used)) void* g_dhud_real_dlsym_raw = nullptr;
 
 // Cross-process suppression state shared between a Wine/Proton game process (Vulkan swapchain
 // owner) and helper processes in the same WINEPREFIX / STEAM_COMPAT_DATA_PATH.
@@ -119,7 +121,7 @@ bool is_game_input_suppressed() noexcept {
 }
 
 void init_real_dlsym() noexcept {
-  if (g_real_dlsym.load(std::memory_order_acquire) != nullptr) {
+  if (__atomic_load_n(&g_dhud_real_dlsym_raw, __ATOMIC_ACQUIRE) != nullptr) {
     return;
   }
   if (tl_in_dlsym) {
@@ -131,19 +133,17 @@ void init_real_dlsym() noexcept {
     fn = dlvsym(RTLD_NEXT, "dlsym", "GLIBC_2.34");
   }
   if (fn) {
-    g_real_dlsym.store(fn, std::memory_order_release);
+    __atomic_store_n(&g_dhud_real_dlsym_raw, fn, __ATOMIC_RELEASE);
   }
   tl_in_dlsym = false;
 }
 
-void* real_dlsym_cached_ptr() noexcept { return g_real_dlsym.load(std::memory_order_acquire); }
-
 void* real_dlsym(void* handle, const char* symbol) noexcept {
   if (!symbol) return nullptr;
-  void* fn = g_real_dlsym.load(std::memory_order_acquire);
+  void* fn = __atomic_load_n(&g_dhud_real_dlsym_raw, __ATOMIC_ACQUIRE);
   if (!fn) {
     init_real_dlsym();
-    fn = g_real_dlsym.load(std::memory_order_acquire);
+    fn = __atomic_load_n(&g_dhud_real_dlsym_raw, __ATOMIC_ACQUIRE);
     if (!fn) return nullptr;
   }
   if (tl_in_dlsym) {

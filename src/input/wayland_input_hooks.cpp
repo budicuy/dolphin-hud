@@ -327,7 +327,6 @@ struct PointerState {
   void* cursor_shape_device_proxy = nullptr;
   bool cursor_hidden_by_us = false;
   dolphin_hud::wl_hook::SuppressStateTracker tracker{};
-  dolphin_hud::wl_hook::WheelDedup wheel_dedup{};
 };
 
 struct KeyboardState {
@@ -353,6 +352,10 @@ struct ConstraintState {
   void* pointer_proxy = nullptr;
 };
 
+// Lock order: g_cursor_rpc_mutex -> g_state_mutex (never reversed).
+// g_cursor_rpc_mutex prevents concurrent destruction of a wl_pointer/wl_surface/shape device while
+// sync_pointer_cursor_state() dispatches an outbound set_cursor/set_shape request.
+std::mutex g_cursor_rpc_mutex;
 std::mutex g_state_mutex;
 std::unordered_map<void*, PointerState> g_pointers;
 std::unordered_map<void*, KeyboardState> g_keyboards;
@@ -504,6 +507,7 @@ void sync_pointer_cursor_state(void* ptr_proxy) noexcept {
   if (!ptr_proxy) return;
   const bool suppressed = dolphin_hud::is_game_input_suppressed();
 
+  std::lock_guard<std::mutex> rpc_lock(g_cursor_rpc_mutex);
   bool do_hide = false;
   bool do_restore_surface = false;
   bool do_restore_shape = false;
@@ -571,6 +575,21 @@ void sync_pointer_cursor_state(void* ptr_proxy) noexcept {
     args[2].i = hx;
     args[3].i = hy;
     fn_maf(static_cast<wl_proxy*>(ptr_proxy), 0u /* set_cursor */, nullptr, ptr_ver, 0u, args);
+  }
+}
+
+void sync_all_pointer_cursors() noexcept {
+  void* ptrs[8]{};
+  size_t count = 0;
+  {
+    std::lock_guard<std::mutex> lock(g_state_mutex);
+    for (const auto& [ptr, _] : g_pointers) {
+      if (count >= 8) break;
+      ptrs[count++] = ptr;
+    }
+  }
+  for (size_t i = 0; i < count; ++i) {
+    sync_pointer_cursor_state(ptrs[i]);
   }
 }
 
@@ -677,23 +696,19 @@ void wrap_ptr_button(void* /*data*/, wl_pointer* pointer, uint32_t serial, uint3
 void wrap_ptr_axis(void* /*data*/, wl_pointer* pointer, uint32_t time, uint32_t axis,
                    int32_t value) {
   const bool suppressed = dolphin_hud::is_game_input_suppressed();
-  bool emit_hud = false;
   void (*fn)(void*, wl_pointer*, uint32_t, uint32_t, int32_t) = nullptr;
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
     auto it = g_pointers.find(pointer);
     if (it == g_pointers.end()) return;
-    if (suppressed) {
-      const int dir = (value < 0) ? 1 : ((value > 0) ? -1 : 0);
-      emit_hud = it->second.wheel_dedup.should_emit(time, static_cast<int>(axis), dir);
-    } else if (it->second.slot_count > 4) {
+    if (!suppressed && it->second.slot_count > 4) {
       fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[4]);
       orig_data = it->second.orig_data;
     }
   }
   if (suppressed) {
-    if (emit_hud) {
+    if (value != 0) {
       const float delta = static_cast<float>(-static_cast<double>(value) / 256.0 / 15.0);
       const float wx = (axis == 1u) ? delta : 0.0f;
       const float wy = (axis == 0u) ? delta : 0.0f;
@@ -849,6 +864,9 @@ void wrap_kbd_key(void* /*data*/, wl_keyboard* kbd, uint32_t serial, uint32_t ti
   // Always forward key events to HUD queue so F12 / F11 hotkeys work even when unsuppressed.
   dolphin_hud::push_wayland_hook_event(
       {dolphin_hud::WaylandHookEventType::Key, key, state, 0.0f, 0.0f});
+  // Trigger cursor hide/restore transition promptly when toggling via keyboard without mouse
+  // motion.
+  sync_all_pointer_cursors();
 
   const bool suppressed = dolphin_hud::is_game_input_suppressed();
   void (*fn)(void*, wl_keyboard*, uint32_t, uint32_t, uint32_t, uint32_t) = nullptr;
@@ -1065,8 +1083,12 @@ bool should_suppress_request(wl_proxy* proxy, uint32_t opcode, WlArgument* args,
       ps.saved_cursor_surface = args[1].o;
       ps.saved_hx = args[2].i;
       ps.saved_hy = args[3].i;
-      if (args[0].u != 0) {
+      if (ps.last_surface != nullptr && args[0].u != 0) {
         ps.last_enter_serial = args[0].u;
+      }
+      if (!suppressed && ps.cursor_hidden_by_us) {
+        ps.cursor_hidden_by_us = false;
+        update_cursor_hidden_flag_locked();
       }
     }
     if (suppressed) {
@@ -1088,8 +1110,12 @@ bool should_suppress_request(wl_proxy* proxy, uint32_t opcode, WlArgument* args,
           pit->second.cursor_mode = CursorMode::Shape;
           pit->second.saved_shape = args[1].u;
           pit->second.cursor_shape_device_proxy = proxy;
-          if (args[0].u != 0) {
+          if (pit->second.last_surface != nullptr && args[0].u != 0) {
             pit->second.last_enter_serial = args[0].u;
+          }
+          if (!suppressed && pit->second.cursor_hidden_by_us) {
+            pit->second.cursor_hidden_by_us = false;
+            update_cursor_hidden_flag_locked();
           }
         }
       }
@@ -1154,9 +1180,10 @@ bool parse_method_args(wl_proxy* proxy, uint32_t opcode, va_list ap, WlArgument*
 
 }  // namespace
 
-// Raw function pointer read directly by the x86-64 naked dlsym fast-path stub.
+// Shared raw function pointer defined in game_input_state.cpp (single cache for both
+// dolphin_hud::real_dlsym() and the x86-64 naked dlsym fast-path stub).
 extern "C" {
-__attribute__((visibility("hidden"), used)) void* g_dhud_real_dlsym_raw = nullptr;
+extern __attribute__((visibility("hidden"))) void* g_dhud_real_dlsym_raw;
 
 // Zero-TLS, sanitizer-free bootstrap resolver safe to invoke from early LD_PRELOAD init
 // (e.g. libclang_rt.asan calling dlsym(RTLD_NEXT, ...) before libdolphin_hud.so's constructor).
@@ -1331,18 +1358,26 @@ __asm__(
     ".globl dlsym\n"
     ".type dlsym, @function\n"
     "dlsym:\n"
+    "  .cfi_startproc\n"
+    "  endbr64\n"
     "  cmpq $-1, %rdi\n"
     "  jne .Ldhud_dlsym_slow\n"
     "  movq g_dhud_real_dlsym_raw(%rip), %rax\n"
     "  testq %rax, %rax\n"
     "  jnz .Ldhud_dlsym_tail_jmp\n"
     "  pushq %rdi\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rsi\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  subq $8, %rsp\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  call dolphin_hud_bootstrap_real_dlsym\n"
     "  addq $8, %rsp\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rsi\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rdi\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  testq %rax, %rax\n"
     "  jz .Ldhud_dlsym_ret_null\n"
     ".Ldhud_dlsym_tail_jmp:\n"
@@ -1351,106 +1386,175 @@ __asm__(
     "  ret\n"
     ".Ldhud_dlsym_slow:\n"
     "  jmp dolphin_hud_dlsym_slow\n"
+    "  .cfi_endproc\n"
     ".size dlsym, .-dlsym\n"
     "\n"
     ".p2align 4\n"
     ".globl wl_proxy_marshal_flags\n"
     ".type wl_proxy_marshal_flags, @function\n"
     "wl_proxy_marshal_flags:\n"
+    "  .cfi_startproc\n"
+    "  endbr64\n"
     "  pushq %rax\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rdi\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rsi\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rdx\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rcx\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %r8\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %r9\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  call dhud_route_marshal_flags\n"
     "  movq %rax, %r11\n"
     "  popq %r9\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %r8\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rcx\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rdx\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rsi\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rdi\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rax\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  testq %r11, %r11\n"
     "  jz dhud_marshal_flags_parsed\n"
     "  jmpq *%r11\n"
+    "  .cfi_endproc\n"
     ".size wl_proxy_marshal_flags, .-wl_proxy_marshal_flags\n"
     "\n"
     ".p2align 4\n"
     ".globl wl_proxy_marshal\n"
     ".type wl_proxy_marshal, @function\n"
     "wl_proxy_marshal:\n"
+    "  .cfi_startproc\n"
+    "  endbr64\n"
     "  pushq %rax\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rdi\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rsi\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rdx\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rcx\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %r8\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %r9\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  call dhud_route_marshal\n"
     "  movq %rax, %r11\n"
     "  popq %r9\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %r8\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rcx\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rdx\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rsi\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rdi\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rax\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  testq %r11, %r11\n"
     "  jz dhud_marshal_parsed\n"
     "  jmpq *%r11\n"
+    "  .cfi_endproc\n"
     ".size wl_proxy_marshal, .-wl_proxy_marshal\n"
     "\n"
     ".p2align 4\n"
     ".globl wl_proxy_marshal_constructor\n"
     ".type wl_proxy_marshal_constructor, @function\n"
     "wl_proxy_marshal_constructor:\n"
+    "  .cfi_startproc\n"
+    "  endbr64\n"
     "  pushq %rax\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rdi\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rsi\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rdx\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rcx\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %r8\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %r9\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  call dhud_route_marshal_ctor\n"
     "  movq %rax, %r11\n"
     "  popq %r9\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %r8\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rcx\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rdx\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rsi\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rdi\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rax\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  testq %r11, %r11\n"
     "  jz dhud_marshal_ctor_parsed\n"
     "  jmpq *%r11\n"
+    "  .cfi_endproc\n"
     ".size wl_proxy_marshal_constructor, .-wl_proxy_marshal_constructor\n"
     "\n"
     ".p2align 4\n"
     ".globl wl_proxy_marshal_constructor_versioned\n"
     ".type wl_proxy_marshal_constructor_versioned, @function\n"
     "wl_proxy_marshal_constructor_versioned:\n"
+    "  .cfi_startproc\n"
+    "  endbr64\n"
     "  pushq %rax\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rdi\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rsi\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rdx\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %rcx\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %r8\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  pushq %r9\n"
+    "  .cfi_adjust_cfa_offset 8\n"
     "  call dhud_route_marshal_ctor_ver\n"
     "  movq %rax, %r11\n"
     "  popq %r9\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %r8\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rcx\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rdx\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rsi\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rdi\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  popq %rax\n"
+    "  .cfi_adjust_cfa_offset -8\n"
     "  testq %r11, %r11\n"
     "  jz dhud_marshal_ctor_ver_parsed\n"
     "  jmpq *%r11\n"
+    "  .cfi_endproc\n"
     ".size wl_proxy_marshal_constructor_versioned, .-wl_proxy_marshal_constructor_versioned\n");
 #else
 extern "C" {
@@ -1683,12 +1787,19 @@ __attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_array_flags(
     return nullptr;
   }
 
-  wl_proxy* res = real_fn(proxy, opcode, interface, version, flags, args);
+  wl_proxy* res = nullptr;
+  if ((flags & kWlMarshalFlagDestroy) != 0u) {
+    std::lock_guard<std::mutex> rpc_lock(g_cursor_rpc_mutex);
+    res = real_fn(proxy, opcode, interface, version, flags, args);
+    if (res) {
+      record_constructed_proxy(iface, opcode, args, res);
+    }
+    cleanup_destroyed_proxy(proxy);
+    return res;
+  }
+  res = real_fn(proxy, opcode, interface, version, flags, args);
   if (res) {
     record_constructed_proxy(iface, opcode, args, res);
-  }
-  if ((flags & kWlMarshalFlagDestroy) != 0u) {
-    cleanup_destroyed_proxy(proxy);
   }
   return res;
 }
@@ -1732,6 +1843,7 @@ __attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_array_construc
 
 __attribute__((visibility("default"))) void wl_proxy_destroy(wl_proxy* proxy) {
   auto real_fn = resolve_wl_fn<PFN_destroy>("wl_proxy_destroy", g_real_destroy);
+  std::lock_guard<std::mutex> rpc_lock(g_cursor_rpc_mutex);
   cleanup_destroyed_proxy(proxy);
   if (real_fn) {
     real_fn(proxy);

@@ -416,7 +416,6 @@ TEST_CASE("Input Manager") {
     CHECK(!is_wayland_cursor_hidden_by_hook());
 
     init_real_dlsym();
-    CHECK(real_dlsym_cached_ptr() != nullptr);
     CHECK(real_dlsym(RTLD_DEFAULT, "printf") != nullptr);
 
     set_x11_game_input_suppressed(true);
