@@ -59,6 +59,7 @@ struct WlPointerListener {
   void (*axis_value120)(void* data, wl_pointer* pointer, uint32_t axis, int32_t value120);
   void (*axis_relative_direction)(void* data, wl_pointer* pointer, uint32_t axis,
                                   uint32_t direction);
+  void (*warp)(void* data, wl_pointer* pointer, int32_t sx, int32_t sy);
 };
 
 struct WlKeyboardListener {
@@ -116,6 +117,35 @@ void wl_proxy_destroy(wl_proxy* proxy);
 
 constexpr uint32_t kWlMarshalFlagDestroy = 1u;
 
+// Zero-TLS, sanitizer-free exact string comparison for early pre-constructor dlsym().
+__attribute__((no_sanitize("address", "thread", "undefined"))) bool dhud_streq_raw(
+    const char* a, const char* b) noexcept {
+  if (!a || !b) return false;
+  while (*a && *b) {
+    if (*a != *b) return false;
+    ++a;
+    ++b;
+  }
+  return *a == *b;
+}
+
+__attribute__((no_sanitize("address", "thread", "undefined"))) bool dhud_is_wl_sym_raw(
+    const char* symbol) noexcept {
+  if (!symbol) return false;
+  constexpr char kPrefix[] = "wl_proxy_";
+  for (size_t i = 0; i < 9; ++i) {
+    if (symbol[i] != kPrefix[i]) return false;
+  }
+  const char* suffix = symbol + 9;
+  return dhud_streq_raw(suffix, "add_listener") || dhud_streq_raw(suffix, "marshal_flags") ||
+         dhud_streq_raw(suffix, "marshal_array_flags") || dhud_streq_raw(suffix, "marshal") ||
+         dhud_streq_raw(suffix, "marshal_array") || dhud_streq_raw(suffix, "marshal_constructor") ||
+         dhud_streq_raw(suffix, "marshal_constructor_versioned") ||
+         dhud_streq_raw(suffix, "marshal_array_constructor") ||
+         dhud_streq_raw(suffix, "marshal_array_constructor_versioned") ||
+         dhud_streq_raw(suffix, "destroy");
+}
+
 // ----------------------------------------------------------------------------
 // 3-tier dynamic Wayland resolver (RTLD_NEXT -> NOLOAD -> RTLD_LOCAL cache)
 // ----------------------------------------------------------------------------
@@ -143,8 +173,44 @@ std::atomic<void*> g_real_destroy{nullptr};
 std::atomic<void*> g_real_get_interface{nullptr};
 std::atomic<void*> g_real_get_version{nullptr};
 
+void* hook_symbol_for_name(const char* name) noexcept {
+  if (std::strcmp(name, "wl_proxy_add_listener") == 0) {
+    return reinterpret_cast<void*>(&wl_proxy_add_listener);
+  }
+  if (std::strcmp(name, "wl_proxy_marshal_flags") == 0) {
+    return reinterpret_cast<void*>(&wl_proxy_marshal_flags);
+  }
+  if (std::strcmp(name, "wl_proxy_marshal_array_flags") == 0) {
+    return reinterpret_cast<void*>(&wl_proxy_marshal_array_flags);
+  }
+  if (std::strcmp(name, "wl_proxy_marshal") == 0) {
+    return reinterpret_cast<void*>(&wl_proxy_marshal);
+  }
+  if (std::strcmp(name, "wl_proxy_marshal_array") == 0) {
+    return reinterpret_cast<void*>(&wl_proxy_marshal_array);
+  }
+  if (std::strcmp(name, "wl_proxy_marshal_constructor") == 0) {
+    return reinterpret_cast<void*>(&wl_proxy_marshal_constructor);
+  }
+  if (std::strcmp(name, "wl_proxy_marshal_constructor_versioned") == 0) {
+    return reinterpret_cast<void*>(&wl_proxy_marshal_constructor_versioned);
+  }
+  if (std::strcmp(name, "wl_proxy_marshal_array_constructor") == 0) {
+    return reinterpret_cast<void*>(&wl_proxy_marshal_array_constructor);
+  }
+  if (std::strcmp(name, "wl_proxy_marshal_array_constructor_versioned") == 0) {
+    return reinterpret_cast<void*>(&wl_proxy_marshal_array_constructor_versioned);
+  }
+  if (std::strcmp(name, "wl_proxy_destroy") == 0) {
+    return reinterpret_cast<void*>(&wl_proxy_destroy);
+  }
+  return nullptr;
+}
+
 void cache_observed_wl_sym(const char* name, void* sym) noexcept {
-  if (!name || !sym) return;
+  if (!name || !sym || sym == hook_symbol_for_name(name)) {
+    return;  // Never self-poison g_real_* with our own hook pointer.
+  }
   auto store_if_empty = [sym](std::atomic<void*>& slot) noexcept {
     void* expected = nullptr;
     slot.compare_exchange_strong(expected, sym, std::memory_order_release,
@@ -173,19 +239,25 @@ void cache_observed_wl_sym(const char* name, void* sym) noexcept {
   }
 }
 
-void seed_companion_wl_syms(void* handle) noexcept {
-  if (!handle) return;
-  auto seed = [handle](const char* name, std::atomic<void*>& slot) noexcept {
+void seed_companion_wl_syms(void* handle, void* (*raw_dlsym)(void*, const char*)) noexcept {
+  if (!handle || !raw_dlsym) return;
+  void* lookup_handle = (handle == RTLD_DEFAULT) ? RTLD_NEXT : handle;
+  auto seed = [lookup_handle, raw_dlsym](const char* name, std::atomic<void*>& slot) noexcept {
     if (slot.load(std::memory_order_acquire) != nullptr) return;
-    if (void* s = dolphin_hud::real_dlsym(handle, name)) {
+    void* s = raw_dlsym(lookup_handle, name);
+    if (s && s != hook_symbol_for_name(name)) {
       void* expected = nullptr;
       slot.compare_exchange_strong(expected, s, std::memory_order_release,
                                    std::memory_order_relaxed);
     }
   };
+  seed("wl_proxy_marshal_flags", g_real_marshal_flags);
   seed("wl_proxy_marshal_array_flags", g_real_marshal_array_flags);
+  seed("wl_proxy_marshal", g_real_marshal);
   seed("wl_proxy_marshal_array", g_real_marshal_array);
+  seed("wl_proxy_marshal_constructor", g_real_marshal_ctor);
   seed("wl_proxy_marshal_array_constructor", g_real_marshal_array_ctor);
+  seed("wl_proxy_marshal_constructor_versioned", g_real_marshal_ctor_ver);
   seed("wl_proxy_marshal_array_constructor_versioned", g_real_marshal_array_ctor_ver);
   seed("wl_proxy_get_interface", g_real_get_interface);
   seed("wl_proxy_get_version", g_real_get_version);
@@ -197,14 +269,19 @@ FnPtr resolve_wl_fn(const char* name, std::atomic<void*>& cache) noexcept {
   if (cached) {
     return reinterpret_cast<FnPtr>(cached);
   }
+  void* self_hook = hook_symbol_for_name(name);
   void* sym = dolphin_hud::real_dlsym(RTLD_NEXT, name);
-  if (!sym) {
+  if (!sym || sym == self_hook) {
+    sym = nullptr;
     void* lib = dlopen("libwayland-client.so.0", RTLD_LAZY | RTLD_NOLOAD);
     if (!lib) {
       lib = dlopen("libwayland-client.so", RTLD_LAZY | RTLD_NOLOAD);
     }
     if (lib) {
-      sym = dolphin_hud::real_dlsym(lib, name);
+      void* candidate = dolphin_hud::real_dlsym(lib, name);
+      if (candidate && candidate != self_hook) {
+        sym = candidate;
+      }
       dlclose(lib);
     }
   }
@@ -236,7 +313,7 @@ enum class CursorMode : uint8_t {
 };
 
 struct PointerState {
-  std::array<void (*)(void), 11> orig_listener{};
+  std::array<void (*)(void), 12> orig_listener{};
   size_t slot_count = 0;
   void* orig_data = nullptr;
   uint32_t version = 1;
@@ -308,39 +385,118 @@ void update_cursor_hidden_flag_locked() noexcept {
 
 void cleanup_destroyed_proxy(void* proxy) noexcept {
   if (!proxy) return;
-  std::lock_guard<std::mutex> lock(g_state_mutex);
+  bool notify_unlocked = false;
+  bool notify_unconfined = false;
+  {
+    std::lock_guard<std::mutex> lock(g_state_mutex);
 
-  bool ptr_removed = (g_pointers.erase(proxy) > 0);
-  g_keyboards.erase(proxy);
-  g_rel_pointers.erase(proxy);
-  g_rel_to_pointer_hint.erase(proxy);
-  g_shape_device_to_pointer.erase(proxy);
-  const bool constraint_removed = (g_constraints.erase(proxy) > 0);
+    bool ptr_removed = (g_pointers.erase(proxy) > 0);
+    bool cursor_hidden_changed = ptr_removed;
+    g_keyboards.erase(proxy);
+    g_rel_pointers.erase(proxy);
+    g_rel_to_pointer_hint.erase(proxy);
+    g_shape_device_to_pointer.erase(proxy);
 
-  for (auto& [_, ps] : g_pointers) {
-    if (ps.saved_cursor_surface == proxy) {
-      ps.saved_cursor_surface = nullptr;
-      if (ps.cursor_mode == CursorMode::Surface) {
-        ps.cursor_mode = CursorMode::None;
+    bool removed_active_lock = false;
+    bool removed_active_confine = false;
+    bool constraint_removed = false;
+    if (auto cit = g_constraints.find(proxy); cit != g_constraints.end()) {
+      constraint_removed = true;
+      if (cit->second.active) {
+        if (cit->second.is_lock) {
+          removed_active_lock = true;
+        } else {
+          removed_active_confine = true;
+        }
+      }
+      g_constraints.erase(cit);
+    }
+
+    // Clear all back-references pointing to proxy (prevents UAF when wl_pointer is destroyed
+    // before wp_cursor_shape_device_v1 / zwp_relative_pointer_v1 / constraints).
+    for (auto it = g_shape_device_to_pointer.begin(); it != g_shape_device_to_pointer.end();) {
+      if (it->second == proxy) {
+        it = g_shape_device_to_pointer.erase(it);
+      } else {
+        ++it;
       }
     }
-    if (ps.last_surface == proxy) {
-      ps.last_surface = nullptr;
-      ps.last_enter_serial = 0;
-    }
-    if (ps.cursor_shape_device_proxy == proxy) {
-      ps.cursor_shape_device_proxy = nullptr;
-      if (ps.cursor_mode == CursorMode::Shape) {
-        ps.cursor_mode = CursorMode::None;
+    for (auto it = g_rel_to_pointer_hint.begin(); it != g_rel_to_pointer_hint.end();) {
+      if (it->second == proxy) {
+        it = g_rel_to_pointer_hint.erase(it);
+      } else {
+        ++it;
       }
+    }
+    for (auto& [_, rs] : g_rel_pointers) {
+      if (rs.pointer_proxy == proxy) {
+        rs.pointer_proxy = nullptr;
+      }
+    }
+    for (auto& [_, cs] : g_constraints) {
+      if (cs.pointer_proxy == proxy) {
+        cs.pointer_proxy = nullptr;
+      }
+    }
+
+    for (auto& [_, ps] : g_pointers) {
+      if (ps.saved_cursor_surface == proxy) {
+        ps.saved_cursor_surface = nullptr;
+        if (ps.cursor_mode == CursorMode::Surface) {
+          ps.cursor_mode = CursorMode::None;
+        }
+      }
+      if (ps.last_surface == proxy) {
+        ps.last_surface = nullptr;
+        ps.last_enter_serial = 0;
+        if (ps.cursor_hidden_by_us) {
+          ps.cursor_hidden_by_us = false;
+          cursor_hidden_changed = true;
+        }
+      }
+      if (ps.cursor_shape_device_proxy == proxy) {
+        ps.cursor_shape_device_proxy = nullptr;
+        if (ps.cursor_mode == CursorMode::Shape) {
+          ps.cursor_mode = CursorMode::None;
+        }
+      }
+    }
+
+    if (constraint_removed) {
+      update_constrained_flag_locked();
+      if (removed_active_lock) {
+        bool any_lock = false;
+        for (const auto& [_, cs] : g_constraints) {
+          if (cs.is_lock && cs.active) {
+            any_lock = true;
+            break;
+          }
+        }
+        notify_unlocked = !any_lock;
+      }
+      if (removed_active_confine) {
+        bool any_confine = false;
+        for (const auto& [_, cs] : g_constraints) {
+          if (!cs.is_lock && cs.active) {
+            any_confine = true;
+            break;
+          }
+        }
+        notify_unconfined = !any_confine;
+      }
+    }
+    if (cursor_hidden_changed) {
+      update_cursor_hidden_flag_locked();
     }
   }
 
-  if (constraint_removed) {
-    update_constrained_flag_locked();
+  if (notify_unlocked) {
+    dolphin_hud::push_wayland_hook_event(
+        {dolphin_hud::WaylandHookEventType::PointerLockedChanged, 0, 0, 0.0f, 0.0f});
   }
-  if (ptr_removed) {
-    update_cursor_hidden_flag_locked();
+  if (notify_unconfined) {
+    dolphin_hud::push_wayland_hook_event(
+        {dolphin_hud::WaylandHookEventType::PointerConfinedChanged, 0, 0, 0.0f, 0.0f});
   }
 }
 
@@ -431,6 +587,9 @@ void wrap_ptr_enter(void* /*data*/, wl_pointer* pointer, uint32_t serial, wl_sur
     if (it == g_pointers.end()) return;
     it->second.last_enter_serial = serial;
     it->second.last_surface = surface;
+    // Wayland requires clients to re-set the cursor image on every wl_pointer.enter.
+    it->second.cursor_hidden_by_us = false;
+    update_cursor_hidden_flag_locked();
     if (it->second.slot_count > 0) {
       fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[0]);
       orig_data = it->second.orig_data;
@@ -452,6 +611,8 @@ void wrap_ptr_leave(void* /*data*/, wl_pointer* pointer, uint32_t serial, wl_sur
     if (it == g_pointers.end()) return;
     it->second.last_enter_serial = 0;
     it->second.last_surface = nullptr;
+    it->second.cursor_hidden_by_us = false;
+    update_cursor_hidden_flag_locked();
     if (it->second.slot_count > 1) {
       fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[1]);
       orig_data = it->second.orig_data;
@@ -504,7 +665,9 @@ void wrap_ptr_button(void* /*data*/, wl_pointer* pointer, uint32_t serial, uint3
       orig_data = it->second.orig_data;
     }
   }
-  if (suppressed) {
+  // Always enqueue releases (state == 0) so InputManager::mouse_buttons_ never stays stuck true
+  // if the HUD menu closed while a button was still held.
+  if (suppressed || state == 0u) {
     dolphin_hud::push_wayland_hook_event(
         {dolphin_hud::WaylandHookEventType::PointerButton, button, state, 0.0f, 0.0f});
   }
@@ -625,6 +788,20 @@ void wrap_ptr_axis_rel_dir(void* /*data*/, wl_pointer* pointer, uint32_t axis, u
     orig_data = it->second.orig_data;
   }
   if (fn) fn(orig_data, pointer, axis, direction);
+}
+
+void wrap_ptr_warp(void* /*data*/, wl_pointer* pointer, int32_t sx, int32_t sy) {
+  if (dolphin_hud::is_game_input_suppressed()) return;
+  void (*fn)(void*, wl_pointer*, int32_t, int32_t) = nullptr;
+  void* orig_data = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(g_state_mutex);
+    auto it = g_pointers.find(pointer);
+    if (it == g_pointers.end() || it->second.slot_count <= 11) return;
+    fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[11]);
+    orig_data = it->second.orig_data;
+  }
+  if (fn) fn(orig_data, pointer, sx, sy);
 }
 
 void wrap_kbd_keymap(void* /*data*/, wl_keyboard* kbd, uint32_t format, int32_t fd, uint32_t size) {
@@ -818,7 +995,7 @@ void wrap_confined_unconfined(void* /*data*/, zwp_confined_pointer_v1* confined_
 WlPointerListener g_wrapped_pointer_listener = {
     wrap_ptr_enter,         wrap_ptr_leave,         wrap_ptr_motion,       wrap_ptr_button,
     wrap_ptr_axis,          wrap_ptr_frame,         wrap_ptr_axis_source,  wrap_ptr_axis_stop,
-    wrap_ptr_axis_discrete, wrap_ptr_axis_value120, wrap_ptr_axis_rel_dir,
+    wrap_ptr_axis_discrete, wrap_ptr_axis_value120, wrap_ptr_axis_rel_dir, wrap_ptr_warp,
 };
 
 WlKeyboardListener g_wrapped_keyboard_listener = {
@@ -843,6 +1020,32 @@ ZwpConfinedPointerListener g_wrapped_confined_listener = {
 // ----------------------------------------------------------------------------
 // Shared request interception logic for all marshal variants
 // ----------------------------------------------------------------------------
+bool is_intercepted_request_opcode(const WlInterface* iface, uint32_t opcode) noexcept {
+  if (!iface || !iface->name || !iface->methods ||
+      opcode >= static_cast<uint32_t>(iface->method_count) || !iface->methods[opcode].signature) {
+    return false;
+  }
+  if (std::strcmp(iface->name, "wl_pointer") == 0) {
+    return opcode == 0u;  // set_cursor
+  }
+  if (std::strcmp(iface->name, "wp_cursor_shape_device_v1") == 0) {
+    return opcode == 1u;  // set_shape
+  }
+  if (std::strcmp(iface->name, "wp_cursor_shape_manager_v1") == 0) {
+    return opcode == 1u;  // get_pointer
+  }
+  if (std::strcmp(iface->name, "wp_pointer_warp_v1") == 0) {
+    return opcode == 1u;  // warp_pointer
+  }
+  if (std::strcmp(iface->name, "zwp_relative_pointer_manager_v1") == 0) {
+    return opcode == 1u;  // get_relative_pointer
+  }
+  if (std::strcmp(iface->name, "zwp_pointer_constraints_v1") == 0) {
+    return opcode == 1u || opcode == 2u;  // lock_pointer / confine_pointer
+  }
+  return false;
+}
+
 bool should_suppress_request(wl_proxy* proxy, uint32_t opcode, WlArgument* args,
                              const WlInterface** out_iface) noexcept {
   const WlInterface* iface = safe_get_interface(proxy);
@@ -878,14 +1081,16 @@ bool should_suppress_request(wl_proxy* proxy, uint32_t opcode, WlArgument* args,
     if (args) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
       auto sit = g_shape_device_to_pointer.find(proxy);
-      if (sit != g_shape_device_to_pointer.end()) {
-        ptr_proxy = sit->second;
-        auto& ps = g_pointers[ptr_proxy];
-        ps.cursor_mode = CursorMode::Shape;
-        ps.saved_shape = args[1].u;
-        ps.cursor_shape_device_proxy = proxy;
-        if (args[0].u != 0) {
-          ps.last_enter_serial = args[0].u;
+      if (sit != g_shape_device_to_pointer.end() && sit->second != nullptr) {
+        auto pit = g_pointers.find(sit->second);
+        if (pit != g_pointers.end()) {
+          ptr_proxy = sit->second;
+          pit->second.cursor_mode = CursorMode::Shape;
+          pit->second.saved_shape = args[1].u;
+          pit->second.cursor_shape_device_proxy = proxy;
+          if (args[0].u != 0) {
+            pit->second.last_enter_serial = args[0].u;
+          }
         }
       }
     }
@@ -909,11 +1114,17 @@ void record_constructed_proxy(const WlInterface* iface, uint32_t opcode, WlArgum
   std::lock_guard<std::mutex> lock(g_state_mutex);
   if (std::strcmp(iface->name, "wp_cursor_shape_manager_v1") == 0 &&
       opcode == 1u /* get_pointer */) {
-    g_shape_device_to_pointer[new_proxy] = args[1].o;
-    g_pointers[args[1].o].cursor_shape_device_proxy = new_proxy;
+    if (args[1].o != nullptr) {
+      g_shape_device_to_pointer[new_proxy] = args[1].o;
+      if (auto pit = g_pointers.find(args[1].o); pit != g_pointers.end()) {
+        pit->second.cursor_shape_device_proxy = new_proxy;
+      }
+    }
   } else if (std::strcmp(iface->name, "zwp_relative_pointer_manager_v1") == 0 &&
              opcode == 1u /* get_relative_pointer */) {
-    g_rel_to_pointer_hint[new_proxy] = args[1].o;
+    if (args[1].o != nullptr) {
+      g_rel_to_pointer_hint[new_proxy] = args[1].o;
+    }
   } else if (std::strcmp(iface->name, "zwp_pointer_constraints_v1") == 0 &&
              (opcode == 1u /* lock_pointer */ || opcode == 2u /* confine_pointer */)) {
     ConstraintState& cs = g_constraints[new_proxy];
@@ -923,40 +1134,6 @@ void record_constructed_proxy(const WlInterface* iface, uint32_t opcode, WlArgum
     cs.pointer_proxy = args[2].o;
     update_constrained_flag_locked();
   }
-}
-
-void* hook_symbol_for_name(const char* name) noexcept {
-  if (std::strcmp(name, "wl_proxy_add_listener") == 0) {
-    return reinterpret_cast<void*>(&wl_proxy_add_listener);
-  }
-  if (std::strcmp(name, "wl_proxy_marshal_flags") == 0) {
-    return reinterpret_cast<void*>(&wl_proxy_marshal_flags);
-  }
-  if (std::strcmp(name, "wl_proxy_marshal_array_flags") == 0) {
-    return reinterpret_cast<void*>(&wl_proxy_marshal_array_flags);
-  }
-  if (std::strcmp(name, "wl_proxy_marshal") == 0) {
-    return reinterpret_cast<void*>(&wl_proxy_marshal);
-  }
-  if (std::strcmp(name, "wl_proxy_marshal_array") == 0) {
-    return reinterpret_cast<void*>(&wl_proxy_marshal_array);
-  }
-  if (std::strcmp(name, "wl_proxy_marshal_constructor") == 0) {
-    return reinterpret_cast<void*>(&wl_proxy_marshal_constructor);
-  }
-  if (std::strcmp(name, "wl_proxy_marshal_constructor_versioned") == 0) {
-    return reinterpret_cast<void*>(&wl_proxy_marshal_constructor_versioned);
-  }
-  if (std::strcmp(name, "wl_proxy_marshal_array_constructor") == 0) {
-    return reinterpret_cast<void*>(&wl_proxy_marshal_array_constructor);
-  }
-  if (std::strcmp(name, "wl_proxy_marshal_array_constructor_versioned") == 0) {
-    return reinterpret_cast<void*>(&wl_proxy_marshal_array_constructor_versioned);
-  }
-  if (std::strcmp(name, "wl_proxy_destroy") == 0) {
-    return reinterpret_cast<void*>(&wl_proxy_destroy);
-  }
-  return nullptr;
 }
 
 bool parse_method_args(wl_proxy* proxy, uint32_t opcode, va_list ap, WlArgument* out_args,
@@ -1013,14 +1190,127 @@ dolphin_hud_dlsym_slow(void* handle, const char* symbol) {
   if (handle == RTLD_NEXT) {
     return raw_dlsym(handle, symbol);
   }
-  void* real_sym = raw_dlsym(handle, symbol);
-  if (!real_sym || !dolphin_hud::wl_hook::is_wayland_intercepted_symbol(symbol)) {
+  // Fast zero-TLS byte-by-byte exit for non-Wayland symbols (safe during pre-constructor init).
+  if (!dhud_is_wl_sym_raw(symbol)) {
+    return raw_dlsym(handle, symbol);
+  }
+  // For RTLD_DEFAULT (nullptr), search RTLD_NEXT so we never resolve to our own hook and
+  // self-poison g_real_*.
+  void* real_sym =
+      (handle == RTLD_DEFAULT) ? raw_dlsym(RTLD_NEXT, symbol) : raw_dlsym(handle, symbol);
+  if (!real_sym) {
+    return nullptr;
+  }
+  void* hook = hook_symbol_for_name(symbol);
+  if (real_sym == hook) {
     return real_sym;
   }
   cache_observed_wl_sym(symbol, real_sym);
-  seed_companion_wl_syms(handle);
-  void* hook = hook_symbol_for_name(symbol);
+  seed_companion_wl_syms(handle, raw_dlsym);
   return hook ? hook : real_sym;
+}
+
+// Routers for lossless variadic pass-through on x86-64 (Critical #3):
+// Return non-null real function pointer to tail-jump straight to with untouched regs/stack,
+// or NULL to jump into the C++ parsed handler.
+__attribute__((visibility("hidden"), used)) void* dhud_route_marshal_flags(
+    wl_proxy* proxy, uint32_t opcode, const WlInterface* iface, uint32_t version, uint32_t flags) {
+  (void)iface;
+  (void)version;
+  const WlInterface* actual_iface = safe_get_interface(proxy);
+  if (is_intercepted_request_opcode(actual_iface, opcode)) {
+    return nullptr;
+  }
+  if ((flags & kWlMarshalFlagDestroy) != 0u) {
+    cleanup_destroyed_proxy(proxy);
+  }
+  return resolve_wl_fn<void*>("wl_proxy_marshal_flags", g_real_marshal_flags);
+}
+
+__attribute__((visibility("hidden"), used)) void* dhud_route_marshal(wl_proxy* proxy,
+                                                                     uint32_t opcode) {
+  const WlInterface* actual_iface = safe_get_interface(proxy);
+  if (is_intercepted_request_opcode(actual_iface, opcode)) {
+    return nullptr;
+  }
+  return resolve_wl_fn<void*>("wl_proxy_marshal", g_real_marshal);
+}
+
+__attribute__((visibility("hidden"), used)) void* dhud_route_marshal_ctor(
+    wl_proxy* proxy, uint32_t opcode, const WlInterface* iface) {
+  (void)iface;
+  const WlInterface* actual_iface = safe_get_interface(proxy);
+  if (is_intercepted_request_opcode(actual_iface, opcode)) {
+    return nullptr;
+  }
+  return resolve_wl_fn<void*>("wl_proxy_marshal_constructor", g_real_marshal_ctor);
+}
+
+__attribute__((visibility("hidden"), used)) void* dhud_route_marshal_ctor_ver(
+    wl_proxy* proxy, uint32_t opcode, const WlInterface* iface, uint32_t version) {
+  (void)iface;
+  (void)version;
+  const WlInterface* actual_iface = safe_get_interface(proxy);
+  if (is_intercepted_request_opcode(actual_iface, opcode)) {
+    return nullptr;
+  }
+  return resolve_wl_fn<void*>("wl_proxy_marshal_constructor_versioned", g_real_marshal_ctor_ver);
+}
+
+__attribute__((visibility("hidden"), used)) wl_proxy* dhud_marshal_flags_parsed(
+    wl_proxy* proxy, uint32_t opcode, const WlInterface* interface, uint32_t version,
+    uint32_t flags, ...) {
+  WlArgument args[dolphin_hud::wl_hook::kWlClosureMaxArgs]{};
+  const WlInterface* iface = nullptr;
+  va_list ap;
+  va_start(ap, flags);
+  const bool parsed = parse_method_args(proxy, opcode, ap, args, &iface);
+  va_end(ap);
+  if (!parsed) {
+    if ((flags & kWlMarshalFlagDestroy) != 0u) {
+      cleanup_destroyed_proxy(proxy);
+    }
+    return nullptr;
+  }
+  return wl_proxy_marshal_array_flags(proxy, opcode, interface, version, flags, args);
+}
+
+__attribute__((visibility("hidden"), used)) void dhud_marshal_parsed(wl_proxy* proxy,
+                                                                     uint32_t opcode, ...) {
+  WlArgument args[dolphin_hud::wl_hook::kWlClosureMaxArgs]{};
+  va_list ap;
+  va_start(ap, opcode);
+  const bool parsed = parse_method_args(proxy, opcode, ap, args, nullptr);
+  va_end(ap);
+  if (parsed) {
+    wl_proxy_marshal_array(proxy, opcode, args);
+  }
+}
+
+__attribute__((visibility("hidden"), used)) wl_proxy* dhud_marshal_ctor_parsed(
+    wl_proxy* proxy, uint32_t opcode, const WlInterface* interface, ...) {
+  WlArgument args[dolphin_hud::wl_hook::kWlClosureMaxArgs]{};
+  va_list ap;
+  va_start(ap, interface);
+  const bool parsed = parse_method_args(proxy, opcode, ap, args, nullptr);
+  va_end(ap);
+  if (parsed) {
+    return wl_proxy_marshal_array_constructor(proxy, opcode, args, interface);
+  }
+  return nullptr;
+}
+
+__attribute__((visibility("hidden"), used)) wl_proxy* dhud_marshal_ctor_ver_parsed(
+    wl_proxy* proxy, uint32_t opcode, const WlInterface* interface, uint32_t version, ...) {
+  WlArgument args[dolphin_hud::wl_hook::kWlClosureMaxArgs]{};
+  va_list ap;
+  va_start(ap, version);
+  const bool parsed = parse_method_args(proxy, opcode, ap, args, nullptr);
+  va_end(ap);
+  if (parsed) {
+    return wl_proxy_marshal_array_constructor_versioned(proxy, opcode, args, interface, version);
+  }
+  return nullptr;
 }
 }  // extern "C"
 
@@ -1030,9 +1320,11 @@ __attribute__((constructor)) static void dolphin_hud_wayland_hooks_init() {
 }
 
 #if defined(__x86_64__)
-// Decision 1a: preserve exact caller return address on [rsp] when handle == RTLD_NEXT (including
-// on the very first call before constructors run) so sibling LD_PRELOAD layers (ASan, Steam
-// Overlay, MangoHud) never resolve back to themselves or crash in early TLS/sanitizer init.
+// Decision 1a + Critical #3:
+// - dlsym: preserve exact caller return address on [rsp] for handle == RTLD_NEXT (including
+//   pre-constructor bootstrap from libclang_rt.asan / sibling LD_PRELOAD overlays).
+// - wl_proxy_marshal*: preserve all SysV argument registers (%rdi..%r9, %rax) and stack varargs
+//   untouched when forwarding non-intercepted or unknown opcodes to real libwayland-client.
 __asm__(
     ".text\n"
     ".p2align 4\n"
@@ -1059,11 +1351,164 @@ __asm__(
     "  ret\n"
     ".Ldhud_dlsym_slow:\n"
     "  jmp dolphin_hud_dlsym_slow\n"
-    ".size dlsym, .-dlsym\n");
+    ".size dlsym, .-dlsym\n"
+    "\n"
+    ".p2align 4\n"
+    ".globl wl_proxy_marshal_flags\n"
+    ".type wl_proxy_marshal_flags, @function\n"
+    "wl_proxy_marshal_flags:\n"
+    "  pushq %rax\n"
+    "  pushq %rdi\n"
+    "  pushq %rsi\n"
+    "  pushq %rdx\n"
+    "  pushq %rcx\n"
+    "  pushq %r8\n"
+    "  pushq %r9\n"
+    "  call dhud_route_marshal_flags\n"
+    "  movq %rax, %r11\n"
+    "  popq %r9\n"
+    "  popq %r8\n"
+    "  popq %rcx\n"
+    "  popq %rdx\n"
+    "  popq %rsi\n"
+    "  popq %rdi\n"
+    "  popq %rax\n"
+    "  testq %r11, %r11\n"
+    "  jz dhud_marshal_flags_parsed\n"
+    "  jmpq *%r11\n"
+    ".size wl_proxy_marshal_flags, .-wl_proxy_marshal_flags\n"
+    "\n"
+    ".p2align 4\n"
+    ".globl wl_proxy_marshal\n"
+    ".type wl_proxy_marshal, @function\n"
+    "wl_proxy_marshal:\n"
+    "  pushq %rax\n"
+    "  pushq %rdi\n"
+    "  pushq %rsi\n"
+    "  pushq %rdx\n"
+    "  pushq %rcx\n"
+    "  pushq %r8\n"
+    "  pushq %r9\n"
+    "  call dhud_route_marshal\n"
+    "  movq %rax, %r11\n"
+    "  popq %r9\n"
+    "  popq %r8\n"
+    "  popq %rcx\n"
+    "  popq %rdx\n"
+    "  popq %rsi\n"
+    "  popq %rdi\n"
+    "  popq %rax\n"
+    "  testq %r11, %r11\n"
+    "  jz dhud_marshal_parsed\n"
+    "  jmpq *%r11\n"
+    ".size wl_proxy_marshal, .-wl_proxy_marshal\n"
+    "\n"
+    ".p2align 4\n"
+    ".globl wl_proxy_marshal_constructor\n"
+    ".type wl_proxy_marshal_constructor, @function\n"
+    "wl_proxy_marshal_constructor:\n"
+    "  pushq %rax\n"
+    "  pushq %rdi\n"
+    "  pushq %rsi\n"
+    "  pushq %rdx\n"
+    "  pushq %rcx\n"
+    "  pushq %r8\n"
+    "  pushq %r9\n"
+    "  call dhud_route_marshal_ctor\n"
+    "  movq %rax, %r11\n"
+    "  popq %r9\n"
+    "  popq %r8\n"
+    "  popq %rcx\n"
+    "  popq %rdx\n"
+    "  popq %rsi\n"
+    "  popq %rdi\n"
+    "  popq %rax\n"
+    "  testq %r11, %r11\n"
+    "  jz dhud_marshal_ctor_parsed\n"
+    "  jmpq *%r11\n"
+    ".size wl_proxy_marshal_constructor, .-wl_proxy_marshal_constructor\n"
+    "\n"
+    ".p2align 4\n"
+    ".globl wl_proxy_marshal_constructor_versioned\n"
+    ".type wl_proxy_marshal_constructor_versioned, @function\n"
+    "wl_proxy_marshal_constructor_versioned:\n"
+    "  pushq %rax\n"
+    "  pushq %rdi\n"
+    "  pushq %rsi\n"
+    "  pushq %rdx\n"
+    "  pushq %rcx\n"
+    "  pushq %r8\n"
+    "  pushq %r9\n"
+    "  call dhud_route_marshal_ctor_ver\n"
+    "  movq %rax, %r11\n"
+    "  popq %r9\n"
+    "  popq %r8\n"
+    "  popq %rcx\n"
+    "  popq %rdx\n"
+    "  popq %rsi\n"
+    "  popq %rdi\n"
+    "  popq %rax\n"
+    "  testq %r11, %r11\n"
+    "  jz dhud_marshal_ctor_ver_parsed\n"
+    "  jmpq *%r11\n"
+    ".size wl_proxy_marshal_constructor_versioned, .-wl_proxy_marshal_constructor_versioned\n");
 #else
-extern "C" __attribute__((visibility("default"))) void* dlsym(void* handle, const char* symbol) {
+extern "C" {
+__attribute__((visibility("default"))) void* dlsym(void* handle, const char* symbol) {
   return dolphin_hud_dlsym_slow(handle, symbol);
 }
+
+__attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_flags(
+    wl_proxy* proxy, uint32_t opcode, const WlInterface* interface, uint32_t version,
+    uint32_t flags, ...) {
+  WlArgument args[dolphin_hud::wl_hook::kWlClosureMaxArgs]{};
+  va_list ap;
+  va_start(ap, flags);
+  const bool parsed = parse_method_args(proxy, opcode, ap, args, nullptr);
+  va_end(ap);
+  if (parsed) {
+    return wl_proxy_marshal_array_flags(proxy, opcode, interface, version, flags, args);
+  }
+  if ((flags & kWlMarshalFlagDestroy) != 0u) {
+    cleanup_destroyed_proxy(proxy);
+  }
+  return nullptr;
+}
+
+__attribute__((visibility("default"))) void wl_proxy_marshal(wl_proxy* proxy, uint32_t opcode,
+                                                             ...) {
+  WlArgument args[dolphin_hud::wl_hook::kWlClosureMaxArgs]{};
+  va_list ap;
+  va_start(ap, opcode);
+  const bool parsed = parse_method_args(proxy, opcode, ap, args, nullptr);
+  va_end(ap);
+  if (parsed) wl_proxy_marshal_array(proxy, opcode, args);
+}
+
+__attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_constructor(
+    wl_proxy* proxy, uint32_t opcode, const WlInterface* interface, ...) {
+  WlArgument args[dolphin_hud::wl_hook::kWlClosureMaxArgs]{};
+  va_list ap;
+  va_start(ap, interface);
+  const bool parsed = parse_method_args(proxy, opcode, ap, args, nullptr);
+  va_end(ap);
+  if (parsed) return wl_proxy_marshal_array_constructor(proxy, opcode, args, interface);
+  return nullptr;
+}
+
+__attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_constructor_versioned(
+    wl_proxy* proxy, uint32_t opcode, const WlInterface* interface, uint32_t version, ...) {
+  WlArgument args[dolphin_hud::wl_hook::kWlClosureMaxArgs]{};
+  va_list ap;
+  va_start(ap, version);
+  const bool parsed = parse_method_args(proxy, opcode, ap, args, nullptr);
+  va_end(ap);
+  if (parsed) {
+    return wl_proxy_marshal_array_constructor_versioned(proxy, opcode, args, interface, version);
+  }
+  return nullptr;
+}
+}  // extern "C"
 #endif
 
 extern "C" {
@@ -1083,85 +1528,137 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
   }
   const uint32_t ver = std::max(1u, safe_get_version(proxy));
 
+  // Important #7: pre-insert tracking entry BEFORE calling real_fn so concurrent dispatch on
+  // another thread never drops initial enter/keymap/key/locked events; roll back only if rc != 0
+  // and this call inserted the entry.
   if (std::strcmp(iface->name, "wl_pointer") == 0) {
     const size_t slots = dolphin_hud::wl_hook::wl_pointer_slot_count(ver, iface->event_count);
+    bool inserted = false;
+    {
+      std::lock_guard<std::mutex> lock(g_state_mutex);
+      auto [it, is_new] = g_pointers.try_emplace(proxy);
+      PointerState& ps = it->second;
+      if (ps.slot_count == 0) {
+        inserted = is_new;
+        ps.orig_listener.fill(nullptr);
+        for (size_t i = 0; i < slots && i < ps.orig_listener.size(); ++i) {
+          ps.orig_listener[i] = implementation[i];
+        }
+        ps.slot_count = slots;
+        ps.orig_data = data;
+        ps.version = ver;
+      }
+    }
     const int rc =
         real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_pointer_listener), proxy);
     if (rc == 0) {
-      std::lock_guard<std::mutex> lock(g_state_mutex);
-      PointerState& ps = g_pointers[proxy];
-      ps.orig_listener.fill(nullptr);
-      for (size_t i = 0; i < slots && i < ps.orig_listener.size(); ++i) {
-        ps.orig_listener[i] = implementation[i];
-      }
-      ps.slot_count = slots;
-      ps.orig_data = data;
-      ps.version = ver;
       dolphin_hud::set_wayland_hook_active(true);
+    } else if (inserted) {
+      std::lock_guard<std::mutex> lock(g_state_mutex);
+      g_pointers.erase(proxy);
     }
     return rc;
   }
 
   if (std::strcmp(iface->name, "wl_keyboard") == 0) {
     const size_t slots = dolphin_hud::wl_hook::wl_keyboard_slot_count(ver, iface->event_count);
+    bool inserted = false;
+    {
+      std::lock_guard<std::mutex> lock(g_state_mutex);
+      auto [it, is_new] = g_keyboards.try_emplace(proxy);
+      KeyboardState& ks = it->second;
+      if (ks.slot_count == 0) {
+        inserted = is_new;
+        ks.orig_listener.fill(nullptr);
+        for (size_t i = 0; i < slots && i < ks.orig_listener.size(); ++i) {
+          ks.orig_listener[i] = implementation[i];
+        }
+        ks.slot_count = slots;
+        ks.orig_data = data;
+        ks.version = ver;
+      }
+    }
     const int rc =
         real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_keyboard_listener), proxy);
     if (rc == 0) {
-      std::lock_guard<std::mutex> lock(g_state_mutex);
-      KeyboardState& ks = g_keyboards[proxy];
-      ks.orig_listener.fill(nullptr);
-      for (size_t i = 0; i < slots && i < ks.orig_listener.size(); ++i) {
-        ks.orig_listener[i] = implementation[i];
-      }
-      ks.slot_count = slots;
-      ks.orig_data = data;
-      ks.version = ver;
       dolphin_hud::set_wayland_hook_active(true);
+    } else if (inserted) {
+      std::lock_guard<std::mutex> lock(g_state_mutex);
+      g_keyboards.erase(proxy);
     }
     return rc;
   }
 
   if (std::strcmp(iface->name, "zwp_relative_pointer_v1") == 0) {
+    bool inserted = false;
+    {
+      std::lock_guard<std::mutex> lock(g_state_mutex);
+      auto [it, is_new] = g_rel_pointers.try_emplace(proxy);
+      if (is_new) {
+        inserted = true;
+        it->second.orig_listener[0] = (iface->event_count > 0) ? implementation[0] : nullptr;
+        it->second.orig_data = data;
+        auto hint_it = g_rel_to_pointer_hint.find(proxy);
+        it->second.pointer_proxy =
+            (hint_it != g_rel_to_pointer_hint.end()) ? hint_it->second : nullptr;
+      }
+    }
     const int rc =
         real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_rel_pointer_listener), proxy);
-    if (rc == 0) {
+    if (rc != 0 && inserted) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      RelativePointerState& rs = g_rel_pointers[proxy];
-      rs.orig_listener[0] = (iface->event_count > 0) ? implementation[0] : nullptr;
-      rs.orig_data = data;
-      auto hint_it = g_rel_to_pointer_hint.find(proxy);
-      rs.pointer_proxy = (hint_it != g_rel_to_pointer_hint.end()) ? hint_it->second : nullptr;
+      g_rel_pointers.erase(proxy);
     }
     return rc;
   }
 
   if (std::strcmp(iface->name, "zwp_locked_pointer_v1") == 0) {
+    bool inserted = false;
+    {
+      std::lock_guard<std::mutex> lock(g_state_mutex);
+      auto [it, is_new] = g_constraints.try_emplace(proxy);
+      ConstraintState& cs = it->second;
+      if (!cs.has_listener) {
+        inserted = is_new;
+        cs.is_lock = true;
+        cs.has_listener = true;
+        cs.orig_listener[0] = (iface->event_count > 0) ? implementation[0] : nullptr;
+        cs.orig_listener[1] = (iface->event_count > 1) ? implementation[1] : nullptr;
+        cs.orig_data = data;
+        update_constrained_flag_locked();
+      }
+    }
     const int rc =
         real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_locked_listener), proxy);
-    if (rc == 0) {
+    if (rc != 0 && inserted) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      ConstraintState& cs = g_constraints[proxy];
-      cs.is_lock = true;
-      cs.has_listener = true;
-      cs.orig_listener[0] = (iface->event_count > 0) ? implementation[0] : nullptr;
-      cs.orig_listener[1] = (iface->event_count > 1) ? implementation[1] : nullptr;
-      cs.orig_data = data;
+      g_constraints.erase(proxy);
       update_constrained_flag_locked();
     }
     return rc;
   }
 
   if (std::strcmp(iface->name, "zwp_confined_pointer_v1") == 0) {
+    bool inserted = false;
+    {
+      std::lock_guard<std::mutex> lock(g_state_mutex);
+      auto [it, is_new] = g_constraints.try_emplace(proxy);
+      ConstraintState& cs = it->second;
+      if (!cs.has_listener) {
+        inserted = is_new;
+        cs.is_lock = false;
+        cs.has_listener = true;
+        cs.orig_listener[0] = (iface->event_count > 0) ? implementation[0] : nullptr;
+        cs.orig_listener[1] = (iface->event_count > 1) ? implementation[1] : nullptr;
+        cs.orig_data = data;
+        update_constrained_flag_locked();
+      }
+    }
     const int rc =
         real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_confined_listener), proxy);
-    if (rc == 0) {
+    if (rc != 0 && inserted) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      ConstraintState& cs = g_constraints[proxy];
-      cs.is_lock = false;
-      cs.has_listener = true;
-      cs.orig_listener[0] = (iface->event_count > 0) ? implementation[0] : nullptr;
-      cs.orig_listener[1] = (iface->event_count > 1) ? implementation[1] : nullptr;
-      cs.orig_data = data;
+      g_constraints.erase(proxy);
       update_constrained_flag_locked();
     }
     return rc;
@@ -1196,30 +1693,6 @@ __attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_array_flags(
   return res;
 }
 
-__attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_flags(
-    wl_proxy* proxy, uint32_t opcode, const WlInterface* interface, uint32_t version,
-    uint32_t flags, ...) {
-  WlArgument args[dolphin_hud::wl_hook::kWlClosureMaxArgs]{};
-  const WlInterface* iface = nullptr;
-  va_list ap;
-  va_start(ap, flags);
-  const bool parsed = parse_method_args(proxy, opcode, ap, args, &iface);
-  va_end(ap);
-
-  if (parsed) {
-    return wl_proxy_marshal_array_flags(proxy, opcode, interface, version, flags, args);
-  }
-  if ((flags & kWlMarshalFlagDestroy) != 0u) {
-    cleanup_destroyed_proxy(proxy);
-  }
-  auto real_maf = resolve_wl_fn<PFN_marshal_array_flags>("wl_proxy_marshal_array_flags",
-                                                         g_real_marshal_array_flags);
-  if (real_maf) {
-    return real_maf(proxy, opcode, interface, version, flags, args);
-  }
-  return nullptr;
-}
-
 __attribute__((visibility("default"))) void wl_proxy_marshal_array(wl_proxy* proxy, uint32_t opcode,
                                                                    WlArgument* args) {
   auto real_fn = resolve_wl_fn<PFN_marshal_array>("wl_proxy_marshal_array", g_real_marshal_array);
@@ -1228,18 +1701,6 @@ __attribute__((visibility("default"))) void wl_proxy_marshal_array(wl_proxy* pro
     return;
   }
   real_fn(proxy, opcode, args);
-}
-
-__attribute__((visibility("default"))) void wl_proxy_marshal(wl_proxy* proxy, uint32_t opcode,
-                                                             ...) {
-  WlArgument args[dolphin_hud::wl_hook::kWlClosureMaxArgs]{};
-  va_list ap;
-  va_start(ap, opcode);
-  const bool parsed = parse_method_args(proxy, opcode, ap, args, nullptr);
-  va_end(ap);
-  if (parsed) {
-    wl_proxy_marshal_array(proxy, opcode, args);
-  }
 }
 
 __attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_array_constructor(
@@ -1255,19 +1716,6 @@ __attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_array_construc
   return res;
 }
 
-__attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_constructor(
-    wl_proxy* proxy, uint32_t opcode, const WlInterface* interface, ...) {
-  WlArgument args[dolphin_hud::wl_hook::kWlClosureMaxArgs]{};
-  va_list ap;
-  va_start(ap, interface);
-  const bool parsed = parse_method_args(proxy, opcode, ap, args, nullptr);
-  va_end(ap);
-  if (parsed) {
-    return wl_proxy_marshal_array_constructor(proxy, opcode, args, interface);
-  }
-  return nullptr;
-}
-
 __attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_array_constructor_versioned(
     wl_proxy* proxy, uint32_t opcode, WlArgument* args, const WlInterface* interface,
     uint32_t version) {
@@ -1280,19 +1728,6 @@ __attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_array_construc
     record_constructed_proxy(iface, opcode, args, res);
   }
   return res;
-}
-
-__attribute__((visibility("default"))) wl_proxy* wl_proxy_marshal_constructor_versioned(
-    wl_proxy* proxy, uint32_t opcode, const WlInterface* interface, uint32_t version, ...) {
-  WlArgument args[dolphin_hud::wl_hook::kWlClosureMaxArgs]{};
-  va_list ap;
-  va_start(ap, version);
-  const bool parsed = parse_method_args(proxy, opcode, ap, args, nullptr);
-  va_end(ap);
-  if (parsed) {
-    return wl_proxy_marshal_array_constructor_versioned(proxy, opcode, args, interface, version);
-  }
-  return nullptr;
 }
 
 __attribute__((visibility("default"))) void wl_proxy_destroy(wl_proxy* proxy) {

@@ -483,6 +483,9 @@ TEST_CASE("Input Manager") {
     CHECK(wl_hook::wl_pointer_slot_count(7, 11) == 9);
     CHECK(wl_hook::wl_pointer_slot_count(8, 11) == 10);
     CHECK(wl_hook::wl_pointer_slot_count(9, 11) == 11);
+    CHECK(wl_hook::wl_pointer_slot_count(10, 12) == 11);
+    CHECK(wl_hook::wl_pointer_slot_count(11, 12) == 12);
+    CHECK(wl_hook::wl_pointer_slot_count(11, 11) == 11);
     CHECK(wl_hook::wl_pointer_slot_count(9, 6) == 6);
     CHECK(wl_hook::wl_pointer_slot_count(1, -1) == 0);
 

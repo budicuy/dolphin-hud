@@ -83,7 +83,9 @@ inline size_t wl_pointer_slot_count(uint32_t version, int iface_event_count) noe
     return 0;
   }
   size_t ver_slots = 5;
-  if (version >= 9) {
+  if (version >= 11) {
+    ver_slots = 12;
+  } else if (version >= 9) {
     ver_slots = 11;
   } else if (version >= 8) {
     ver_slots = 10;
