@@ -12,7 +12,7 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
-#include <unordered_map>
+#include <map>
 
 namespace {
 
@@ -357,17 +357,19 @@ struct ConstraintState {
 // sync_pointer_cursor_state() dispatches an outbound set_cursor/set_shape request.
 std::mutex g_cursor_rpc_mutex;
 std::mutex g_state_mutex;
-std::unordered_map<void*, PointerState> g_pointers;
-std::unordered_map<void*, KeyboardState> g_keyboards;
-std::unordered_map<void*, RelativePointerState> g_rel_pointers;
-std::unordered_map<void*, ConstraintState> g_constraints;
-std::unordered_map<void*, void*> g_shape_device_to_pointer;
-std::unordered_map<void*, void*> g_rel_to_pointer_hint;
+uintptr_t proxy_key(const void* p) noexcept { return reinterpret_cast<uintptr_t>(p); }
+
+// Ordered by integer address for deterministic iteration across all proxy tables.
+std::map<uintptr_t, PointerState> g_pointers;
+std::map<uintptr_t, KeyboardState> g_keyboards;
+std::map<uintptr_t, RelativePointerState> g_rel_pointers;
+std::map<uintptr_t, ConstraintState> g_constraints;
+std::map<uintptr_t, void*> g_shape_device_to_pointer;
+std::map<uintptr_t, void*> g_rel_to_pointer_hint;
 
 void update_constrained_flag_locked() noexcept {
   bool constrained = false;
-  for (const auto& [_, cs] :
-       g_constraints) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
+  for (const auto& [_, cs] : g_constraints) {
     if (cs.active || !cs.has_listener) {
       constrained = true;
       break;
@@ -378,8 +380,7 @@ void update_constrained_flag_locked() noexcept {
 
 void update_cursor_hidden_flag_locked() noexcept {
   bool any_hidden = false;
-  for (const auto& [_, ps] :
-       g_pointers) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
+  for (const auto& [_, ps] : g_pointers) {
     if (ps.cursor_hidden_by_us) {
       any_hidden = true;
       break;
@@ -396,17 +397,17 @@ void cleanup_destroyed_proxy(void* proxy) noexcept {
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
 
-    bool ptr_removed = (g_pointers.erase(proxy) > 0);
+    bool ptr_removed = (g_pointers.erase(proxy_key(proxy)) > 0);
     bool cursor_hidden_changed = ptr_removed;
-    notify_kbd_leave = (g_keyboards.erase(proxy) > 0);
-    g_rel_pointers.erase(proxy);
-    g_rel_to_pointer_hint.erase(proxy);
-    g_shape_device_to_pointer.erase(proxy);
+    notify_kbd_leave = (g_keyboards.erase(proxy_key(proxy)) > 0);
+    g_rel_pointers.erase(proxy_key(proxy));
+    g_rel_to_pointer_hint.erase(proxy_key(proxy));
+    g_shape_device_to_pointer.erase(proxy_key(proxy));
 
     bool removed_active_lock = false;
     bool removed_active_confine = false;
     bool constraint_removed = false;
-    if (auto cit = g_constraints.find(proxy); cit != g_constraints.end()) {
+    if (auto cit = g_constraints.find(proxy_key(proxy)); cit != g_constraints.end()) {
       constraint_removed = true;
       if (cit->second.active) {
         if (cit->second.is_lock) {
@@ -434,20 +435,18 @@ void cleanup_destroyed_proxy(void* proxy) noexcept {
         ++it;
       }
     }
-    for (auto& [_, rs] :
-         g_rel_pointers) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
+    for (auto& [_, rs] : g_rel_pointers) {
       if (rs.pointer_proxy == proxy) {
         rs.pointer_proxy = nullptr;
       }
     }
-    for (auto& [_, cs] :
-         g_constraints) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
+    for (auto& [_, cs] : g_constraints) {
       if (cs.pointer_proxy == proxy) {
         cs.pointer_proxy = nullptr;
       }
     }
 
-    for (auto& [_, ps] : g_pointers) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
+    for (auto& [_, ps] : g_pointers) {
       if (ps.saved_cursor_surface == proxy) {
         ps.saved_cursor_surface = nullptr;
         if (ps.cursor_mode == CursorMode::Surface) {
@@ -474,8 +473,7 @@ void cleanup_destroyed_proxy(void* proxy) noexcept {
       update_constrained_flag_locked();
       if (removed_active_lock) {
         bool any_lock = false;
-        for (const auto& [_, cs] :
-             g_constraints) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
+        for (const auto& [_, cs] : g_constraints) {
           if (cs.is_lock && cs.active) {
             any_lock = true;
             break;
@@ -485,8 +483,7 @@ void cleanup_destroyed_proxy(void* proxy) noexcept {
       }
       if (removed_active_confine) {
         bool any_confine = false;
-        for (const auto& [_, cs] :
-             g_constraints) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
+        for (const auto& [_, cs] : g_constraints) {
           if (!cs.is_lock && cs.active) {
             any_confine = true;
             break;
@@ -532,7 +529,7 @@ void sync_pointer_cursor_state(void* ptr_proxy) noexcept {
 
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(ptr_proxy);
+    auto it = g_pointers.find(proxy_key(ptr_proxy));
     if (it == g_pointers.end()) {
       return;
     }
@@ -594,10 +591,9 @@ void sync_all_pointer_cursors() noexcept {
   size_t count = 0;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    for (const auto& [ptr, _] :
-         g_pointers) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
+    for (const auto& [ptr, _] : g_pointers) {
       if (count >= 8) break;
-      ptrs[count++] = ptr;
+      ptrs[count++] = reinterpret_cast<void*>(ptr);
     }
   }
   for (size_t i = 0; i < count; ++i) {
@@ -614,7 +610,7 @@ void wrap_ptr_enter(void* /*data*/, wl_pointer* pointer, uint32_t serial, wl_sur
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(pointer);
+    auto it = g_pointers.find(proxy_key(pointer));
     if (it == g_pointers.end()) return;
     it->second.last_enter_serial = serial;
     it->second.last_surface = surface;
@@ -638,7 +634,7 @@ void wrap_ptr_leave(void* /*data*/, wl_pointer* pointer, uint32_t serial, wl_sur
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(pointer);
+    auto it = g_pointers.find(proxy_key(pointer));
     if (it == g_pointers.end()) return;
     it->second.last_enter_serial = 0;
     it->second.last_surface = nullptr;
@@ -661,7 +657,7 @@ void wrap_ptr_motion(void* /*data*/, wl_pointer* pointer, uint32_t time, int32_t
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(pointer);
+    auto it = g_pointers.find(proxy_key(pointer));
     if (it == g_pointers.end()) return;
     if (!suppressed && it->second.slot_count > 2) {
       fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[2]);
@@ -688,7 +684,7 @@ void wrap_ptr_button(void* /*data*/, wl_pointer* pointer, uint32_t serial, uint3
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(pointer);
+    auto it = g_pointers.find(proxy_key(pointer));
     if (it == g_pointers.end()) return;
     forward = it->second.tracker.should_forward_button(button, state, suppressed);
     if (forward && it->second.slot_count > 3) {
@@ -712,7 +708,7 @@ void wrap_ptr_axis(void* /*data*/, wl_pointer* pointer, uint32_t time, uint32_t 
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(pointer);
+    auto it = g_pointers.find(proxy_key(pointer));
     if (it == g_pointers.end()) return;
     if (!suppressed && it->second.slot_count > 4) {
       fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[4]);
@@ -737,7 +733,7 @@ void wrap_ptr_frame(void* /*data*/, wl_pointer* pointer) {
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(pointer);
+    auto it = g_pointers.find(proxy_key(pointer));
     if (it == g_pointers.end()) return;
     if (it->second.slot_count > 5) {
       fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[5]);
@@ -753,7 +749,7 @@ void wrap_ptr_axis_source(void* /*data*/, wl_pointer* pointer, uint32_t axis_sou
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(pointer);
+    auto it = g_pointers.find(proxy_key(pointer));
     if (it == g_pointers.end() || it->second.slot_count <= 6) return;
     fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[6]);
     orig_data = it->second.orig_data;
@@ -767,7 +763,7 @@ void wrap_ptr_axis_stop(void* /*data*/, wl_pointer* pointer, uint32_t time, uint
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(pointer);
+    auto it = g_pointers.find(proxy_key(pointer));
     if (it == g_pointers.end() || it->second.slot_count <= 7) return;
     fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[7]);
     orig_data = it->second.orig_data;
@@ -781,7 +777,7 @@ void wrap_ptr_axis_discrete(void* /*data*/, wl_pointer* pointer, uint32_t axis, 
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(pointer);
+    auto it = g_pointers.find(proxy_key(pointer));
     if (it == g_pointers.end() || it->second.slot_count <= 8) return;
     fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[8]);
     orig_data = it->second.orig_data;
@@ -795,7 +791,7 @@ void wrap_ptr_axis_value120(void* /*data*/, wl_pointer* pointer, uint32_t axis, 
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(pointer);
+    auto it = g_pointers.find(proxy_key(pointer));
     if (it == g_pointers.end() || it->second.slot_count <= 9) return;
     fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[9]);
     orig_data = it->second.orig_data;
@@ -809,7 +805,7 @@ void wrap_ptr_axis_rel_dir(void* /*data*/, wl_pointer* pointer, uint32_t axis, u
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(pointer);
+    auto it = g_pointers.find(proxy_key(pointer));
     if (it == g_pointers.end() || it->second.slot_count <= 10) return;
     fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[10]);
     orig_data = it->second.orig_data;
@@ -823,7 +819,7 @@ void wrap_ptr_warp(void* /*data*/, wl_pointer* pointer, int32_t sx, int32_t sy) 
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_pointers.find(pointer);
+    auto it = g_pointers.find(proxy_key(pointer));
     if (it == g_pointers.end() || it->second.slot_count <= 11) return;
     fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[11]);
     orig_data = it->second.orig_data;
@@ -836,7 +832,7 @@ void wrap_kbd_keymap(void* /*data*/, wl_keyboard* kbd, uint32_t format, int32_t 
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_keyboards.find(kbd);
+    auto it = g_keyboards.find(proxy_key(kbd));
     if (it == g_keyboards.end() || it->second.slot_count <= 0) return;
     fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[0]);
     orig_data = it->second.orig_data;
@@ -850,7 +846,7 @@ void wrap_kbd_enter(void* /*data*/, wl_keyboard* kbd, uint32_t serial, wl_surfac
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_keyboards.find(kbd);
+    auto it = g_keyboards.find(proxy_key(kbd));
     if (it == g_keyboards.end() || it->second.slot_count <= 1) return;
     fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[1]);
     orig_data = it->second.orig_data;
@@ -864,7 +860,7 @@ void wrap_kbd_leave(void* /*data*/, wl_keyboard* kbd, uint32_t serial, wl_surfac
   bool found = false;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_keyboards.find(kbd);
+    auto it = g_keyboards.find(proxy_key(kbd));
     if (it != g_keyboards.end()) {
       found = true;
       it->second.tracker.game_keys_down.reset();
@@ -894,7 +890,7 @@ void wrap_kbd_key(void* /*data*/, wl_keyboard* kbd, uint32_t serial, uint32_t ti
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_keyboards.find(kbd);
+    auto it = g_keyboards.find(proxy_key(kbd));
     if (it == g_keyboards.end()) return;
     const bool forward = it->second.tracker.should_forward_key(key, state, suppressed);
     if (forward && it->second.slot_count > 3) {
@@ -913,7 +909,7 @@ void wrap_kbd_modifiers(void* /*data*/, wl_keyboard* kbd, uint32_t serial, uint3
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_keyboards.find(kbd);
+    auto it = g_keyboards.find(proxy_key(kbd));
     if (it == g_keyboards.end() || it->second.slot_count <= 4) return;
     fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[4]);
     orig_data = it->second.orig_data;
@@ -926,7 +922,7 @@ void wrap_kbd_repeat_info(void* /*data*/, wl_keyboard* kbd, int32_t rate, int32_
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_keyboards.find(kbd);
+    auto it = g_keyboards.find(proxy_key(kbd));
     if (it == g_keyboards.end() || it->second.slot_count <= 5) return;
     fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[5]);
     orig_data = it->second.orig_data;
@@ -943,7 +939,7 @@ void wrap_rel_motion(void* /*data*/, zwp_relative_pointer_v1* rel, uint32_t utim
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_rel_pointers.find(rel);
+    auto it = g_rel_pointers.find(proxy_key(rel));
     if (it == g_rel_pointers.end()) return;
     ptr_proxy = it->second.pointer_proxy;
     fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[0]);
@@ -966,7 +962,7 @@ void wrap_locked_locked(void* /*data*/, zwp_locked_pointer_v1* locked_ptr) {
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_constraints.find(locked_ptr);
+    auto it = g_constraints.find(proxy_key(locked_ptr));
     if (it != g_constraints.end()) {
       it->second.active = true;
       fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[0]);
@@ -984,7 +980,7 @@ void wrap_locked_unlocked(void* /*data*/, zwp_locked_pointer_v1* locked_ptr) {
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_constraints.find(locked_ptr);
+    auto it = g_constraints.find(proxy_key(locked_ptr));
     if (it != g_constraints.end()) {
       it->second.active = false;
       fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[1]);
@@ -1002,7 +998,7 @@ void wrap_confined_confined(void* /*data*/, zwp_confined_pointer_v1* confined_pt
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_constraints.find(confined_ptr);
+    auto it = g_constraints.find(proxy_key(confined_ptr));
     if (it != g_constraints.end()) {
       it->second.active = true;
       fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[0]);
@@ -1020,7 +1016,7 @@ void wrap_confined_unconfined(void* /*data*/, zwp_confined_pointer_v1* confined_
   void* orig_data = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    auto it = g_constraints.find(confined_ptr);
+    auto it = g_constraints.find(proxy_key(confined_ptr));
     if (it != g_constraints.end()) {
       it->second.active = false;
       fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[1]);
@@ -1101,7 +1097,7 @@ bool should_suppress_request(wl_proxy* proxy, uint32_t opcode, WlArgument* args,
   if (std::strcmp(iface->name, "wl_pointer") == 0 && opcode == 0u /* set_cursor */) {
     if (args) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      auto& ps = g_pointers[proxy];
+      auto& ps = g_pointers[proxy_key(proxy)];
       ps.cursor_mode = CursorMode::Surface;
       ps.saved_cursor_surface = args[1].o;
       ps.saved_hx = args[2].i;
@@ -1125,9 +1121,9 @@ bool should_suppress_request(wl_proxy* proxy, uint32_t opcode, WlArgument* args,
     void* ptr_proxy = nullptr;
     if (args) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      auto sit = g_shape_device_to_pointer.find(proxy);
+      auto sit = g_shape_device_to_pointer.find(proxy_key(proxy));
       if (sit != g_shape_device_to_pointer.end() && sit->second != nullptr) {
-        auto pit = g_pointers.find(sit->second);
+        auto pit = g_pointers.find(proxy_key(sit->second));
         if (pit != g_pointers.end()) {
           ptr_proxy = sit->second;
           pit->second.cursor_mode = CursorMode::Shape;
@@ -1164,19 +1160,19 @@ void record_constructed_proxy(const WlInterface* iface, uint32_t opcode, WlArgum
   if (std::strcmp(iface->name, "wp_cursor_shape_manager_v1") == 0 &&
       opcode == 1u /* get_pointer */) {
     if (args[1].o != nullptr) {
-      g_shape_device_to_pointer[new_proxy] = args[1].o;
-      if (auto pit = g_pointers.find(args[1].o); pit != g_pointers.end()) {
+      g_shape_device_to_pointer[proxy_key(new_proxy)] = args[1].o;
+      if (auto pit = g_pointers.find(proxy_key(args[1].o)); pit != g_pointers.end()) {
         pit->second.cursor_shape_device_proxy = new_proxy;
       }
     }
   } else if (std::strcmp(iface->name, "zwp_relative_pointer_manager_v1") == 0 &&
              opcode == 1u /* get_relative_pointer */) {
     if (args[1].o != nullptr) {
-      g_rel_to_pointer_hint[new_proxy] = args[1].o;
+      g_rel_to_pointer_hint[proxy_key(new_proxy)] = args[1].o;
     }
   } else if (std::strcmp(iface->name, "zwp_pointer_constraints_v1") == 0 &&
              (opcode == 1u /* lock_pointer */ || opcode == 2u /* confine_pointer */)) {
-    ConstraintState& cs = g_constraints[new_proxy];
+    ConstraintState& cs = g_constraints[proxy_key(new_proxy)];
     cs.is_lock = (opcode == 1u);
     cs.active = false;
     cs.has_listener = false;
@@ -1663,7 +1659,7 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
     bool inserted = false;
     {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      auto [it, is_new] = g_pointers.try_emplace(proxy);
+      auto [it, is_new] = g_pointers.try_emplace(proxy_key(proxy));
       PointerState& ps = it->second;
       if (ps.slot_count == 0) {
         inserted = is_new;
@@ -1682,7 +1678,7 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
       dolphin_hud::set_wayland_hook_active(true);
     } else if (inserted) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      g_pointers.erase(proxy);
+      g_pointers.erase(proxy_key(proxy));
     }
     return rc;
   }
@@ -1692,7 +1688,7 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
     bool inserted = false;
     {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      auto [it, is_new] = g_keyboards.try_emplace(proxy);
+      auto [it, is_new] = g_keyboards.try_emplace(proxy_key(proxy));
       KeyboardState& ks = it->second;
       if (ks.slot_count == 0) {
         inserted = is_new;
@@ -1711,7 +1707,7 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
       dolphin_hud::set_wayland_hook_active(true);
     } else if (inserted) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      g_keyboards.erase(proxy);
+      g_keyboards.erase(proxy_key(proxy));
     }
     return rc;
   }
@@ -1720,12 +1716,12 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
     bool inserted = false;
     {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      auto [it, is_new] = g_rel_pointers.try_emplace(proxy);
+      auto [it, is_new] = g_rel_pointers.try_emplace(proxy_key(proxy));
       if (is_new) {
         inserted = true;
         it->second.orig_listener[0] = (iface->event_count > 0) ? implementation[0] : nullptr;
         it->second.orig_data = data;
-        auto hint_it = g_rel_to_pointer_hint.find(proxy);
+        auto hint_it = g_rel_to_pointer_hint.find(proxy_key(proxy));
         it->second.pointer_proxy =
             (hint_it != g_rel_to_pointer_hint.end()) ? hint_it->second : nullptr;
       }
@@ -1734,7 +1730,7 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
         real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_rel_pointer_listener), proxy);
     if (rc != 0 && inserted) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      g_rel_pointers.erase(proxy);
+      g_rel_pointers.erase(proxy_key(proxy));
     }
     return rc;
   }
@@ -1743,7 +1739,7 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
     bool inserted = false;
     {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      auto [it, is_new] = g_constraints.try_emplace(proxy);
+      auto [it, is_new] = g_constraints.try_emplace(proxy_key(proxy));
       ConstraintState& cs = it->second;
       if (!cs.has_listener) {
         inserted = is_new;
@@ -1759,7 +1755,7 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
         real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_locked_listener), proxy);
     if (rc != 0 && inserted) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      g_constraints.erase(proxy);
+      g_constraints.erase(proxy_key(proxy));
       update_constrained_flag_locked();
     }
     return rc;
@@ -1769,7 +1765,7 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
     bool inserted = false;
     {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      auto [it, is_new] = g_constraints.try_emplace(proxy);
+      auto [it, is_new] = g_constraints.try_emplace(proxy_key(proxy));
       ConstraintState& cs = it->second;
       if (!cs.has_listener) {
         inserted = is_new;
@@ -1785,7 +1781,7 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
         real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_confined_listener), proxy);
     if (rc != 0 && inserted) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
-      g_constraints.erase(proxy);
+      g_constraints.erase(proxy_key(proxy));
       update_constrained_flag_locked();
     }
     return rc;
