@@ -449,8 +449,8 @@ TEST_CASE("Input Manager") {
 
     // "2u?o" (version prefix + nullable object)
     int dummy_surface = 99;
-    REQUIRE(
-        parse_helper("2u?o", args, wl_hook::kWlClosureMaxArgs, &count, uint32_t{42}, &dummy_surface));
+    REQUIRE(parse_helper("2u?o", args, wl_hook::kWlClosureMaxArgs, &count, uint32_t{42},
+                         &dummy_surface));
     CHECK(count == 2);
     CHECK(args[0].u == 42u);
     CHECK(args[1].o == &dummy_surface);

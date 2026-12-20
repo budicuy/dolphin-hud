@@ -660,9 +660,8 @@ void InputManager::sync_grab_state(ImGuiIO& io, const HudConfig& cfg) {
   auto should_draw_sw_cursor = [&]() noexcept {
     const bool evdev_grabbed = (evdev_backend_ && evdev_backend_->is_mouse_grabbed());
     const bool x11_cursor_hidden = (x11_backend_ && x11_backend_->is_pointer_cursor_hidden());
-    const bool wl_sw_cursor = is_wayland_hook_active() &&
-                              (is_wayland_cursor_hidden_by_hook() ||
-                               is_wayland_pointer_constrained());
+    const bool wl_sw_cursor = is_wayland_hook_active() && (is_wayland_cursor_hidden_by_hook() ||
+                                                           is_wayland_pointer_constrained());
     return evdev_grabbed || x11_cursor_hidden || wl_sw_cursor;
   };
 

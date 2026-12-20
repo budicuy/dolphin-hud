@@ -391,9 +391,8 @@ void sync_pointer_cursor_state(void* ptr_proxy) noexcept {
     }
   }
 
-  auto fn_maf =
-      resolve_wl_fn<PFN_marshal_array_flags>("wl_proxy_marshal_array_flags",
-                                             g_real_marshal_array_flags);
+  auto fn_maf = resolve_wl_fn<PFN_marshal_array_flags>("wl_proxy_marshal_array_flags",
+                                                       g_real_marshal_array_flags);
   if (!fn_maf) return;
 
   if (do_hide) {
@@ -817,17 +816,9 @@ void wrap_confined_unconfined(void* /*data*/, zwp_confined_pointer_v1* confined_
 }
 
 WlPointerListener g_wrapped_pointer_listener = {
-    wrap_ptr_enter,
-    wrap_ptr_leave,
-    wrap_ptr_motion,
-    wrap_ptr_button,
-    wrap_ptr_axis,
-    wrap_ptr_frame,
-    wrap_ptr_axis_source,
-    wrap_ptr_axis_stop,
-    wrap_ptr_axis_discrete,
-    wrap_ptr_axis_value120,
-    wrap_ptr_axis_rel_dir,
+    wrap_ptr_enter,         wrap_ptr_leave,         wrap_ptr_motion,       wrap_ptr_button,
+    wrap_ptr_axis,          wrap_ptr_frame,         wrap_ptr_axis_source,  wrap_ptr_axis_stop,
+    wrap_ptr_axis_discrete, wrap_ptr_axis_value120, wrap_ptr_axis_rel_dir,
 };
 
 WlKeyboardListener g_wrapped_keyboard_listener = {
@@ -990,23 +981,39 @@ bool parse_method_args(wl_proxy* proxy, uint32_t opcode, va_list ap, WlArgument*
 extern "C" {
 __attribute__((visibility("hidden"), used)) void* g_dhud_real_dlsym_raw = nullptr;
 
-__attribute__((visibility("hidden"), used)) void* dolphin_hud_dlsym_slow(void* handle,
-                                                                         const char* symbol) {
+// Zero-TLS, sanitizer-free bootstrap resolver safe to invoke from early LD_PRELOAD init
+// (e.g. libclang_rt.asan calling dlsym(RTLD_NEXT, ...) before libdolphin_hud.so's constructor).
+__attribute__((visibility("hidden"), used, no_sanitize("address", "thread", "undefined"))) void*
+dolphin_hud_bootstrap_real_dlsym() {
+  void* fn = __atomic_load_n(&g_dhud_real_dlsym_raw, __ATOMIC_ACQUIRE);
+  if (fn) {
+    return fn;
+  }
+  fn = dlvsym(RTLD_NEXT, "dlsym", "GLIBC_2.2.5");
+  if (!fn) {
+    fn = dlvsym(RTLD_NEXT, "dlsym", "GLIBC_2.34");
+  }
+  if (fn) {
+    __atomic_store_n(&g_dhud_real_dlsym_raw, fn, __ATOMIC_RELEASE);
+  }
+  return fn;
+}
+
+__attribute__((visibility("hidden"), used, no_sanitize("address", "thread", "undefined"))) void*
+dolphin_hud_dlsym_slow(void* handle, const char* symbol) {
   if (!symbol) {
     return nullptr;
   }
-  void* real_fn = dolphin_hud::real_dlsym_cached_ptr();
+  void* real_fn = dolphin_hud_bootstrap_real_dlsym();
   if (!real_fn) {
-    dolphin_hud::init_real_dlsym();
-    real_fn = dolphin_hud::real_dlsym_cached_ptr();
-    if (real_fn) {
-      __atomic_store_n(&g_dhud_real_dlsym_raw, real_fn, __ATOMIC_RELEASE);
-    }
+    return nullptr;
   }
+  using PFN_dlsym = void* (*)(void*, const char*);
+  auto raw_dlsym = reinterpret_cast<PFN_dlsym>(real_fn);
   if (handle == RTLD_NEXT) {
-    return dolphin_hud::real_dlsym(handle, symbol);
+    return raw_dlsym(handle, symbol);
   }
-  void* real_sym = dolphin_hud::real_dlsym(handle, symbol);
+  void* real_sym = raw_dlsym(handle, symbol);
   if (!real_sym || !dolphin_hud::wl_hook::is_wayland_intercepted_symbol(symbol)) {
     return real_sym;
   }
@@ -1018,16 +1025,14 @@ __attribute__((visibility("hidden"), used)) void* dolphin_hud_dlsym_slow(void* h
 }  // extern "C"
 
 __attribute__((constructor)) static void dolphin_hud_wayland_hooks_init() {
+  dolphin_hud_bootstrap_real_dlsym();
   dolphin_hud::init_real_dlsym();
-  void* fn = dolphin_hud::real_dlsym_cached_ptr();
-  if (fn) {
-    __atomic_store_n(&g_dhud_real_dlsym_raw, fn, __ATOMIC_RELEASE);
-  }
 }
 
 #if defined(__x86_64__)
-// Decision 1a: preserve exact caller return address on [rsp] when handle == RTLD_NEXT so sibling
-// LD_PRELOAD layers (e.g. Steam Overlay, MangoHud) never resolve back to themselves.
+// Decision 1a: preserve exact caller return address on [rsp] when handle == RTLD_NEXT (including
+// on the very first call before constructors run) so sibling LD_PRELOAD layers (ASan, Steam
+// Overlay, MangoHud) never resolve back to themselves or crash in early TLS/sanitizer init.
 __asm__(
     ".text\n"
     ".p2align 4\n"
@@ -1038,8 +1043,20 @@ __asm__(
     "  jne .Ldhud_dlsym_slow\n"
     "  movq g_dhud_real_dlsym_raw(%rip), %rax\n"
     "  testq %rax, %rax\n"
-    "  jz .Ldhud_dlsym_slow\n"
+    "  jnz .Ldhud_dlsym_tail_jmp\n"
+    "  pushq %rdi\n"
+    "  pushq %rsi\n"
+    "  subq $8, %rsp\n"
+    "  call dolphin_hud_bootstrap_real_dlsym\n"
+    "  addq $8, %rsp\n"
+    "  popq %rsi\n"
+    "  popq %rdi\n"
+    "  testq %rax, %rax\n"
+    "  jz .Ldhud_dlsym_ret_null\n"
+    ".Ldhud_dlsym_tail_jmp:\n"
     "  jmpq *%rax\n"
+    ".Ldhud_dlsym_ret_null:\n"
+    "  ret\n"
     ".Ldhud_dlsym_slow:\n"
     "  jmp dolphin_hud_dlsym_slow\n"
     ".size dlsym, .-dlsym\n");
@@ -1068,8 +1085,8 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
 
   if (std::strcmp(iface->name, "wl_pointer") == 0) {
     const size_t slots = dolphin_hud::wl_hook::wl_pointer_slot_count(ver, iface->event_count);
-    const int rc = real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_pointer_listener),
-                           proxy);
+    const int rc =
+        real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_pointer_listener), proxy);
     if (rc == 0) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
       PointerState& ps = g_pointers[proxy];
@@ -1087,8 +1104,8 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
 
   if (std::strcmp(iface->name, "wl_keyboard") == 0) {
     const size_t slots = dolphin_hud::wl_hook::wl_keyboard_slot_count(ver, iface->event_count);
-    const int rc = real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_keyboard_listener),
-                           proxy);
+    const int rc =
+        real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_keyboard_listener), proxy);
     if (rc == 0) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
       KeyboardState& ks = g_keyboards[proxy];
@@ -1105,8 +1122,8 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
   }
 
   if (std::strcmp(iface->name, "zwp_relative_pointer_v1") == 0) {
-    const int rc = real_fn(
-        proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_rel_pointer_listener), proxy);
+    const int rc =
+        real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_rel_pointer_listener), proxy);
     if (rc == 0) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
       RelativePointerState& rs = g_rel_pointers[proxy];
@@ -1119,8 +1136,8 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
   }
 
   if (std::strcmp(iface->name, "zwp_locked_pointer_v1") == 0) {
-    const int rc = real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_locked_listener),
-                           proxy);
+    const int rc =
+        real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_locked_listener), proxy);
     if (rc == 0) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
       ConstraintState& cs = g_constraints[proxy];
@@ -1135,8 +1152,8 @@ __attribute__((visibility("default"))) int wl_proxy_add_listener(wl_proxy* proxy
   }
 
   if (std::strcmp(iface->name, "zwp_confined_pointer_v1") == 0) {
-    const int rc = real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_confined_listener),
-                           proxy);
+    const int rc =
+        real_fn(proxy, reinterpret_cast<void (**)(void)>(&g_wrapped_confined_listener), proxy);
     if (rc == 0) {
       std::lock_guard<std::mutex> lock(g_state_mutex);
       ConstraintState& cs = g_constraints[proxy];

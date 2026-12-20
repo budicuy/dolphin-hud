@@ -29,7 +29,8 @@ struct WaylandHookEvent {
 void set_game_input_suppressed(bool suppressed) noexcept;
 bool is_game_input_suppressed() noexcept;
 
-// Internal dlsym bypass so dolphin-hud resolves symbols without looping through its LD_PRELOAD hook.
+// Internal dlsym bypass so dolphin-hud resolves symbols without looping through its LD_PRELOAD
+// hook.
 void init_real_dlsym() noexcept;
 void* real_dlsym_cached_ptr() noexcept;
 void* real_dlsym(void* handle, const char* symbol) noexcept;

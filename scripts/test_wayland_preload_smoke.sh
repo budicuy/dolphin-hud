@@ -18,7 +18,8 @@ trap 'rm -rf "$TMPDIR"' EXIT
 # Detect optional ASan runtime so this smoke test also runs cleanly on sanitizer builds.
 PRELOAD_PREFIX="$LIB_SO"
 if command -v readelf >/dev/null 2>&1; then
-    if readelf -d "$LIB_SO" 2>/dev/null | grep -q "NEEDED.*libclang_rt\.asan"; then
+    if readelf -d "$LIB_SO" 2>/dev/null | awk '/NEEDED.*libclang_rt\.asan/ {found=1} END {exit !found}' || \
+       readelf -s "$LIB_SO" 2>/dev/null | awk '/__asan_/ {found=1} END {exit !found}'; then
         ASAN_RT="$("$CC" -print-file-name=libclang_rt.asan-x86_64.so 2>/dev/null || true)"
         if [ -n "$ASAN_RT" ] && [ -f "$ASAN_RT" ]; then
             PRELOAD_PREFIX="${ASAN_RT}:${LIB_SO}"

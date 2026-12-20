@@ -54,8 +54,9 @@ inline bool parse_wl_signature_args(const char* signature, va_list ap, WlArgumen
         arg.o = va_arg(ap, void*);
         break;
       case 'n': {
-        // On LP64 x86-64, reading uintptr_t safely consumes both NULL pointers (wl_proxy_marshal_flags)
-        // and uint32_t new_id values without desynchronizing subsequent varargs.
+        // On LP64 x86-64, reading uintptr_t safely consumes both NULL pointers
+        // (wl_proxy_marshal_flags) and uint32_t new_id values without desynchronizing subsequent
+        // varargs.
         const uintptr_t raw = va_arg(ap, uintptr_t);
         arg.n = static_cast<uint32_t>(raw);
         break;
