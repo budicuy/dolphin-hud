@@ -50,6 +50,8 @@ public:
   // In-process event handler for keyboard inputs (evdev, Wayland, or test harness injection)
   void handle_key_event(uint32_t code, bool down, HudConfig& cfg, float display_width,
                         float display_height, ImGuiIO* io = nullptr) noexcept;
+  void clear_keys_down() noexcept;
+  void clear_modifier_keys() noexcept;
 
   // In-process pointer event handler for Wayland/EGL mouse
   void handle_pointer_motion(float x, float y, const HudConfig& cfg, ImGuiIO* io) noexcept;

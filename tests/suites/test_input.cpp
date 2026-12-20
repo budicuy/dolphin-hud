@@ -600,6 +600,47 @@ TEST_CASE("Input Manager") {
     cfg.gui_open = false;
     im.update_for_frame(io, cfg, 1920.0f, 1080.0f);
     CHECK(!is_game_input_suppressed());
+
+    // Regression: Alt+Tab on Wayland can drop KEY_LEFTALT release on wl_keyboard.leave, causing
+    // bare INSERT (bind_toggle_gui={0,110}) to mis-fire as Alt+INSERT (bind_toggle_hud={56,110}).
+    cfg.bind_toggle_gui = Keybind{0, KEY_INSERT};
+    cfg.bind_toggle_hud = Keybind{KEY_LEFTALT, KEY_INSERT};
+    cfg.hud_visible = true;
+    cfg.gui_open = false;
+
+    // Case A: KeyboardLeave clears stuck KEY_LEFTALT
+    push_wayland_hook_event({WaylandHookEventType::Key, KEY_LEFTALT, 1, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::KeyboardLeave, 0, 0, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::Key, KEY_INSERT, 1, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::Key, KEY_INSERT, 0, 0.0f, 0.0f});
+    im.update_for_frame(io, cfg, 1920.0f, 1080.0f);
+    CHECK(cfg.gui_open);
+    CHECK(cfg.hud_visible);
+
+    // Case B: KeyboardModifiers(mods_depressed=0) clears stuck KEY_LEFTALT even without leave
+    cfg.gui_open = false;
+    im.update_for_frame(io, cfg, 1920.0f, 1080.0f);
+    push_wayland_hook_event({WaylandHookEventType::Key, KEY_LEFTALT, 1, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::KeyboardModifiers, 0, 0, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::Key, KEY_INSERT, 1, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::Key, KEY_INSERT, 0, 0.0f, 0.0f});
+    im.update_for_frame(io, cfg, 1920.0f, 1080.0f);
+    CHECK(cfg.gui_open);
+    CHECK(cfg.hud_visible);
+
+    // Case C: Real Alt+INSERT (mods_depressed != 0) still toggles HUD visibility cleanly
+    cfg.gui_open = false;
+    im.update_for_frame(io, cfg, 1920.0f, 1080.0f);
+    push_wayland_hook_event({WaylandHookEventType::Key, KEY_LEFTALT, 1, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::KeyboardModifiers, 8, 0, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::Key, KEY_INSERT, 1, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::Key, KEY_INSERT, 0, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::Key, KEY_LEFTALT, 0, 0.0f, 0.0f});
+    im.update_for_frame(io, cfg, 1920.0f, 1080.0f);
+    CHECK(!cfg.gui_open);
+    CHECK(!cfg.hud_visible);
+
+    cfg.hud_visible = true;
     im.detach_wayland_display(reinterpret_cast<void*>(0x5678));
     set_wayland_hook_active(false);
     set_wayland_pointer_constrained(false);

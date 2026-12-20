@@ -15,6 +15,8 @@ enum class WaylandHookEventType : uint8_t {
   PointerLeave = 6,
   PointerLockedChanged = 7,
   PointerConfinedChanged = 8,
+  KeyboardLeave = 9,
+  KeyboardModifiers = 10,
 };
 
 struct WaylandHookEvent {

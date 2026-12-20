@@ -404,6 +404,23 @@ void InputManager::cancel_keybind_capture() noexcept {
   capture_mod_key_ = 0;
 }
 
+void InputManager::clear_keys_down() noexcept {
+  keys_down_.reset();
+  alt_pressed_ = false;
+}
+
+void InputManager::clear_modifier_keys() noexcept {
+  keys_down_.set(KEY_LEFTALT, false);
+  keys_down_.set(KEY_RIGHTALT, false);
+  keys_down_.set(KEY_LEFTCTRL, false);
+  keys_down_.set(KEY_RIGHTCTRL, false);
+  keys_down_.set(KEY_LEFTSHIFT, false);
+  keys_down_.set(KEY_RIGHTSHIFT, false);
+  keys_down_.set(KEY_LEFTMETA, false);
+  keys_down_.set(KEY_RIGHTMETA, false);
+  alt_pressed_ = false;
+}
+
 void InputManager::handle_key_event(uint32_t code, bool down, HudConfig& cfg,
                                     float /*display_width*/, float /*display_height*/,
                                     ImGuiIO* io) noexcept {
@@ -644,6 +661,14 @@ void InputManager::drain_wayland_hook_events_for_frame(ImGuiIO& io, HudConfig& c
           break;
         case WaylandHookEventType::PointerConfinedChanged:
           wayland_hook_confined_ = (ev.state != 0u);
+          break;
+        case WaylandHookEventType::KeyboardLeave:
+          clear_keys_down();
+          break;
+        case WaylandHookEventType::KeyboardModifiers:
+          if (ev.code == 0u) {
+            clear_modifier_keys();
+          }
           break;
         case WaylandHookEventType::PointerEnter:
         case WaylandHookEventType::PointerLeave:

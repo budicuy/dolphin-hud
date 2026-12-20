@@ -390,12 +390,13 @@ void cleanup_destroyed_proxy(void* proxy) noexcept {
   if (!proxy) return;
   bool notify_unlocked = false;
   bool notify_unconfined = false;
+  bool notify_kbd_leave = false;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
 
     bool ptr_removed = (g_pointers.erase(proxy) > 0);
     bool cursor_hidden_changed = ptr_removed;
-    g_keyboards.erase(proxy);
+    notify_kbd_leave = (g_keyboards.erase(proxy) > 0);
     g_rel_pointers.erase(proxy);
     g_rel_to_pointer_hint.erase(proxy);
     g_shape_device_to_pointer.erase(proxy);
@@ -500,6 +501,10 @@ void cleanup_destroyed_proxy(void* proxy) noexcept {
   if (notify_unconfined) {
     dolphin_hud::push_wayland_hook_event(
         {dolphin_hud::WaylandHookEventType::PointerConfinedChanged, 0, 0, 0.0f, 0.0f});
+  }
+  if (notify_kbd_leave) {
+    dolphin_hud::push_wayland_hook_event(
+        {dolphin_hud::WaylandHookEventType::KeyboardLeave, 0, 0, 0.0f, 0.0f});
   }
 }
 
@@ -849,13 +854,22 @@ void wrap_kbd_enter(void* /*data*/, wl_keyboard* kbd, uint32_t serial, wl_surfac
 void wrap_kbd_leave(void* /*data*/, wl_keyboard* kbd, uint32_t serial, wl_surface* surface) {
   void (*fn)(void*, wl_keyboard*, uint32_t, wl_surface*) = nullptr;
   void* orig_data = nullptr;
+  bool found = false;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
     auto it = g_keyboards.find(kbd);
-    if (it == g_keyboards.end() || it->second.slot_count <= 2) return;
-    fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[2]);
-    orig_data = it->second.orig_data;
+    if (it != g_keyboards.end()) {
+      found = true;
+      it->second.tracker.game_keys_down.reset();
+      if (it->second.slot_count > 2) {
+        fn = reinterpret_cast<decltype(fn)>(it->second.orig_listener[2]);
+        orig_data = it->second.orig_data;
+      }
+    }
   }
+  if (!found) return;
+  dolphin_hud::push_wayland_hook_event(
+      {dolphin_hud::WaylandHookEventType::KeyboardLeave, 0, 0, 0.0f, 0.0f});
   if (fn) fn(orig_data, kbd, serial, surface);
 }
 
@@ -886,6 +900,8 @@ void wrap_kbd_key(void* /*data*/, wl_keyboard* kbd, uint32_t serial, uint32_t ti
 
 void wrap_kbd_modifiers(void* /*data*/, wl_keyboard* kbd, uint32_t serial, uint32_t depressed,
                         uint32_t latched, uint32_t locked, uint32_t group) {
+  dolphin_hud::push_wayland_hook_event(
+      {dolphin_hud::WaylandHookEventType::KeyboardModifiers, depressed, 0, 0.0f, 0.0f});
   void (*fn)(void*, wl_keyboard*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) = nullptr;
   void* orig_data = nullptr;
   {

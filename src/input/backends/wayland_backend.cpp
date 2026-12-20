@@ -519,8 +519,12 @@ void wl_kbd_keymap(void* /*data*/, struct wl_keyboard* /*keyboard*/, uint32_t /*
 void wl_kbd_enter(void* /*data*/, struct wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
                   struct wl_surface* /*surface*/, struct wl_array* /*keys*/) {}
 
-void wl_kbd_leave(void* /*data*/, struct wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
-                  struct wl_surface* /*surface*/) {}
+void wl_kbd_leave(void* data, struct wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
+                  struct wl_surface* /*surface*/) {
+  auto* self = static_cast<WaylandBackend*>(data);
+  if (!self || !self->input_manager()) return;
+  self->input_manager()->clear_keys_down();
+}
 
 void wl_kbd_key(void* data, struct wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
                 uint32_t /*time*/, uint32_t key, uint32_t state) {
@@ -532,9 +536,14 @@ void wl_kbd_key(void* data, struct wl_keyboard* /*keyboard*/, uint32_t /*serial*
                         mgr->active_io());
 }
 
-void wl_kbd_modifiers(void* /*data*/, struct wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
-                      uint32_t /*mods_depressed*/, uint32_t /*mods_latched*/,
-                      uint32_t /*mods_locked*/, uint32_t /*group*/) {}
+void wl_kbd_modifiers(void* data, struct wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
+                      uint32_t mods_depressed, uint32_t /*mods_latched*/, uint32_t /*mods_locked*/,
+                      uint32_t /*group*/) {
+  if (mods_depressed != 0u) return;
+  auto* self = static_cast<WaylandBackend*>(data);
+  if (!self || !self->input_manager()) return;
+  self->input_manager()->clear_modifier_keys();
+}
 
 void wl_kbd_repeat_info(void* /*data*/, struct wl_keyboard* /*keyboard*/, int32_t /*rate*/,
                         int32_t /*delay*/) {}
