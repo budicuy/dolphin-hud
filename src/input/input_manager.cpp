@@ -370,7 +370,7 @@ InputManager::InputManager()
 }
 
 InputManager::~InputManager() {
-  set_x11_game_input_suppressed(false);
+  set_game_input_suppressed(false);
   set_mouse_grab(false);
   set_x11_grab(false);
   if (evdev_backend_) evdev_backend_->shutdown();
@@ -597,6 +597,62 @@ void InputManager::set_x11_grab(bool grab) {
   }
 }
 
+void InputManager::drain_wayland_hook_events_for_frame(ImGuiIO& io, HudConfig& cfg,
+                                                       float display_width, float display_height) {
+  WaylandHookEvent batch[64];
+  while (const size_t n = drain_wayland_hook_events(batch, 64)) {
+    const auto now = std::chrono::steady_clock::now();
+    for (size_t i = 0; i < n; ++i) {
+      const auto& ev = batch[i];
+      switch (ev.type) {
+        case WaylandHookEventType::Key:
+          handle_key_event(ev.code, ev.state != 0u, cfg, display_width, display_height, &io);
+          break;
+        case WaylandHookEventType::PointerMotion: {
+          const bool constrained =
+              wayland_hook_locked_ || wayland_hook_confined_ || is_wayland_pointer_constrained();
+          if (!constrained) {
+            last_wayland_abs_motion_ = now;
+            handle_pointer_motion(ev.x, ev.y, cfg, &io);
+          }
+          break;
+        }
+        case WaylandHookEventType::RelativeMotion: {
+          if (!cfg.gui_open) {
+            break;
+          }
+          const bool constrained =
+              wayland_hook_locked_ || wayland_hook_confined_ || is_wayland_pointer_constrained();
+          const bool abs_stale =
+              (last_wayland_abs_motion_ == std::chrono::steady_clock::time_point{}) ||
+              (now - last_wayland_abs_motion_ > std::chrono::milliseconds(50));
+          if (constrained || abs_stale) {
+            const float nx = std::clamp(cursor_x_ + ev.x, 0.0f, display_width);
+            const float ny = std::clamp(cursor_y_ + ev.y, 0.0f, display_height);
+            handle_pointer_motion(nx, ny, cfg, &io);
+          }
+          break;
+        }
+        case WaylandHookEventType::PointerButton:
+          handle_pointer_button(ev.code, ev.state != 0u, cfg, &io);
+          break;
+        case WaylandHookEventType::PointerAxis:
+          handle_pointer_wheel(ev.x, ev.y, cfg, &io);
+          break;
+        case WaylandHookEventType::PointerLockedChanged:
+          wayland_hook_locked_ = (ev.state != 0u);
+          break;
+        case WaylandHookEventType::PointerConfinedChanged:
+          wayland_hook_confined_ = (ev.state != 0u);
+          break;
+        case WaylandHookEventType::PointerEnter:
+        case WaylandHookEventType::PointerLeave:
+          break;
+      }
+    }
+  }
+}
+
 void InputManager::sync_grab_state(ImGuiIO& io, const HudConfig& cfg) {
   const bool wayland_has_display = (wayland_backend_ && wayland_backend_->has_display());
   const bool x11_override = x11_swapchain_active_.load(std::memory_order_relaxed);
@@ -604,11 +660,14 @@ void InputManager::sync_grab_state(ImGuiIO& io, const HudConfig& cfg) {
   auto should_draw_sw_cursor = [&]() noexcept {
     const bool evdev_grabbed = (evdev_backend_ && evdev_backend_->is_mouse_grabbed());
     const bool x11_cursor_hidden = (x11_backend_ && x11_backend_->is_pointer_cursor_hidden());
-    return evdev_grabbed || x11_cursor_hidden;
+    const bool wl_sw_cursor = is_wayland_hook_active() &&
+                              (is_wayland_cursor_hidden_by_hook() ||
+                               is_wayland_pointer_constrained());
+    return evdev_grabbed || x11_cursor_hidden || wl_sw_cursor;
   };
 
   if (cfg.gui_open && !prev_gui_open_) {
-    set_x11_game_input_suppressed(true);
+    set_game_input_suppressed(true);
     // GUI just opened: center ImGui cursor and grab mouse device so clicks don't leak into game
     if (cursor_x_ < 0.0f || cursor_y_ < 0.0f) {
       cursor_x_ = io.DisplaySize.x * 0.5f;
@@ -624,12 +683,13 @@ void InputManager::sync_grab_state(ImGuiIO& io, const HudConfig& cfg) {
       set_x11_grab(true);
       last_x11_grab_retry_ = std::chrono::steady_clock::now();
     }
-    // Draw ImGui software cursor when evdev holds hardware grab OR X11 hid the native cursor.
+    // Draw ImGui software cursor when evdev holds grab, X11 hid native cursor, or Wayland hook
+    // hides/constrains the OS pointer.
     io.MouseDrawCursor = should_draw_sw_cursor();
   } else if (!cfg.gui_open && prev_gui_open_) {
     // GUI just closed: auto-save current config, release ImGui cursor/inputs, and ungrab mouse back
     // to game
-    set_x11_game_input_suppressed(false);
+    set_game_input_suppressed(false);
     save_config_to_disk(cfg);
     release_imgui_inputs(io);
     io.MouseDrawCursor = false;
@@ -656,7 +716,7 @@ void InputManager::sync_grab_state(ImGuiIO& io, const HudConfig& cfg) {
 void InputManager::update_for_frame(ImGuiIO& io, HudConfig& cfg, float display_width,
                                     float display_height) {
   if (!cfg.enabled) {
-    set_x11_game_input_suppressed(false);
+    set_game_input_suppressed(false);
     if (prev_gui_open_) {
       release_imgui_inputs(io);
       set_mouse_grab(false);
@@ -690,12 +750,17 @@ void InputManager::update_for_frame(ImGuiIO& io, HudConfig& cfg, float display_w
     }
   }
 
-  // 2. Wayland in-process client fallback / X11 fallback (zero-sudo when /dev/input is
-  //    unavailable). An active X11/Xwayland swapchain overrides stale Wayland probes.
+  // 2. Wayland in-process LD_PRELOAD hook queue / fallback WaylandBackend / X11 fallback
+  //    (zero-sudo when /dev/input is unavailable). An active X11/Xwayland swapchain overrides
+  //    stale Wayland probes.
   if (!polled_evdev) {
     const bool wayland_has_display = (wayland_backend_ && wayland_backend_->has_display());
     const bool x11_override = x11_swapchain_active_.load(std::memory_order_relaxed);
-    if (x11_backend_ && (!wayland_has_display || x11_override)) {
+    if (x11_override && x11_backend_) {
+      x11_backend_->poll(*this);
+    } else if (is_wayland_hook_active()) {
+      drain_wayland_hook_events_for_frame(io, cfg, display_width, display_height);
+    } else if (x11_backend_ && !wayland_has_display) {
       x11_backend_->poll(*this);
     } else if (wayland_has_display) {
       wayland_backend_->poll(*this);

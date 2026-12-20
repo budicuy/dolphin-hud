@@ -528,4 +528,77 @@ TEST_CASE("Input Manager") {
     CHECK(dedup.should_emit(1000, 0, -1));
     CHECK(dedup.should_emit(1001, 0, -1));
   }
+
+  SUBCASE("InputManager Wayland Hook Queue Drain, Confined RelativeMotion, & Double-Cursor") {
+    ImGuiContext* prev_ctx = ImGui::GetCurrentContext();
+    ImGuiContext* test_ctx = ImGui::CreateContext();
+    ImGui::SetCurrentContext(test_ctx);
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = ImVec2(1920.0f, 1080.0f);
+    io.DeltaTime = 1.0f / 60.0f;
+    io.ConfigInputTrickleEventQueue = false;
+    unsigned char* font_pixels = nullptr;
+    int font_w = 0, font_h = 0;
+    io.Fonts->GetTexDataAsRGBA32(&font_pixels, &font_w, &font_h);
+
+    InputManager im;
+    HudConfig cfg{};
+    cfg.enabled = true;
+    cfg.gui_open = false;
+    cfg.bind_toggle_gui = Keybind{0, KEY_F12};
+
+    clear_wayland_hook_events();
+    set_wayland_hook_active(true);
+    set_wayland_pointer_constrained(false);
+    set_wayland_cursor_hidden_by_hook(false);
+
+    // Attach mock Wayland display to ensure WaylandBackend::poll is skipped while hook is active.
+    im.attach_wayland_display(reinterpret_cast<void*>(0x5678));
+
+    // Pressing F12 through WaylandHookEventQueue toggles GUI open and enables suppression.
+    push_wayland_hook_event({WaylandHookEventType::Key, KEY_F12, 1, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::Key, KEY_F12, 0, 0.0f, 0.0f});
+    im.update_for_frame(io, cfg, 1920.0f, 1080.0f);
+    CHECK(cfg.gui_open);
+    CHECK(is_game_input_suppressed());
+
+    // Review Focus #5: confined pointer ignores clamped motion and integrates relative_motion.
+    set_wayland_pointer_constrained(true);
+    set_wayland_cursor_hidden_by_hook(true);
+    im.set_cursor_pos(960.0f, 540.0f);
+    push_wayland_hook_event({WaylandHookEventType::PointerConfinedChanged, 0, 1, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::PointerMotion, 0, 0, 1.0f, 1.0f});
+    push_wayland_hook_event({WaylandHookEventType::RelativeMotion, 0, 0, 200.0f, -100.0f});
+    push_wayland_hook_event({WaylandHookEventType::PointerButton, BTN_LEFT, 1, 0.0f, 0.0f});
+    push_wayland_hook_event({WaylandHookEventType::PointerAxis, 0, 0, 0.0f, 2.0f});
+    im.update_for_frame(io, cfg, 1920.0f, 1080.0f);
+
+    CHECK(im.cursor_x() == doctest::Approx(1160.0f));
+    CHECK(im.cursor_y() == doctest::Approx(440.0f));
+    CHECK(im.is_mouse_button_down(0));
+    CHECK(io.MouseDrawCursor);
+
+    // Extreme delta clamps cleanly to [0, display_width] x [0, display_height].
+    push_wayland_hook_event({WaylandHookEventType::RelativeMotion, 0, 0, 5000.0f, -5000.0f});
+    im.update_for_frame(io, cfg, 1920.0f, 1080.0f);
+    CHECK(im.cursor_x() == doctest::Approx(1920.0f));
+    CHECK(im.cursor_y() == doctest::Approx(0.0f));
+
+    // Clean teardown
+    push_wayland_hook_event({WaylandHookEventType::PointerButton, BTN_LEFT, 0, 0.0f, 0.0f});
+    cfg.gui_open = false;
+    im.update_for_frame(io, cfg, 1920.0f, 1080.0f);
+    CHECK(!is_game_input_suppressed());
+    im.detach_wayland_display(reinterpret_cast<void*>(0x5678));
+    set_wayland_hook_active(false);
+    set_wayland_pointer_constrained(false);
+    set_wayland_cursor_hidden_by_hook(false);
+    clear_wayland_hook_events();
+
+    if (test_ctx) {
+      ImGui::DestroyContext(test_ctx);
+    }
+    ImGui::SetCurrentContext(prev_ctx);
+  }
 }

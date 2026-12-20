@@ -88,6 +88,8 @@ public:
   float display_height() const noexcept { return display_height_; }
 
 private:
+  void drain_wayland_hook_events_for_frame(ImGuiIO& io, HudConfig& cfg, float display_width,
+                                           float display_height);
   void set_mouse_grab(bool grab);
   void set_x11_grab(bool grab);
 
@@ -97,6 +99,9 @@ private:
 
   bool prev_gui_open_ = false;
   bool pending_ungrab_ = false;
+  bool wayland_hook_locked_ = false;
+  bool wayland_hook_confined_ = false;
+  std::chrono::steady_clock::time_point last_wayland_abs_motion_{};
 
   float cursor_x_ = -1.0f;
   float cursor_y_ = -1.0f;

@@ -1,5 +1,6 @@
 #include "backends/wayland_backend.hpp"
 #include "config.hpp"
+#include "game_input_state.hpp"
 #include "imgui.h"
 #include "input_manager.hpp"
 
@@ -215,38 +216,38 @@ void WaylandBackend::init_wayland_client_api() noexcept {
   if (!wayland_lib_) return;
 
   g_wl.fn_display_create_queue = reinterpret_cast<WaylandClientApi::PFN_create_queue>(
-      dlsym(wayland_lib_, "wl_display_create_queue"));
+      real_dlsym(wayland_lib_, "wl_display_create_queue"));
   g_wl.fn_event_queue_destroy = reinterpret_cast<WaylandClientApi::PFN_destroy_queue>(
-      dlsym(wayland_lib_, "wl_event_queue_destroy"));
+      real_dlsym(wayland_lib_, "wl_event_queue_destroy"));
   g_wl.fn_display_roundtrip_queue = reinterpret_cast<WaylandClientApi::PFN_roundtrip_queue>(
-      dlsym(wayland_lib_, "wl_display_roundtrip_queue"));
+      real_dlsym(wayland_lib_, "wl_display_roundtrip_queue"));
   g_wl.fn_display_dispatch_queue_pending =
       reinterpret_cast<WaylandClientApi::PFN_dispatch_queue_pending>(
-          dlsym(wayland_lib_, "wl_display_dispatch_queue_pending"));
+          real_dlsym(wayland_lib_, "wl_display_dispatch_queue_pending"));
   g_wl.fn_proxy_set_queue = reinterpret_cast<WaylandClientApi::PFN_proxy_set_queue>(
-      dlsym(wayland_lib_, "wl_proxy_set_queue"));
+      real_dlsym(wayland_lib_, "wl_proxy_set_queue"));
   g_wl.fn_proxy_destroy = reinterpret_cast<WaylandClientApi::PFN_proxy_destroy>(
-      dlsym(wayland_lib_, "wl_proxy_destroy"));
+      real_dlsym(wayland_lib_, "wl_proxy_destroy"));
   g_wl.fn_proxy_add_listener = reinterpret_cast<WaylandClientApi::PFN_proxy_add_listener>(
-      dlsym(wayland_lib_, "wl_proxy_add_listener"));
+      real_dlsym(wayland_lib_, "wl_proxy_add_listener"));
   g_wl.fn_marshal_constructor = reinterpret_cast<WaylandClientApi::PFN_proxy_marshal_constructor>(
-      dlsym(wayland_lib_, "wl_proxy_marshal_constructor"));
+      real_dlsym(wayland_lib_, "wl_proxy_marshal_constructor"));
   g_wl.fn_marshal_versioned =
       reinterpret_cast<WaylandClientApi::PFN_proxy_marshal_constructor_versioned>(
-          dlsym(wayland_lib_, "wl_proxy_marshal_constructor_versioned"));
+          real_dlsym(wayland_lib_, "wl_proxy_marshal_constructor_versioned"));
   g_wl.fn_proxy_create_wrapper = reinterpret_cast<WaylandClientApi::PFN_proxy_create_wrapper>(
-      dlsym(wayland_lib_, "wl_proxy_create_wrapper"));
+      real_dlsym(wayland_lib_, "wl_proxy_create_wrapper"));
   g_wl.fn_proxy_wrapper_destroy = reinterpret_cast<WaylandClientApi::PFN_proxy_wrapper_destroy>(
-      dlsym(wayland_lib_, "wl_proxy_wrapper_destroy"));
+      real_dlsym(wayland_lib_, "wl_proxy_wrapper_destroy"));
 
   g_wl.registry_interface =
-      static_cast<const struct wl_interface*>(dlsym(wayland_lib_, "wl_registry_interface"));
+      static_cast<const struct wl_interface*>(real_dlsym(wayland_lib_, "wl_registry_interface"));
   g_wl.seat_interface =
-      static_cast<const struct wl_interface*>(dlsym(wayland_lib_, "wl_seat_interface"));
+      static_cast<const struct wl_interface*>(real_dlsym(wayland_lib_, "wl_seat_interface"));
   g_wl.keyboard_interface =
-      static_cast<const struct wl_interface*>(dlsym(wayland_lib_, "wl_keyboard_interface"));
+      static_cast<const struct wl_interface*>(real_dlsym(wayland_lib_, "wl_keyboard_interface"));
   g_wl.pointer_interface =
-      static_cast<const struct wl_interface*>(dlsym(wayland_lib_, "wl_pointer_interface"));
+      static_cast<const struct wl_interface*>(real_dlsym(wayland_lib_, "wl_pointer_interface"));
 }
 
 void WaylandBackend::teardown_locked() noexcept {
