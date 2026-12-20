@@ -233,7 +233,7 @@ case "$1" in
         exit 0
         ;;
     --version|-v|version)
-        echo "Dolphin HUD v0.1.0 (ISO C++26 Low-Overhead Vulkan/OpenGL Overlay)"
+        echo "Dolphin HUD v0.2.0 (ISO C++26 Low-Overhead Vulkan/OpenGL Overlay)"
         exit 0
         ;;
     --doctor|doctor|--status|-c|status|check)

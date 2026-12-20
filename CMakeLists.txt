@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(DOLPHIN_HUD VERSION 0.1.0 LANGUAGES CXX)
+project(DOLPHIN_HUD VERSION 0.2.0 LANGUAGES CXX)
 
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "Dolphin HUD requires LLVM/Clang compiler (Clang 19+ or 23+ recommended). Non-Clang compiler '${CMAKE_CXX_COMPILER_ID}' is not supported.")
