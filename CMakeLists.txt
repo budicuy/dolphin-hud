@@ -501,6 +501,7 @@ if(CLANG_FORMAT_EXE)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/game_input_state.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/input_manager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/input_manager.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/input/wayland_hook_logic.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/x11_input_hooks.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/input/x11_input_hooks.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/gui_menu.cpp

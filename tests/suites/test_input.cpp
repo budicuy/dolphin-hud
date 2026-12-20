@@ -9,9 +9,11 @@
 #include "imgui.h"
 #include "input_manager.hpp"
 #include "telemetry.hpp"
+#include "wayland_hook_logic.hpp"
 #include "x11_input_hooks.hpp"
 
 #include <chrono>
+#include <cstdarg>
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
@@ -413,5 +415,117 @@ TEST_CASE("Input Manager") {
     CHECK(is_game_input_suppressed());
     set_game_input_suppressed(false);
     CHECK(!is_x11_game_input_suppressed());
+  }
+
+  SUBCASE("Wayland Hook Logic: Signature Parse, Version Bounds, & Press/Release Tracking") {
+    auto parse_helper = [](const char* sig, wl_hook::WlArgument* args, size_t max_args,
+                           size_t* out_count, ...) -> bool {
+      va_list ap;
+      va_start(ap, out_count);
+      bool ok = wl_hook::parse_wl_signature_args(sig, ap, args, max_args, out_count);
+      va_end(ap);
+      return ok;
+    };
+
+    wl_hook::WlArgument args[wl_hook::kWlClosureMaxArgs]{};
+    size_t count = 0;
+
+    // "usun" (wl_registry.bind)
+    REQUIRE(parse_helper("usun", args, wl_hook::kWlClosureMaxArgs, &count, uint32_t{7}, "wl_seat",
+                         uint32_t{5}, static_cast<void*>(nullptr)));
+    CHECK(count == 4);
+    CHECK(args[0].u == 7u);
+    CHECK(std::strcmp(args[1].s, "wl_seat") == 0);
+    CHECK(args[2].u == 5u);
+    CHECK(args[3].n == 0u);
+
+    // "2u?o" (version prefix + nullable object)
+    int dummy_surface = 99;
+    REQUIRE(
+        parse_helper("2u?o", args, wl_hook::kWlClosureMaxArgs, &count, uint32_t{42}, &dummy_surface));
+    CHECK(count == 2);
+    CHECK(args[0].u == 42u);
+    CHECK(args[1].o == &dummy_surface);
+
+    // "ouii" and "noouu"
+    REQUIRE(parse_helper("ouii", args, wl_hook::kWlClosureMaxArgs, &count, &dummy_surface,
+                         uint32_t{9}, int32_t{-3}, int32_t{12}));
+    CHECK(count == 4);
+    CHECK(args[0].o == &dummy_surface);
+    CHECK(args[1].u == 9u);
+    CHECK(args[2].i == -3);
+    CHECK(args[3].i == 12);
+
+    REQUIRE(parse_helper("noouu", args, wl_hook::kWlClosureMaxArgs, &count,
+                         static_cast<void*>(nullptr), &dummy_surface, &dummy_surface, uint32_t{0},
+                         uint32_t{2}));
+    CHECK(count == 5);
+    CHECK(args[0].n == 0u);
+    CHECK(args[4].u == 2u);
+
+    // Invalid / overflow signatures
+    CHECK(!parse_helper(nullptr, args, wl_hook::kWlClosureMaxArgs, &count));
+    CHECK(!parse_helper("iz", args, wl_hook::kWlClosureMaxArgs, &count, int32_t{1}, int32_t{2}));
+    CHECK(!parse_helper("iiiiiiiiiiiiiiiiiiiii", args, wl_hook::kWlClosureMaxArgs, &count));
+
+    // Review Focus #1: exact version-gated listener slot bounds
+    CHECK(wl_hook::wl_pointer_slot_count(1, 11) == 5);
+    CHECK(wl_hook::wl_pointer_slot_count(4, 11) == 5);
+    CHECK(wl_hook::wl_pointer_slot_count(5, 11) == 9);
+    CHECK(wl_hook::wl_pointer_slot_count(7, 11) == 9);
+    CHECK(wl_hook::wl_pointer_slot_count(8, 11) == 10);
+    CHECK(wl_hook::wl_pointer_slot_count(9, 11) == 11);
+    CHECK(wl_hook::wl_pointer_slot_count(9, 6) == 6);
+    CHECK(wl_hook::wl_pointer_slot_count(1, -1) == 0);
+
+    CHECK(wl_hook::wl_keyboard_slot_count(1, 6) == 5);
+    CHECK(wl_hook::wl_keyboard_slot_count(3, 6) == 5);
+    CHECK(wl_hook::wl_keyboard_slot_count(4, 6) == 6);
+    CHECK(wl_hook::wl_keyboard_slot_count(4, 5) == 5);
+
+    // Intercepted Wayland symbol list (exact 10 wl_proxy_* symbols)
+    const char* intercepted[] = {
+        "wl_proxy_add_listener",
+        "wl_proxy_marshal_flags",
+        "wl_proxy_marshal_array_flags",
+        "wl_proxy_marshal",
+        "wl_proxy_marshal_array",
+        "wl_proxy_marshal_constructor",
+        "wl_proxy_marshal_constructor_versioned",
+        "wl_proxy_marshal_array_constructor",
+        "wl_proxy_marshal_array_constructor_versioned",
+        "wl_proxy_destroy",
+    };
+    for (const char* sym : intercepted) {
+      CHECK(wl_hook::is_wayland_intercepted_symbol(sym));
+    }
+    CHECK(!wl_hook::is_wayland_intercepted_symbol("wl_display_connect"));
+    CHECK(!wl_hook::is_wayland_intercepted_symbol("wl_proxy_get_version"));
+    CHECK(!wl_hook::is_wayland_intercepted_symbol("XNextEvent"));
+    CHECK(!wl_hook::is_wayland_intercepted_symbol(""));
+    CHECK(!wl_hook::is_wayland_intercepted_symbol(nullptr));
+
+    // Review Focus #4: press-before-suppress vs new press/release during suppress
+    wl_hook::SuppressStateTracker tracker;
+    CHECK(tracker.should_forward_key(KEY_W, 1, false));
+    CHECK(tracker.should_forward_button(BTN_LEFT, 1, false));
+
+    CHECK(!tracker.should_forward_key(KEY_A, 1, true));
+    CHECK(!tracker.should_forward_key(KEY_A, 2, true));
+    CHECK(!tracker.should_forward_key(KEY_A, 0, true));
+    CHECK(tracker.should_forward_key(KEY_W, 0, true));
+    CHECK(!tracker.should_forward_key(KEY_W, 0, true));
+
+    CHECK(tracker.should_forward_button(BTN_LEFT, 0, true));
+    CHECK(!tracker.should_forward_button(BTN_LEFT, 0, true));
+    CHECK(!tracker.should_forward_button(BTN_RIGHT, 1, true));
+    CHECK(!tracker.should_forward_button(BTN_RIGHT, 0, true));
+
+    // Wheel deduplication
+    wl_hook::WheelDedup dedup;
+    CHECK(dedup.should_emit(1000, 0, 1));
+    CHECK(!dedup.should_emit(1000, 0, 1));
+    CHECK(dedup.should_emit(1000, 0, -1));
+    CHECK(dedup.should_emit(1001, 0, -1));
   }
 }
