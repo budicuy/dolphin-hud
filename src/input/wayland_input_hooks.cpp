@@ -366,7 +366,8 @@ std::unordered_map<void*, void*> g_rel_to_pointer_hint;
 
 void update_constrained_flag_locked() noexcept {
   bool constrained = false;
-  for (const auto& [_, cs] : g_constraints) {
+  for (const auto& [_, cs] :
+       g_constraints) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
     if (cs.active || !cs.has_listener) {
       constrained = true;
       break;
@@ -377,7 +378,8 @@ void update_constrained_flag_locked() noexcept {
 
 void update_cursor_hidden_flag_locked() noexcept {
   bool any_hidden = false;
-  for (const auto& [_, ps] : g_pointers) {
+  for (const auto& [_, ps] :
+       g_pointers) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
     if (ps.cursor_hidden_by_us) {
       any_hidden = true;
       break;
@@ -432,18 +434,20 @@ void cleanup_destroyed_proxy(void* proxy) noexcept {
         ++it;
       }
     }
-    for (auto& [_, rs] : g_rel_pointers) {
+    for (auto& [_, rs] :
+         g_rel_pointers) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
       if (rs.pointer_proxy == proxy) {
         rs.pointer_proxy = nullptr;
       }
     }
-    for (auto& [_, cs] : g_constraints) {
+    for (auto& [_, cs] :
+         g_constraints) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
       if (cs.pointer_proxy == proxy) {
         cs.pointer_proxy = nullptr;
       }
     }
 
-    for (auto& [_, ps] : g_pointers) {
+    for (auto& [_, ps] : g_pointers) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
       if (ps.saved_cursor_surface == proxy) {
         ps.saved_cursor_surface = nullptr;
         if (ps.cursor_mode == CursorMode::Surface) {
@@ -470,7 +474,8 @@ void cleanup_destroyed_proxy(void* proxy) noexcept {
       update_constrained_flag_locked();
       if (removed_active_lock) {
         bool any_lock = false;
-        for (const auto& [_, cs] : g_constraints) {
+        for (const auto& [_, cs] :
+             g_constraints) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
           if (cs.is_lock && cs.active) {
             any_lock = true;
             break;
@@ -480,7 +485,8 @@ void cleanup_destroyed_proxy(void* proxy) noexcept {
       }
       if (removed_active_confine) {
         bool any_confine = false;
-        for (const auto& [_, cs] : g_constraints) {
+        for (const auto& [_, cs] :
+             g_constraints) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
           if (!cs.is_lock && cs.active) {
             any_confine = true;
             break;
@@ -588,7 +594,8 @@ void sync_all_pointer_cursors() noexcept {
   size_t count = 0;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    for (const auto& [ptr, _] : g_pointers) {
+    for (const auto& [ptr, _] :
+         g_pointers) {  // NOLINT(bugprone-nondeterministic-pointer-iteration-order)
       if (count >= 8) break;
       ptrs[count++] = ptr;
     }

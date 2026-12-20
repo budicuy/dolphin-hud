@@ -780,12 +780,11 @@ void InputManager::update_for_frame(ImGuiIO& io, HudConfig& cfg, float display_w
   if (!polled_evdev) {
     const bool wayland_has_display = (wayland_backend_ && wayland_backend_->has_display());
     const bool x11_override = x11_swapchain_active_.load(std::memory_order_relaxed);
-    if (x11_override && x11_backend_) {
+    const bool wl_hook_active = is_wayland_hook_active();
+    if (x11_backend_ && (x11_override || (!wl_hook_active && !wayland_has_display))) {
       x11_backend_->poll(*this);
-    } else if (is_wayland_hook_active()) {
+    } else if (wl_hook_active) {
       drain_wayland_hook_events_for_frame(io, cfg, display_width, display_height);
-    } else if (x11_backend_ && !wayland_has_display) {
-      x11_backend_->poll(*this);
     } else if (wayland_has_display) {
       wayland_backend_->poll(*this);
     }
