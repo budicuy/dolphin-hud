@@ -49,7 +49,7 @@ In Steam, right-click a game, open Properties, and set Launch Options to:
 ```sh
 ~/.local/bin/dolphin-hud LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so %command%
 # OR Launch Option 
-DOLPHIN_HUD=1 LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so %command%
+DOLPHIN_HUD=1 LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so %command% # (Recommend use this) 
 ```
 
 To launch from a terminal:
