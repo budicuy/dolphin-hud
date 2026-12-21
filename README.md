@@ -47,13 +47,15 @@ For a manual install, grab `dolphin-hud-linux-x86_64.tar.gz` and its `.sha256` c
 In Steam, right-click a game, open Properties, and set Launch Options to:
 
 ```sh
-~/.local/bin/dolphin-hud %command%
+~/.local/bin/dolphin-hud LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so %command%
+# OR Launch Option 
+DOLPHIN_HUD=1 LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so %command%
 ```
 
 To launch from a terminal:
 
 ```sh
-~/.local/bin/dolphin-hud ./your_game
+~/.local/bin/dolphin-hud LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so ./your_game
 ```
 
 In Lutris, Heroic, or other launchers, set `DOLPHIN_HUD=1` (and `LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so` to isolate mouse, camera, and keyboard input while the menu is open). Set `DOLPHIN_HUD=0` to disable the overlay for a specific game.
