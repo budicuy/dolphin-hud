@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **3-tier NVIDIA GPU power fallback:** `NvidiaGpuProvider` now falls back from `nvmlDeviceGetPowerUsage` to `nvmlDeviceGetFieldValues` (`POWER_AVERAGE`/`POWER_INSTANT`) and `nvmlDeviceGetTotalEnergyConsumption` deltas, with one-shot warning logs and an `NvmlDispatch` mock interface for unit testing.
+- **3 MB FIFO rolling log files:** Custom log files set via `DOLPHIN_HUD_LOG` now trim the oldest ~512 KB (newline-aligned) when exceeding 3 MB so logging keeps running with the newest entries intact.
+- **Debug & Logging docs:** Added `DOLPHIN_HUD_LOG` usage and Release/Debug build notes to `README.md` and `README.id.md`.
+
+### Changed
+- **Sensor probe diagnostics:** Reports the active NVIDIA power source or hints (`nvidia-smi` / `nvidia-powerd.service` / missing `libnvidia-ml.so.1`) when GPU power reads `0.0 W`.
+
+### Fixed
+- **NVIDIA DRM fallback & D3cold recovery:** Added `GpuBackendType::NvidiaSysfs` (previously labeled `AmdSysfs`), expanded `libnvidia-ml.so.1` discovery paths for Arch/CachyOS/SteamOS and Debian/Ubuntu, and added bounded NVML retries (up to 5 attempts, 3s cooldown) after falling back to DRM.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added
