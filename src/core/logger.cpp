@@ -23,6 +23,8 @@ std::atomic<bool> g_initialized{false};
 std::mutex g_log_mutex;
 int g_log_fd = STDERR_FILENO;
 bool g_is_custom_file = false;
+size_t g_log_file_bytes = 0;
+bool g_log_limit_reached = false;
 
 void ensure_parent_dir(const char* path) noexcept {
   char dir[1024];
@@ -108,6 +110,8 @@ void init() noexcept {
   }
   g_log_fd = STDERR_FILENO;
   g_is_custom_file = false;
+  g_log_file_bytes = 0;
+  g_log_limit_reached = false;
 
   if (!env || env[0] == '\0') {
     g_min_level.store(Level::Warn, std::memory_order_release);
@@ -155,10 +159,17 @@ void init() noexcept {
   if (fd >= 0) {
     g_log_fd = fd;
     g_is_custom_file = true;
+    struct stat st{};
+    if (::fstat(fd, &st) == 0 && st.st_size > 0) {
+      g_log_file_bytes = static_cast<size_t>(st.st_size);
+    }
+    g_log_limit_reached = (g_log_file_bytes >= kMaxLogFileBytes);
     g_min_level.store(parsed_level, std::memory_order_release);
   } else {
     g_log_fd = STDERR_FILENO;
     g_is_custom_file = false;
+    g_log_file_bytes = 0;
+    g_log_limit_reached = false;
     g_min_level.store(parsed_level, std::memory_order_release);
   }
 
@@ -288,12 +299,27 @@ void write(Level level, Subsystem subsys, const char* file, int line, const char
   std::lock_guard<std::mutex> lock(g_log_mutex);
   int fd = g_log_fd;
   if (fd >= 0) {
+    if (g_is_custom_file) {
+      if (g_log_limit_reached) {
+        return;
+      }
+      if (total_len > kMaxLogFileBytes || g_log_file_bytes > (kMaxLogFileBytes - total_len)) {
+        g_log_limit_reached = true;
+        static constexpr char kLimitMsg[] =
+            "[WARN]   [CORE]   Dolphin HUD log file reached 3 MB limit; pausing file writes.\n";
+        (void)::write(STDERR_FILENO, kLimitMsg, sizeof(kLimitMsg) - 1);
+        return;
+      }
+    }
     const char* ptr = buffer;
     size_t remaining = total_len;
     while (remaining > 0) {
       ssize_t written = ::write(fd, ptr, remaining);
       if (written <= 0) {
         break;
+      }
+      if (g_is_custom_file) {
+        g_log_file_bytes += static_cast<size_t>(written);
       }
       remaining -= static_cast<size_t>(written);
       ptr += written;

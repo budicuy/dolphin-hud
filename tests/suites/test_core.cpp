@@ -449,6 +449,41 @@ TEST_CASE("Core: Zero-Cost C++26 Logging Engine") {
     CHECK(side_effect_counter == 0);
 #endif
   }
+
+  SUBCASE("Log file enforces 3 MB maximum size limit") {
+    ScopedTempDir tmp("dolphin_hud_log_cap_");
+    fs::path log_path = tmp / "capped.log";
+
+    ::setenv("DOLPHIN_HUD_LOG", log_path.c_str(), 1);
+    dolphin_hud::log::init();
+
+    // Write enough ~1 KB lines to cross 3 MB (3 * 1024 * 1024 bytes)
+    std::string payload(1000, 'A');
+    for (int i = 0; i < 3500; ++i) {
+      dolphin_hud::log::write(dolphin_hud::log::Level::Info, dolphin_hud::log::Subsystem::Core,
+                              "test_core.cpp", 460, "%s", payload.c_str());
+    }
+
+    auto size_after_burst = fs::file_size(log_path);
+    CHECK(size_after_burst > 0);
+    CHECK(size_after_burst <= dolphin_hud::log::kMaxLogFileBytes);
+
+    // Re-init on the already capped file and verify further writes are rejected
+    ::unsetenv("DOLPHIN_HUD_LOG");
+    dolphin_hud::log::init();
+    ::setenv("DOLPHIN_HUD_LOG", log_path.c_str(), 1);
+    dolphin_hud::log::init();
+    for (int i = 0; i < 100; ++i) {
+      dolphin_hud::log::write(dolphin_hud::log::Level::Error, dolphin_hud::log::Subsystem::Core,
+                              "test_core.cpp", 470, "%s", payload.c_str());
+    }
+    auto size_after_reinit = fs::file_size(log_path);
+    CHECK(size_after_reinit <= dolphin_hud::log::kMaxLogFileBytes);
+    CHECK(size_after_reinit == size_after_burst);
+
+    ::unsetenv("DOLPHIN_HUD_LOG");
+    dolphin_hud::log::init();
+  }
 }
 
 TEST_CASE("Core: Safe Integer and Float Parsing Utilities (parse_util)") {
