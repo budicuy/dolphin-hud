@@ -807,4 +807,189 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
     bool init_ok = nv_prov.init(base.string(), 0, 0);
     CHECK(init_ok == false);
   }
+
+  SUBCASE("Suite 19: NvidiaGpuProvider Power Fallback Tiers & Edge Cases") {
+    static int s_nv_pwr_ret = 0;
+    static unsigned int s_nv_pwr_mw = 0;
+    static int s_nv_field_ret = 0;
+    static int s_nv_f185_ret = 0;
+    static int s_nv_f185_type = 1;
+    static unsigned long long s_nv_f185_val = 0;
+    static int s_nv_f186_ret = 0;
+    static int s_nv_f186_type = 1;
+    static unsigned long long s_nv_f186_val = 0;
+    static int s_nv_energy_ret = 0;
+    static unsigned long long s_nv_energy_mj = 0;
+
+    auto reset_mock = [&]() {
+      s_nv_pwr_ret = 0;
+      s_nv_pwr_mw = 0;
+      s_nv_field_ret = 3;  // NVML_ERROR_NOT_SUPPORTED
+      s_nv_f185_ret = 3;
+      s_nv_f185_type = 1;
+      s_nv_f185_val = 0;
+      s_nv_f186_ret = 3;
+      s_nv_f186_type = 1;
+      s_nv_f186_val = 0;
+      s_nv_energy_ret = 3;
+      s_nv_energy_mj = 0;
+    };
+
+    NvmlDispatch mock{};
+    mock.nvmlInit_v2 = []() -> int { return 0; };
+    mock.nvmlShutdown = []() -> int { return 0; };
+    mock.nvmlDeviceGetCount_v2 = [](unsigned int* cnt) -> int {
+      if (cnt) *cnt = 1;
+      return 0;
+    };
+    mock.nvmlDeviceGetHandleByIndex_v2 = [](unsigned int, void** h) -> int {
+      if (h) *h = reinterpret_cast<void*>(0x4060);
+      return 0;
+    };
+    mock.nvmlDeviceGetName = [](void*, char* name, unsigned int len) -> int {
+      std::snprintf(name, len, "NVIDIA GeForce RTX 4060");
+      return 0;
+    };
+    mock.nvmlSystemGetDriverVersion = [](char* ver, unsigned int len) -> int {
+      std::snprintf(ver, len, "560.35.03");
+      return 0;
+    };
+    mock.nvmlDeviceGetPowerUsage = [](void*, unsigned int* mw) -> int {
+      if (mw) *mw = s_nv_pwr_mw;
+      return s_nv_pwr_ret;
+    };
+    mock.nvmlDeviceGetFieldValues = [](void*, int count, NvmlFieldValue* values) -> int {
+      if (s_nv_field_ret != 0) return s_nv_field_ret;
+      for (int i = 0; i < count; ++i) {
+        if (values[i].fieldId == nvml_const::kFieldDevPowerAverage) {
+          values[i].nvmlReturn = s_nv_f185_ret;
+          values[i].valueType = s_nv_f185_type;
+          if (s_nv_f185_type == nvml_const::kValueTypeUnsignedInt) {
+            values[i].value.uiVal = static_cast<unsigned int>(s_nv_f185_val);
+          } else if (s_nv_f185_type == nvml_const::kValueTypeUnsignedLongLong) {
+            values[i].value.ullVal = s_nv_f185_val;
+          } else {
+            values[i].value.dVal = static_cast<double>(s_nv_f185_val);
+          }
+        } else if (values[i].fieldId == nvml_const::kFieldDevPowerInstant) {
+          values[i].nvmlReturn = s_nv_f186_ret;
+          values[i].valueType = s_nv_f186_type;
+          if (s_nv_f186_type == nvml_const::kValueTypeUnsignedInt) {
+            values[i].value.uiVal = static_cast<unsigned int>(s_nv_f186_val);
+          } else if (s_nv_f186_type == nvml_const::kValueTypeUnsignedLongLong) {
+            values[i].value.ullVal = s_nv_f186_val;
+          } else {
+            values[i].value.dVal = static_cast<double>(s_nv_f186_val);
+          }
+        }
+      }
+      return 0;
+    };
+    mock.nvmlDeviceGetTotalEnergyConsumption = [](void*, unsigned long long* mj) -> int {
+      if (mj) *mj = s_nv_energy_mj;
+      return s_nv_energy_ret;
+    };
+
+    dolphin_hud::NvidiaGpuProvider nv_prov;
+    REQUIRE(nv_prov.init("/mock_nvml", 0x10de, 0x2882, &mock));
+
+    // 1. Primary tier: nvmlDeviceGetPowerUsage OK
+    reset_mock();
+    s_nv_pwr_mw = 45200;
+    HardwareTelemetryData d1{};
+    nv_prov.poll(d1);
+    CHECK(std::fabs(d1.gpu_power_w - 45.2f) < 0.1f);
+    CHECK(std::string_view(nv_prov.active_power_source()) == "nvmlDeviceGetPowerUsage");
+
+    // 2. Fallback 1a: nvmlDeviceGetPowerUsage fails -> NVML_FI_DEV_POWER_AVERAGE (185)
+    reset_mock();
+    s_nv_pwr_ret = 3;
+    s_nv_field_ret = 0;
+    s_nv_f185_ret = 0;
+    s_nv_f185_type = nvml_const::kValueTypeUnsignedInt;
+    s_nv_f185_val = 52500;
+    HardwareTelemetryData d2{};
+    nv_prov.poll(d2);
+    CHECK(std::fabs(d2.gpu_power_w - 52.5f) < 0.1f);
+    CHECK(std::string_view(nv_prov.active_power_source()) == "nvmlFieldAvg");
+
+    // 3. Fallback 1b: power_mw == 0 (AD107 idle/bug) & field 185 fails -> POWER_INSTANT (186)
+    reset_mock();
+    s_nv_pwr_ret = 0;
+    s_nv_pwr_mw = 0;
+    s_nv_field_ret = 0;
+    s_nv_f185_ret = 3;
+    s_nv_f186_ret = 0;
+    s_nv_f186_type = nvml_const::kValueTypeUnsignedInt;
+    s_nv_f186_val = 61000;
+    HardwareTelemetryData d3{};
+    nv_prov.poll(d3);
+    CHECK(std::fabs(d3.gpu_power_w - 61.0f) < 0.1f);
+    CHECK(std::string_view(nv_prov.active_power_source()) == "nvmlFieldInstant");
+
+    // 4. Reject invalid valueType (99) & spike > 1500W in field 185, fall through to 186
+    reset_mock();
+    s_nv_pwr_ret = 3;
+    s_nv_field_ret = 0;
+    s_nv_f185_ret = 0;
+    s_nv_f185_type = 99;
+    s_nv_f185_val = 40000;
+    s_nv_f186_ret = 0;
+    s_nv_f186_type = nvml_const::kValueTypeUnsignedInt;
+    s_nv_f186_val = 33000;
+    HardwareTelemetryData d4a{};
+    nv_prov.poll(d4a);
+    CHECK(std::fabs(d4a.gpu_power_w - 33.0f) < 0.1f);
+    CHECK(std::string_view(nv_prov.active_power_source()) == "nvmlFieldInstant");
+
+    s_nv_f185_type = nvml_const::kValueTypeUnsignedInt;
+    s_nv_f185_val = 5000000;  // 5000 W spike -> rejected
+    HardwareTelemetryData d4b{};
+    nv_prov.poll(d4b);
+    CHECK(std::fabs(d4b.gpu_power_w - 33.0f) < 0.1f);
+    CHECK(std::string_view(nv_prov.active_power_source()) == "nvmlFieldInstant");
+
+    // 5. Fallback 2: energy delta + wrap-around guard
+    reset_mock();
+    s_nv_pwr_ret = 3;
+    s_nv_field_ret = 3;
+    s_nv_energy_ret = 0;
+    s_nv_energy_mj = 100000;
+    HardwareTelemetryData d5{};
+    nv_prov.poll(d5);  // baseline sample
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    s_nv_energy_mj = 106000;  // +6 J over ~0.06s (~100 W)
+    nv_prov.poll(d5);
+    CHECK(d5.gpu_power_w > 0.0f);
+    CHECK(d5.gpu_power_w < 1500.0f);
+    CHECK(std::string_view(nv_prov.active_power_source()) == "nvmlEnergyDelta");
+
+    float prev_valid_pwr = d5.gpu_power_w;
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    s_nv_energy_mj = 50000;  // wrap / counter reset
+    nv_prov.poll(d5);
+    CHECK(std::isfinite(d5.gpu_power_w));
+    CHECK(std::fabs(d5.gpu_power_w - prev_valid_pwr) < 0.01f);
+
+    // 6. All tiers fail -> stays 0.0f and "unavailable"
+    reset_mock();
+    s_nv_pwr_ret = 3;
+    HardwareTelemetryData d6{};
+    nv_prov.poll(d6);
+    CHECK(d6.gpu_available == true);
+    CHECK(d6.gpu_power_w == 0.0f);
+    CHECK(std::string_view(nv_prov.active_power_source()) == "unavailable");
+
+    // 7. power_mw == 0 with all fallbacks failing -> writes 0.0f cleanly
+    reset_mock();
+    s_nv_pwr_ret = 0;
+    s_nv_pwr_mw = 0;
+    HardwareTelemetryData d7{};
+    d7.gpu_power_w = 12.0f;
+    nv_prov.poll(d7);
+    CHECK(d7.gpu_power_w == 0.0f);
+    CHECK(std::string_view(nv_prov.active_power_source()) == "unavailable");
+
+    nv_prov.shutdown();
+  }
 }
