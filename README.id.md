@@ -95,7 +95,6 @@ DOLPHIN_HUD_LOG=warn:/tmp/dolphin-hud.log ~/.local/bin/dolphin-hud %command%
 DOLPHIN_HUD_LOG=error ~/.local/bin/dolphin-hud ./game_anda
 ```
 
-- **Batas ukuran & keamanan SSD:** Setiap baris dibatasi maksimal 4096 byte. File log custom menggunakan mekanisme **FIFO rolling 3 MB** — saat baris baru akan melewati 3 MB, sekitar ~512 KB baris paling lama (dipotong rapi per baris baru) dihapus sehingga logging tetap berjalan dengan entri terbaru tersimpan utuh dan penulisan ulang ke SSD tetap minim.
 - **Build Release vs Debug:** Macro `TRACE`, `DEBUG`, dan `INFO` dinonaktifkan saat compile di build `Release` (nol overhead). Untuk log debug lengkap, build dengan `cmake --preset debug` (atau `-DDOLPHIN_HUD_ENABLE_DEBUG_LOGGING=ON`) lalu jalankan dengan `DOLPHIN_HUD_LOG=debug:/tmp/dolphin-hud.log`.
 
 ## Kredit & Lisensi
