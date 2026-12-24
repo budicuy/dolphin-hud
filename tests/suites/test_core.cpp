@@ -450,39 +450,45 @@ TEST_CASE("Core: Zero-Cost C++26 Logging Engine") {
 #endif
   }
 
-  SUBCASE("Log file enforces 3 MB maximum size limit") {
+  SUBCASE("Log file rolls in FIFO order at 3 MB and preserves newest lines") {
     ScopedTempDir tmp("dolphin_hud_log_cap_");
-    fs::path log_path = tmp / "capped.log";
+    fs::path log_path = tmp / "rolling.log";
 
     ::setenv("DOLPHIN_HUD_LOG", log_path.c_str(), 1);
     dolphin_hud::log::init();
 
-    // Write enough ~1 KB lines to cross 3 MB (3 * 1024 * 1024 bytes)
-    std::string payload(1000, 'A');
-    for (int i = 0; i < 3500; ++i) {
+    // Write enough ~1 KB uniquely tagged lines to cross 3 MB (3 * 1024 * 1024 bytes)
+    std::string pad(960, 'A');
+    constexpr int kTotalLines = 3600;
+    for (int i = 0; i < kTotalLines; ++i) {
       dolphin_hud::log::write(dolphin_hud::log::Level::Info, dolphin_hud::log::Subsystem::Core,
-                              "test_core.cpp", 460, "%s", payload.c_str());
+                              "test_core.cpp", 460, "LINE_%04d %s", i, pad.c_str());
     }
 
     auto size_after_burst = fs::file_size(log_path);
     CHECK(size_after_burst > 0);
     CHECK(size_after_burst <= dolphin_hud::log::kMaxLogFileBytes);
 
-    // Re-init on the already capped file and verify further writes are rejected
+    // Re-init on the rolled file and append one more distinct marker line
     ::unsetenv("DOLPHIN_HUD_LOG");
     dolphin_hud::log::init();
     ::setenv("DOLPHIN_HUD_LOG", log_path.c_str(), 1);
     dolphin_hud::log::init();
-    for (int i = 0; i < 100; ++i) {
-      dolphin_hud::log::write(dolphin_hud::log::Level::Error, dolphin_hud::log::Subsystem::Core,
-                              "test_core.cpp", 470, "%s", payload.c_str());
-    }
-    auto size_after_reinit = fs::file_size(log_path);
-    CHECK(size_after_reinit <= dolphin_hud::log::kMaxLogFileBytes);
-    CHECK(size_after_reinit == size_after_burst);
+    dolphin_hud::log::write(dolphin_hud::log::Level::Error, dolphin_hud::log::Subsystem::Core,
+                            "test_core.cpp", 470, "AFTER_REINIT_MARKER");
 
     ::unsetenv("DOLPHIN_HUD_LOG");
     dolphin_hud::log::init();
+
+    auto size_after_reinit = fs::file_size(log_path);
+    CHECK(size_after_reinit <= dolphin_hud::log::kMaxLogFileBytes);
+
+    std::string content = read_text_file(log_path);
+    CHECK(!content.empty());
+    CHECK(content.front() == '[');  // Clean newline-aligned start (not cut mid-line)
+    CHECK(content.find("LINE_0000") == std::string::npos);        // Oldest line evicted
+    CHECK(content.find("LINE_3599") != std::string::npos);        // Newest line kept
+    CHECK(content.find("AFTER_REINIT_MARKER") != std::string::npos);  // Continues after re-init
   }
 }
 

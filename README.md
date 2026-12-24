@@ -95,7 +95,7 @@ DOLPHIN_HUD_LOG=warn:/tmp/dolphin-hud.log ~/.local/bin/dolphin-hud %command%
 DOLPHIN_HUD_LOG=error ~/.local/bin/dolphin-hud ./your_game
 ```
 
-- **Log limits & SSD safety:** Each line is capped at 4096 bytes, and custom log files stop accepting new writes once they reach **3 MB** (with a one-time notice printed to `stderr`) so existing startup logs are preserved and disk writes stay bounded.
+- **Log limits & SSD safety:** Each line is capped at 4096 bytes. Custom log files use a **3 MB** FIFO rolling cap — when a new line would exceed 3 MB, the oldest ~512 KB of lines (newline-aligned) are trimmed so logging keeps running with the newest entries intact while minimizing disk rewrites.
 - **Release vs Debug builds:** `TRACE`, `DEBUG`, and `INFO` macros are compiled out in `Release` builds for zero overhead. To capture verbose debug logs, build with `cmake --preset debug` (or `-DDOLPHIN_HUD_ENABLE_DEBUG_LOGGING=ON`) and set `DOLPHIN_HUD_LOG=debug:/tmp/dolphin-hud.log`.
 
 ## Credits & License

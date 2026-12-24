@@ -6,6 +6,7 @@
 namespace dolphin_hud::log {
 
 inline constexpr size_t kMaxLogFileBytes = 3zu * 1024zu * 1024zu;
+inline constexpr size_t kLogTrimBytes = 512zu * 1024zu;
 
 enum class Level : uint8_t {
   Trace = 0,

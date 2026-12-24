@@ -11,7 +11,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <memory>
 #include <mutex>
+#include <new>
 #include <string>
 
 namespace dolphin_hud::log {
@@ -24,7 +26,91 @@ std::mutex g_log_mutex;
 int g_log_fd = STDERR_FILENO;
 bool g_is_custom_file = false;
 size_t g_log_file_bytes = 0;
-bool g_log_limit_reached = false;
+
+bool write_all_fd(int fd, const char* data, size_t len, size_t& out_written) noexcept {
+  out_written = 0;
+  while (out_written < len) {
+    ssize_t w = ::write(fd, data + out_written, len - out_written);
+    if (w <= 0) {
+      return false;
+    }
+    out_written += static_cast<size_t>(w);
+  }
+  return true;
+}
+
+// FIFO batch-trim: drop oldest ~512 KB (aligned to a newline boundary) when adding a new line
+// would exceed 3 MB, keeping the newest logs intact while minimizing SSD rewrite frequency.
+bool trim_log_file_locked(int fd, size_t incoming_len) noexcept {
+  struct stat st{};
+  if (::fstat(fd, &st) != 0 || st.st_size < 0) {
+    return false;
+  }
+  const size_t file_size = static_cast<size_t>(st.st_size);
+  if (incoming_len > kMaxLogFileBytes) {
+    return false;
+  }
+
+  const size_t target_after_trim =
+      (kMaxLogFileBytes > kLogTrimBytes + incoming_len)
+          ? (kMaxLogFileBytes - kLogTrimBytes - incoming_len)
+          : (kMaxLogFileBytes - incoming_len);
+  const size_t keep_bytes = (file_size < target_after_trim) ? file_size : target_after_trim;
+  if (keep_bytes == 0) {
+    if (::ftruncate(fd, 0) != 0) {
+      return false;
+    }
+    (void)::lseek(fd, 0, SEEK_SET);
+    g_log_file_bytes = 0;
+    return true;
+  }
+
+  const size_t start_offset = file_size - keep_bytes;
+  if (::lseek(fd, static_cast<off_t>(start_offset), SEEK_SET) < 0) {
+    return false;
+  }
+
+  std::unique_ptr<char[]> tail(new (std::nothrow) char[keep_bytes]);
+  if (!tail) {
+    return false;
+  }
+
+  size_t total_read = 0;
+  while (total_read < keep_bytes) {
+    ssize_t r = ::read(fd, tail.get() + total_read, keep_bytes - total_read);
+    if (r <= 0) {
+      break;
+    }
+    total_read += static_cast<size_t>(r);
+  }
+
+  // Advance past the first newline so we never leave a truncated line at the top of the file
+  size_t skip = 0;
+  if (start_offset > 0) {
+    const void* nl = std::memchr(tail.get(), '\n', total_read);
+    if (nl) {
+      skip = static_cast<size_t>(static_cast<const char*>(nl) - tail.get()) + 1;
+    }
+  }
+
+  const size_t new_len = total_read - skip;
+  if (::lseek(fd, 0, SEEK_SET) < 0) {
+    return false;
+  }
+
+  size_t written = 0;
+  if (new_len > 0 && !write_all_fd(fd, tail.get() + skip, new_len, written)) {
+    g_log_file_bytes = written;
+    return false;
+  }
+
+  if (::ftruncate(fd, static_cast<off_t>(new_len)) != 0) {
+    return false;
+  }
+  (void)::lseek(fd, 0, SEEK_END);
+  g_log_file_bytes = new_len;
+  return true;
+}
 
 void ensure_parent_dir(const char* path) noexcept {
   char dir[1024];
@@ -111,7 +197,6 @@ void init() noexcept {
   g_log_fd = STDERR_FILENO;
   g_is_custom_file = false;
   g_log_file_bytes = 0;
-  g_log_limit_reached = false;
 
   if (!env || env[0] == '\0') {
     g_min_level.store(Level::Warn, std::memory_order_release);
@@ -155,7 +240,7 @@ void init() noexcept {
   }
 
   ensure_parent_dir(resolved_path);
-  int fd = ::open(resolved_path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+  int fd = ::open(resolved_path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
   if (fd >= 0) {
     g_log_fd = fd;
     g_is_custom_file = true;
@@ -163,13 +248,12 @@ void init() noexcept {
     if (::fstat(fd, &st) == 0 && st.st_size > 0) {
       g_log_file_bytes = static_cast<size_t>(st.st_size);
     }
-    g_log_limit_reached = (g_log_file_bytes >= kMaxLogFileBytes);
+    (void)::lseek(fd, 0, SEEK_END);
     g_min_level.store(parsed_level, std::memory_order_release);
   } else {
     g_log_fd = STDERR_FILENO;
     g_is_custom_file = false;
     g_log_file_bytes = 0;
-    g_log_limit_reached = false;
     g_min_level.store(parsed_level, std::memory_order_release);
   }
 
@@ -300,29 +384,17 @@ void write(Level level, Subsystem subsys, const char* file, int line, const char
   int fd = g_log_fd;
   if (fd >= 0) {
     if (g_is_custom_file) {
-      if (g_log_limit_reached) {
-        return;
-      }
       if (total_len > kMaxLogFileBytes || g_log_file_bytes > (kMaxLogFileBytes - total_len)) {
-        g_log_limit_reached = true;
-        static constexpr char kLimitMsg[] =
-            "[WARN]   [CORE]   Dolphin HUD log file reached 3 MB limit; pausing file writes.\n";
-        (void)::write(STDERR_FILENO, kLimitMsg, sizeof(kLimitMsg) - 1);
-        return;
+        if (!trim_log_file_locked(fd, total_len)) {
+          return;
+        }
       }
+      (void)::lseek(fd, 0, SEEK_END);
     }
-    const char* ptr = buffer;
-    size_t remaining = total_len;
-    while (remaining > 0) {
-      ssize_t written = ::write(fd, ptr, remaining);
-      if (written <= 0) {
-        break;
-      }
-      if (g_is_custom_file) {
-        g_log_file_bytes += static_cast<size_t>(written);
-      }
-      remaining -= static_cast<size_t>(written);
-      ptr += written;
+    size_t written = 0;
+    (void)write_all_fd(fd, buffer, total_len, written);
+    if (g_is_custom_file) {
+      g_log_file_bytes += written;
     }
   }
 }
