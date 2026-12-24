@@ -992,4 +992,26 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
 
     nv_prov.shutdown();
   }
+
+  SUBCASE("Suite 20: DrmGpuProvider Labels NVIDIA Fallback as NvidiaSysfs") {
+    ScopedTempDir tmp_nv_drm("dolphin_hud_nv_drm_");
+    const fs::path& base = tmp_nv_drm.get();
+    fs::path nv_dev = base / "sys/class/drm/card0/device";
+    write_mock_file(nv_dev / "vendor", "0x10de\n");
+    write_mock_file(nv_dev / "device", "0x2882\n");  // RTX 4060
+    write_mock_file(nv_dev / "power/runtime_status", "active\n");
+
+    dolphin_hud::DrmGpuProvider drm;
+    REQUIRE(drm.init(base.string(), 0x10de, 0x2882));
+    CHECK(drm.get_backend_type() == GpuBackendType::NvidiaSysfs);
+
+    dolphin_hud::TelemetryCollector nv_tc(base.string(), true);
+    nv_tc.notify_active_gpu(0x10de, 0x2882);
+    nv_tc.poll_once_sync();
+    CHECK(nv_tc.get_gpu_backend() == GpuBackendType::NvidiaSysfs);
+    auto snap = nv_tc.get_snapshot();
+    CHECK(snap.gpu_available == true);
+    CHECK(std::strcmp(snap.gpu_vendor, "NVIDIA") == 0);
+    CHECK(snap.gpu_power_w == 0.0f);
+  }
 }

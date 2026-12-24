@@ -164,7 +164,8 @@ bool DrmGpuProvider::init(const std::string& root_prefix, uint32_t vendor_id, ui
   bool is_intel = (best_vendor_num == 0x8086);
   bool is_nvidia = (best_vendor_num == 0x10de);
 
-  backend_type_ = is_intel ? GpuBackendType::IntelSysfs : GpuBackendType::AmdSysfs;
+  backend_type_ = is_intel ? GpuBackendType::IntelSysfs
+                           : (is_nvidia ? GpuBackendType::NvidiaSysfs : GpuBackendType::AmdSysfs);
 
   std::snprintf(gpu_vendor_, sizeof(gpu_vendor_), "%s",
                 is_amd ? "AMD" : (is_intel ? "Intel" : (is_nvidia ? "NVIDIA" : "Unknown")));

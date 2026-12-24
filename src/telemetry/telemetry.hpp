@@ -179,6 +179,8 @@ private:
   bool disable_nvml_ = false;
   uint32_t bound_vendor_id_ = 0;
   uint32_t bound_device_id_ = 0;
+  int nvml_retry_count_ = 0;
+  std::chrono::steady_clock::time_point last_nvml_retry_time_{};
 
   bool disable_level_zero_ = false;
   bool has_mock_ze_ = false;

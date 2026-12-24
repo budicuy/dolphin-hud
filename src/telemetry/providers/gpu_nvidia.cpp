@@ -151,9 +151,14 @@ bool NvidiaGpuProvider::init(const std::string& root_prefix, uint32_t vendor_id,
       return false;
     }
 
-    const char* nvml_candidates[] = {"libnvidia-ml.so.1", "libnvidia-ml.so",
-                                     "/run/host/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1",
-                                     "/run/host/usr/lib64/libnvidia-ml.so.1"};
+    const char* nvml_candidates[] = {
+        "libnvidia-ml.so.1",
+        "libnvidia-ml.so",
+        "/usr/lib/x86_64-linux-gnu/nvidia/current/libnvidia-ml.so.1",
+        "/run/host/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1",
+        "/run/host/usr/lib64/libnvidia-ml.so.1",
+        "/run/host/usr/lib/libnvidia-ml.so.1",
+        "/run/host/usr/lib/x86_64-linux-gnu/nvidia/current/libnvidia-ml.so.1"};
     for (const char* path : nvml_candidates) {
       nvml_lib_ = dlopen(path, RTLD_LAZY | RTLD_LOCAL);
       if (nvml_lib_) break;
