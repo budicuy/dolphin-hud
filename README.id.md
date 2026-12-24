@@ -95,7 +95,7 @@ DOLPHIN_HUD_LOG=warn:/tmp/dolphin-hud.log ~/.local/bin/dolphin-hud %command%
 DOLPHIN_HUD_LOG=error ~/.local/bin/dolphin-hud ./game_anda
 ```
 
-- **Build Release vs Debug:** Macro `TRACE`, `DEBUG`, dan `INFO` dinonaktifkan saat compile di build `Release` (nol overhead). Untuk log debug lengkap, build dengan `cmake --preset debug` (atau `-DDOLPHIN_HUD_ENABLE_DEBUG_LOGGING=ON`) lalu jalankan dengan `DOLPHIN_HUD_LOG=debug:/tmp/dolphin-hud.log`.
+- **Build Release vs Debug:** Macro `TRACE`, `DEBUG`, dan `INFO` dinonaktifkan saat compile di build `Release`. Untuk log debug lengkap, build dengan `cmake --preset debug` (atau `-DDOLPHIN_HUD_ENABLE_DEBUG_LOGGING=ON`) lalu jalankan dengan `DOLPHIN_HUD_LOG=debug:/tmp/dolphin-hud.log`.
 
 ## Kredit & Lisensi
 

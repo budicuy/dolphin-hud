@@ -95,7 +95,7 @@ DOLPHIN_HUD_LOG=warn:/tmp/dolphin-hud.log ~/.local/bin/dolphin-hud %command%
 DOLPHIN_HUD_LOG=error ~/.local/bin/dolphin-hud ./your_game
 ```
 
-- **Release vs Debug builds:** `TRACE`, `DEBUG`, and `INFO` macros are compiled out in `Release` builds for zero overhead. To capture verbose debug logs, build with `cmake --preset debug` (or `-DDOLPHIN_HUD_ENABLE_DEBUG_LOGGING=ON`) and set `DOLPHIN_HUD_LOG=debug:/tmp/dolphin-hud.log`.
+- **Release vs Debug builds:** `TRACE`, `DEBUG`, and `INFO` macros are compiled out in `Release` builds. To capture verbose debug logs, build with `cmake --preset debug` (or `-DDOLPHIN_HUD_ENABLE_DEBUG_LOGGING=ON`) and set `DOLPHIN_HUD_LOG=debug:/tmp/dolphin-hud.log`.
 
 ## Credits & License
 
