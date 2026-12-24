@@ -640,9 +640,13 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
     // On this host (which has NVIDIA GTX 1660 SUPER), test real init and polling if available
     bool host_init = nv_prov.init("", 0, 0);
     bool host_polled = false;
+    float host_pwr_w = 0.0f;
+    const char* host_pwr_src = "unavailable";
     if (host_init) {
       dolphin_hud::HardwareTelemetryData hdata{};
       nv_prov.poll(hdata);
+      host_pwr_w = hdata.gpu_power_w;
+      host_pwr_src = nv_prov.active_power_source();
       host_polled = hdata.gpu_available && (std::strcmp(hdata.gpu_vendor, "NVIDIA") == 0) &&
                     (hdata.gpu_temp_c > 0);
       nv_prov.shutdown();
@@ -656,7 +660,8 @@ TEST_CASE("Telemetry: Hardware Providers (CPU, RAM, GPU)") {
     std::string nv_detail = "non_nv_rej=" + std::to_string(non_nv_rejected) +
                             ", mock_rej=" + std::to_string(mock_dir_rejected) +
                             ", host_init=" + std::to_string(host_init) +
-                            ", host_polled=" + std::to_string(host_polled);
+                            ", host_polled=" + std::to_string(host_polled) +
+                            ", pwr=" + std::to_string(host_pwr_w) + ", src=" + host_pwr_src;
     check_cond(nv_passed, "14.4 NvidiaGpuProvider Vendor Gating & Lifecycle", nv_detail.c_str());
   }
 

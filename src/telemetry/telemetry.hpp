@@ -110,6 +110,11 @@ public:
   [[nodiscard]] GpuBackendType get_gpu_backend() const noexcept {
     return gpu_backend_.load(std::memory_order_relaxed);
   }
+  [[nodiscard]] const char* get_nvidia_power_source() const noexcept {
+    return (gpu_backend_.load(std::memory_order_relaxed) == GpuBackendType::NvidiaNvml)
+               ? nvidia_provider_.active_power_source()
+               : "N/A";
+  }
 
   void inject_mock_level_zero(const LevelZeroDispatch& dispatch) noexcept;
 

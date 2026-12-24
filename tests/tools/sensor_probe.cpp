@@ -132,8 +132,22 @@ void run_sensor_probe() {
   }
 
   if (d.gpu_power_w > 0.0f) {
-    std::snprintf(buf, sizeof(buf), "%.1f W", d.gpu_power_w);
+    if (tc.get_gpu_backend() == GpuBackendType::NvidiaNvml) {
+      std::snprintf(buf, sizeof(buf), "%.1f W (%s)", d.gpu_power_w, tc.get_nvidia_power_source());
+    } else {
+      std::snprintf(buf, sizeof(buf), "%.1f W", d.gpu_power_w);
+    }
     print_probe_row("13. GPU Power Draw", true, buf, avail, total);
+  } else if (std::strcmp(d.gpu_vendor, "NVIDIA") == 0) {
+    if (tc.get_gpu_backend() == GpuBackendType::NvidiaSysfs) {
+      print_probe_row("13. GPU Power Draw", false,
+                      "libnvidia-ml.so.1 unavailable — fell back to DRM sysfs", avail, total);
+    } else {
+      print_probe_row(
+          "13. GPU Power Draw", false,
+          "NVML returned 0W/unsupported — check 'nvidia-smi' & 'nvidia-powerd.service'", avail,
+          total);
+    }
   } else {
     print_probe_row("13. GPU Power Draw", false, "GPU power sensor not exposed by driver", avail,
                     total);
