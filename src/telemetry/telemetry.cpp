@@ -91,6 +91,8 @@ void TelemetryCollector::init_gpu_sensors_locked() {
   if (!disable_nvml_) {
     if (nvidia_provider_.init(root_prefix_, bound_vendor_id_, bound_device_id_)) {
       gpu_backend_ = GpuBackendType::NvidiaNvml;
+      nvml_retry_count_ = 0;
+      last_nvml_retry_time_ = {};
       return;
     }
   }
@@ -261,6 +263,8 @@ void TelemetryCollector::notify_active_gpu(uint32_t vendor_id, uint32_t device_i
   }
   bound_vendor_id_ = vendor_id;
   bound_device_id_ = device_id;
+  nvml_retry_count_ = 0;
+  last_nvml_retry_time_ = {};
   shutdown_sensors_locked();
 
   // Clear stale GPU telemetry fields before probing/polling newly bound GPU
@@ -280,7 +284,8 @@ void TelemetryCollector::notify_active_gpu(uint32_t vendor_id, uint32_t device_i
     poll_nvidia_gpu();
   } else if (gpu_backend_ == GpuBackendType::IntelLevelZero) {
     poll_intel_level_zero_gpu();
-  } else if (gpu_backend_ == GpuBackendType::AmdSysfs ||
+  } else if (gpu_backend_ == GpuBackendType::NvidiaSysfs ||
+             gpu_backend_ == GpuBackendType::AmdSysfs ||
              gpu_backend_ == GpuBackendType::IntelSysfs) {
     poll_drm_sysfs_gpu();
   }
@@ -352,6 +357,26 @@ void TelemetryCollector::poll_gpu() {
     poll_nvidia_gpu();
   } else if (gpu_backend_ == GpuBackendType::IntelLevelZero) {
     poll_intel_level_zero_gpu();
+  } else if (gpu_backend_ == GpuBackendType::NvidiaSysfs) {
+    // Bounded NVML retry if an NVIDIA GPU fell back to DRM during D3cold wake
+    if (!disable_nvml_ && bound_vendor_id_ == 0x10de && nvml_retry_count_ < 5) {
+      auto now = std::chrono::steady_clock::now();
+      bool due = (last_nvml_retry_time_.time_since_epoch().count() == 0) ||
+                 (now - last_nvml_retry_time_ >= std::chrono::seconds(3));
+      if (due) {
+        last_nvml_retry_time_ = now;
+        ++nvml_retry_count_;
+        if (nvidia_provider_.init(root_prefix_, bound_vendor_id_, bound_device_id_)) {
+          drm_provider_.shutdown();
+          gpu_backend_ = GpuBackendType::NvidiaNvml;
+          nvml_retry_count_ = 0;
+          last_nvml_retry_time_ = {};
+          poll_nvidia_gpu();
+          return;
+        }
+      }
+    }
+    poll_drm_sysfs_gpu();
   } else if (gpu_backend_ == GpuBackendType::AmdSysfs ||
              gpu_backend_ == GpuBackendType::IntelSysfs) {
     poll_drm_sysfs_gpu();

@@ -110,6 +110,11 @@ public:
   [[nodiscard]] GpuBackendType get_gpu_backend() const noexcept {
     return gpu_backend_.load(std::memory_order_relaxed);
   }
+  [[nodiscard]] const char* get_nvidia_power_source() const noexcept {
+    return (gpu_backend_.load(std::memory_order_relaxed) == GpuBackendType::NvidiaNvml)
+               ? nvidia_provider_.active_power_source()
+               : "N/A";
+  }
 
   void inject_mock_level_zero(const LevelZeroDispatch& dispatch) noexcept;
 
@@ -179,6 +184,8 @@ private:
   bool disable_nvml_ = false;
   uint32_t bound_vendor_id_ = 0;
   uint32_t bound_device_id_ = 0;
+  int nvml_retry_count_ = 0;
+  std::chrono::steady_clock::time_point last_nvml_retry_time_{};
 
   bool disable_level_zero_ = false;
   bool has_mock_ze_ = false;

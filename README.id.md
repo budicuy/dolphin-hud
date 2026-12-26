@@ -80,6 +80,23 @@ cd dolphin-hud
 ./scripts/package_release.sh  # Kemas tarball portabel di dist/
 ```
 
+## Debug & Logging
+
+Secara default, Dolphin HUD hanya menulis log `WARN` dan `ERROR` ke `stderr` tanpa menulis file apa pun ke disk. Anda dapat mengaturnya saat runtime melalui variabel environment `DOLPHIN_HUD_LOG`:
+
+```sh
+# Simpan warning & error ke file (disarankan /tmp karena umumnya tmpfs di RAM)
+DOLPHIN_HUD_LOG=warn:/tmp/dolphin-hud.log ~/.local/bin/dolphin-hud ./game_anda
+
+# Contoh di Launch Options Steam
+DOLPHIN_HUD_LOG=warn:/tmp/dolphin-hud.log ~/.local/bin/dolphin-hud %command%
+
+# Atur level saja (output ke stderr): off | error | warn | info | debug | trace
+DOLPHIN_HUD_LOG=error ~/.local/bin/dolphin-hud ./game_anda
+```
+
+- **Build Release vs Debug:** Macro `TRACE`, `DEBUG`, dan `INFO` dinonaktifkan saat compile di build `Release`. Untuk log debug lengkap, build dengan `cmake --preset debug` (atau `-DDOLPHIN_HUD_ENABLE_DEBUG_LOGGING=ON`) lalu jalankan dengan `DOLPHIN_HUD_LOG=debug:/tmp/dolphin-hud.log`.
+
 ## Kredit & Lisensi
 
 Dibangun dengan [Dear ImGui](https://github.com/ocornut/imgui), header Khronos Vulkan dan OpenGL, serta font open-source (Open Sans, JetBrains Mono, Fira Code, Poppins, Quicksand).

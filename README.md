@@ -82,6 +82,23 @@ cd dolphin-hud
 ./scripts/package_release.sh  # Build portable tarball in dist/
 ```
 
+## Debug & Logging
+
+By default, Dolphin HUD logs `WARN` and `ERROR` messages to `stderr` without writing anything to disk. Control logging at runtime with `DOLPHIN_HUD_LOG`:
+
+```sh
+# Log warnings and errors to a file (recommended: /tmp is usually tmpfs in RAM)
+DOLPHIN_HUD_LOG=warn:/tmp/dolphin-hud.log ~/.local/bin/dolphin-hud ./your_game
+
+# Steam Launch Options example
+DOLPHIN_HUD_LOG=warn:/tmp/dolphin-hud.log ~/.local/bin/dolphin-hud %command%
+
+# Set level only (output to stderr): off | error | warn | info | debug | trace
+DOLPHIN_HUD_LOG=error ~/.local/bin/dolphin-hud ./your_game
+```
+
+- **Release vs Debug builds:** `TRACE`, `DEBUG`, and `INFO` macros are compiled out in `Release` builds. To capture verbose debug logs, build with `cmake --preset debug` (or `-DDOLPHIN_HUD_ENABLE_DEBUG_LOGGING=ON`) and set `DOLPHIN_HUD_LOG=debug:/tmp/dolphin-hud.log`.
+
 ## Credits & License
 
 Built with [Dear ImGui](https://github.com/ocornut/imgui), Khronos Vulkan and OpenGL headers, and open-source fonts (Open Sans, JetBrains Mono, Fira Code, Poppins, Quicksand).
