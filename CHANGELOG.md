@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-26
+
 ### Added
 - **3-tier NVIDIA GPU power fallback:** `NvidiaGpuProvider` now falls back from `nvmlDeviceGetPowerUsage` to `nvmlDeviceGetFieldValues` (`POWER_AVERAGE`/`POWER_INSTANT`) and `nvmlDeviceGetTotalEnergyConsumption` deltas, with one-shot warning logs and an `NvmlDispatch` mock interface for unit testing.
 - **3 MB FIFO rolling log files:** Custom log files set via `DOLPHIN_HUD_LOG` now trim the oldest ~512 KB (newline-aligned) when exceeding 3 MB so logging keeps running with the newest entries intact.
