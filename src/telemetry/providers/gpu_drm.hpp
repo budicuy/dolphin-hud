@@ -7,7 +7,14 @@
 
 namespace dolphin_hud {
 
-enum class GpuBackendType { None = 0, NvidiaNvml, NvidiaSysfs, AmdSysfs, IntelSysfs, IntelLevelZero };
+enum class GpuBackendType {
+  None = 0,
+  NvidiaNvml,
+  NvidiaSysfs,
+  AmdSysfs,
+  IntelSysfs,
+  IntelLevelZero
+};
 
 struct TelemetryData;
 using HardwareTelemetryData = TelemetryData;

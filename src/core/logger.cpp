@@ -51,10 +51,9 @@ bool trim_log_file_locked(int fd, size_t incoming_len) noexcept {
     return false;
   }
 
-  const size_t target_after_trim =
-      (kMaxLogFileBytes > kLogTrimBytes + incoming_len)
-          ? (kMaxLogFileBytes - kLogTrimBytes - incoming_len)
-          : (kMaxLogFileBytes - incoming_len);
+  const size_t target_after_trim = (kMaxLogFileBytes > kLogTrimBytes + incoming_len)
+                                       ? (kMaxLogFileBytes - kLogTrimBytes - incoming_len)
+                                       : (kMaxLogFileBytes - incoming_len);
   const size_t keep_bytes = (file_size < target_after_trim) ? file_size : target_after_trim;
   if (keep_bytes == 0) {
     if (::ftruncate(fd, 0) != 0) {

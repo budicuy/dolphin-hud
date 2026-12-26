@@ -486,8 +486,8 @@ TEST_CASE("Core: Zero-Cost C++26 Logging Engine") {
     std::string content = read_text_file(log_path);
     CHECK(!content.empty());
     CHECK(content.front() == '[');  // Clean newline-aligned start (not cut mid-line)
-    CHECK(content.find("LINE_0000") == std::string::npos);        // Oldest line evicted
-    CHECK(content.find("LINE_3599") != std::string::npos);        // Newest line kept
+    CHECK(content.find("LINE_0000") == std::string::npos);            // Oldest line evicted
+    CHECK(content.find("LINE_3599") != std::string::npos);            // Newest line kept
     CHECK(content.find("AFTER_REINIT_MARKER") != std::string::npos);  // Continues after re-init
   }
 }

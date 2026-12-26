@@ -362,7 +362,9 @@ TEST_CASE("Input Manager") {
           (dolphin_hud_in.find("dolphin-hud %command%") != std::string::npos &&
            dolphin_hud_in.find("Steam Launch Options for Proton & Native games") !=
                std::string::npos &&
-           readme_en.find("~/.local/bin/dolphin-hud %command%") != std::string::npos &&
+           (readme_en.find("~/.local/bin/dolphin-hud %command%") != std::string::npos ||
+            readme_en.find("LD_PRELOAD=$HOME/.local/lib/dolphin-hud/libdolphin_hud.so %command%") !=
+                std::string::npos) &&
            readme_id.find("~/.local/bin/dolphin-hud %command%") != std::string::npos);
     }
     CHECK_MESSAGE(launch_guidance_present,

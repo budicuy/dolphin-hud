@@ -191,8 +191,8 @@ bool NvidiaGpuProvider::init(const std::string& root_prefix, uint32_t vendor_id,
         dlsym(nvml_lib_, "nvmlDeviceGetTemperature"));
     nvml_.nvmlDeviceGetFanSpeed =
         reinterpret_cast<int (*)(void*, unsigned int*)>(dlsym(nvml_lib_, "nvmlDeviceGetFanSpeed"));
-    nvml_.nvmlDeviceGetPowerUsage =
-        reinterpret_cast<int (*)(void*, unsigned int*)>(dlsym(nvml_lib_, "nvmlDeviceGetPowerUsage"));
+    nvml_.nvmlDeviceGetPowerUsage = reinterpret_cast<int (*)(void*, unsigned int*)>(
+        dlsym(nvml_lib_, "nvmlDeviceGetPowerUsage"));
     nvml_.nvmlDeviceGetFieldValues = reinterpret_cast<int (*)(void*, int, NvmlFieldValue*)>(
         dlsym(nvml_lib_, "nvmlDeviceGetFieldValues"));
     nvml_.nvmlDeviceGetTotalEnergyConsumption =
@@ -377,9 +377,10 @@ bool NvidiaGpuProvider::resolve_power_w(float& out_watts, bool& out_explicit_zer
       if (static_cast<uint64_t>(curr_mj) >= prev_mj) {
         double dt_sec = std::chrono::duration<double>(now - prev_time).count();
         if (dt_sec >= 0.05) {
-          double w = (static_cast<double>(static_cast<uint64_t>(curr_mj) - prev_mj) / 1000.0) /
-                     dt_sec;
-          if (std::isfinite(w) && w > 0.0 && w <= static_cast<double>(nvml_const::kMaxReasonablePowerW)) {
+          double w =
+              (static_cast<double>(static_cast<uint64_t>(curr_mj) - prev_mj) / 1000.0) / dt_sec;
+          if (std::isfinite(w) && w > 0.0 &&
+              w <= static_cast<double>(nvml_const::kMaxReasonablePowerW)) {
             out_watts = static_cast<float>(w);
             active_power_source_.store("nvmlEnergyDelta", std::memory_order_relaxed);
             if (!logged_power_fallback_) {

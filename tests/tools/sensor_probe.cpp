@@ -46,7 +46,9 @@ void run_sensor_probe() {
       if (fname.find("rapl") != std::string::npos) {
         fs::path epath = entry.path() / "energy_uj";
         struct stat st{};
-        if (::stat(epath.c_str(), &st) == 0 && (st.st_mode & (S_IRUSR | S_IRGRP | S_IROTH)) != 0 &&
+        constexpr mode_t kReadMask = static_cast<mode_t>(S_IRUSR) | static_cast<mode_t>(S_IRGRP) |
+                                     static_cast<mode_t>(S_IROTH);
+        if (::stat(epath.c_str(), &st) == 0 && (st.st_mode & kReadMask) != 0 &&
             ::access(epath.c_str(), R_OK) == 0) {
           rapl_readable = true;
           break;
@@ -143,10 +145,9 @@ void run_sensor_probe() {
       print_probe_row("13. GPU Power Draw", false,
                       "libnvidia-ml.so.1 unavailable — fell back to DRM sysfs", avail, total);
     } else {
-      print_probe_row(
-          "13. GPU Power Draw", false,
-          "NVML returned 0W/unsupported — check 'nvidia-smi' & 'nvidia-powerd.service'", avail,
-          total);
+      print_probe_row("13. GPU Power Draw", false,
+                      "NVML returned 0W/unsupported — check 'nvidia-smi' & 'nvidia-powerd.service'",
+                      avail, total);
     }
   } else {
     print_probe_row("13. GPU Power Draw", false, "GPU power sensor not exposed by driver", avail,
